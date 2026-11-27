@@ -15,6 +15,10 @@ For each event of the report:
   run for it), is still looked up: an issue made earlier for it counts as done
   (``already_exists``); with none, it is ``not_attempted``.
 
+A new issue is checked once it is made: the answer to the create call lists the labels it really
+got (GitHub drops them without a word when the token has no push access), and an issue that lacks
+one of the labels asked for is ``failed``, not a success.
+
 A failure of one event (GitHub refuses, the runbook file cannot be read, a text cannot be made
 short enough) is that event's ``failed`` item with a one-line reason; the others go on.
 
@@ -40,7 +44,7 @@ from advisory_runbook.events import AdvisoryUpdate, NewCve, NewRelease, Report
 from advisory_runbook.github.api import Comment, GitHubApi, GitHubError, Issue
 from advisory_runbook.issues import markers, split
 from advisory_runbook.issues.index import Found, IssueIndex
-from advisory_runbook.issues.layout import Lang, issue_title, labels_of, words
+from advisory_runbook.issues.layout import LABEL_BASE, Lang, issue_title, labels_of, words
 from advisory_runbook.issues.model import Action, PublishItem, PublishResult
 from advisory_runbook.issues.sanitize import neutralize
 from advisory_runbook.runbook.pipeline import EventResult, RunbookResult, event_key
@@ -300,7 +304,27 @@ def _make_issue(
             raise _Failed(
                 f"the issue was made but a continuation comment failed: {exc}", issue, urls
             ) from exc
+    _check_labels(issue, labels, urls)
     return issue, urls
+
+
+def _check_labels(issue: Issue, wanted: Sequence[str], comment_urls: Sequence[str]) -> None:
+    """GitHub drops the labels of a new issue without a word when the token has no push access
+    ("Labels are silently dropped otherwise", docs/ci.md section 3). The answer to the create
+    call lists the labels the issue really got: every wanted label must be in it, or the event
+    fails (an issue without its labels is not a success; ``advisory-runbook`` is what the next run
+    finds it by). Label names do not differ by letter case on GitHub.
+    """
+    have = {name.casefold() for name in issue.labels}
+    missing = [name for name in wanted if name.casefold() not in have]
+    if missing:
+        reason = (
+            f"#{issue.number} was made but GitHub did not put these labels on it: "
+            f"{', '.join(missing)} (the token may lack push access)"
+        )
+        if LABEL_BASE.casefold() in {name.casefold() for name in missing}:
+            reason += f"; without {LABEL_BASE} the next run cannot find it and may make it again"
+        raise _Failed(reason, issue, comment_urls)
 
 
 def _post_comment(

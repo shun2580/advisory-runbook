@@ -25,7 +25,14 @@ class _StoredIssue:
 
 
 class MemoryGitHub:
-    def __init__(self, fail: dict[str, Iterable[int]] | None = None) -> None:
+    def __init__(
+        self,
+        fail: dict[str, Iterable[int]] | None = None,
+        drop_labels: Iterable[str] = (),
+    ) -> None:
+        """``drop_labels`` are the names GitHub leaves off a new issue without a word (what it
+        does when the token has no push access)."""
+        self._drop_labels = {name.casefold() for name in drop_labels}
         self.issues: dict[int, _StoredIssue] = {}
         self.labels: list[str] = []
         self.calls: list[tuple[str, tuple[object, ...], dict[str, object]]] = []
@@ -105,7 +112,8 @@ class MemoryGitHub:
         self._enter("create_issue", (), {"title": title, "body": body, "labels": tuple(labels)})
         number = self._next_issue
         self._next_issue += 1
-        stored = _StoredIssue(number, title, body, "open", tuple(labels))
+        kept = tuple(name for name in labels if name.casefold() not in self._drop_labels)
+        stored = _StoredIssue(number, title, body, "open", kept)
         self.issues[number] = stored
         return self._view(stored)
 

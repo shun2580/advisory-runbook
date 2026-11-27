@@ -51,6 +51,8 @@ GitHub の一覧は、最初に要るときに 1 回だけ読む(`list_issues(la
 
 2 つの値は、手順書を作る時に分かった値を結果から受け取る。Markdown を読み返して当てることはしない。コメントにはラベルを付けぬ。
 
+**ラベルが付いたかの確認**: Issue を作ったら、作成の応答の `labels` に、付けたかった物がすべて入っているかを確かめる(大文字小文字は区別せぬ。GitHub のラベル名はそう扱う)。GitHub は、push の権限が無いトークンでは、新しい Issue のラベルを**黙って捨てる**("Labels are silently dropped otherwise"。`docs/ci.md` 3 節)。足りなければ、そのイベントは `failed`(`stage: issue`・`reason` に足りぬラベルの名)にする。Issue 自体は作られていて、結果に `issue_number`・`issue_url` が入る。後からラベルを足す口は持たぬ(足す口も同じ権限で落ちうるため)。
+
 ## 3. 印(見えない目印)
 
 Issue の本文の先頭(と、更新コメントの先頭)に、HTML コメントの印を 1 行ずつ置く。後の実行がこれで「前の実行が作った物」を見つける。
@@ -178,11 +180,13 @@ Issue の本文の先頭(と、更新コメントの先頭)に、HTML コメン�
 | 分けた本文の片が欠けていて足せぬ | `#12 was posted in parts and part 3 of 4 are missing; the runbook cannot be added to it` |
 | 上限に収まらぬ | `the text is too long for GitHub and cannot be split: …` |
 | 続きのコメントが書けぬ | `the issue was made but a continuation comment failed: …` |
+| ラベルが付かなかった | `#12 was made but GitHub did not put these labels on it: needs-review (the token may lack push access)` |
 | 想定外の例外 | `unexpected error: <例外の型名>`(例外の文は載せぬ) |
 
 - `reason` は空白を詰めて 1 行にし、300 字で切る。
 - 手順書が失敗した(または結果に項目が無い)イベントで、前に作った Issue が無いものは `not_attempted`(GitHub は一覧を読むだけ。`stage`・`reason` は `null`)。前に作った Issue があれば `success`・`already_exists`(など。§1)。
 - 失敗したイベントは記録を進めぬので、次回もう一度出る。Issue を作った後に失敗した場合も、次回は §4・§7.3 のとおり二重にならぬ。
+- **書き込みの間隔**: `github/client.py` は、書き込みの要求(Issue の作成・編集・コメント・ラベルの作成)の間を、前の要求が終わってから 1 秒以上あける(公式の best practices の頁: "If you are making a large number of `POST`, `PATCH`, `PUT`, or `DELETE` requests, wait at least one second between each request."。二次の回数制限の予防。`docs/ci.md` 3 節)。読む要求は待たせぬ。403・429 は再試行せず、その回の失敗にする(次回、印で続きから進む)。手元の 127.0.0.1(試験の偽の受け口)は GitHub ではないので待たぬ。試験は待つ関数を差し替えて、待ちが入ることを確かめる。
 
 ## 9. 結果(`publish.json`)
 
@@ -226,6 +230,7 @@ Issue の本文の先頭(と、更新コメントの先頭)に、HTML コメン�
 - **決め 11: `needs_review`・`unverified_commands` は手順書の結果で必須(既定値なし)**。欄の無い結果は読めずに断る。欄の無い物を「要確認なし」と読むと、見落とす向きに倒れるため。
 - **決め 12: 手順書の無いイベントも照らす**。手順書が失敗・結果に項目が無いイベントでも、前に作った Issue があれば成功にする(§1)。Issue のあるイベントを、次の回の手順書の失敗で取りこぼしにも二重にもしないため。
 - **決め 13: 欠けた片を足すとき、最後の片は比べぬ**。最後の片は手順書を作った時刻で必ず違うため。最後の片が欠けていれば今の物で足し、すでにあっても比べぬ。
+- **決め 14: 作った Issue にラベルが付かなかったときは失敗**。ラベルが無い Issue を成功とすると、人が `needs-review` で絞っても見つからず、気づかれぬ。足りぬラベルの名を `reason` に入れる。足りぬ中に `advisory-runbook` があれば、それは次回の一覧(このラベルで絞る)に出ず、同じイベントで Issue がもう一度作られうる。`reason` の末尾にその旨を書く(`; without advisory-runbook the next run cannot find it and may make it again`)。この失敗は GitHub の権限の設定の誤りの印なので、権限を直してから、できた Issue のラベルを人が足す(または閉じる)。
 
 ## 11. 実機が要る事
 
@@ -233,3 +238,4 @@ Issue の本文の先頭(と、更新コメントの先頭)に、HTML コメン�
 2. コードスパン・コードブロックの中で、メンション・`#番号`・`GH-番号`・hash が働かぬこと。
 3. `\@name` でメンションが止まるか(この部品は頼らぬ)。
 4. 上限を超える長さの Issue がコメントに分かれて 1 つに読めること(各片の `part` の印)。
+5. `issues: write` と `contents: write` の `GITHUB_TOKEN` で作った Issue に、ラベルが実際に付くこと(応答の `labels` の確認が通ること)。付かなければ、手順書の Issue は `failed` になる(§2)。
