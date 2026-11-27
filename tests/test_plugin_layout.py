@@ -187,4 +187,3 @@ def test_skill_limits_quotes_to_sentences_and_urls_to_the_same_cve() -> None:
     assert "that same CVE" in body
     assert "belongs to another CVE" in body
     assert "Read tool" in body
-
