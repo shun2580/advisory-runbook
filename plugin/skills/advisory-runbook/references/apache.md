@@ -43,7 +43,7 @@ apachectl -M
 apachectl -S
 ```
 
-6. 動いている httpd の版だけを確かめるには、次を使います。公式の説明では、`-v` は httpd の版だけを表示して終了します。
+6. httpd の実行ファイルの版だけを確かめるには、次を使います。公式の説明では、`-v` は httpd の版だけを表示して終了します。
 
 ```sh
 apachectl -v
@@ -79,7 +79,7 @@ apachectl -M
 apachectl -S
 ```
 
-6. To check only the version of the running httpd, use the following. According to the official documentation, `-v` prints only the httpd version, then exits.
+6. To check only the version of the httpd executable, use the following. According to the official documentation, `-v` prints only the httpd version, then exits.
 
 ```sh
 apachectl -v
@@ -87,7 +87,7 @@ apachectl -v
 
 ## distro.ja
 
-Apache httpd を OS(ディストリビューション)のパッケージで入れている場合は、バージョン番号を上げずに修正だけを取り込む(バックポート)ことがあります。その場合、`apachectl -v` の版が修正版より古くても、修正済みのことがあります。逆に、版の数字だけでは修正済みかどうかを判断できません。ディストリのセキュリティトラッカーで、該当する CVE の対応状況(修正済みのパッケージの版)を確かめてください。
+Apache httpd を OS(ディストリビューション)のパッケージで入れている場合は、バージョン番号を上げずに修正だけを取り込む(バックポート)ことがあります。その場合、`apachectl -v` の版が修正版より古くても、修正済みのことがあります。つまり、版の数字だけでは修正済みかどうかを判断できません。ディストリのセキュリティトラッカーで、該当する CVE の対応状況(修正済みのパッケージの版)を確かめてください。
 
 - Debian(パッケージ名 `apache2`): <https://security-tracker.debian.org/tracker/source-package/apache2>
 - Ubuntu: <https://ubuntu.com/security/cves>

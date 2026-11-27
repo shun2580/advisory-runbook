@@ -34,7 +34,7 @@ nginx -V
 nginx -T
 ```
 
-5. 動いている nginx の版だけを確かめるには、次を使います。公式の説明では、`-v` は nginx の版だけを表示します。
+5. nginx の実行ファイルの版だけを確かめるには、次を使います。公式の説明では、`-v` は nginx の版だけを表示します。
 
 ```sh
 nginx -v
@@ -64,7 +64,7 @@ nginx -V
 nginx -T
 ```
 
-5. To check only the version of the running nginx, use the following. According to the official documentation, `-v` prints only the nginx version.
+5. To check only the version of the nginx executable, use the following. According to the official documentation, `-v` prints only the nginx version.
 
 ```sh
 nginx -v
@@ -74,7 +74,7 @@ Official description (command-line parameters): <https://nginx.org/en/docs/switc
 
 ## distro.ja
 
-nginx を OS(ディストリビューション)のパッケージで入れている場合は、バージョン番号を上げずに修正だけを取り込む(バックポート)ことがあります。その場合、`nginx -v` の版が修正版より古くても、修正済みのことがあります。逆に、版の数字だけでは修正済みかどうかを判断できません。ディストリのセキュリティトラッカーで、該当する CVE の対応状況(修正済みのパッケージの版)を確かめてください。
+nginx を OS(ディストリビューション)のパッケージで入れている場合は、バージョン番号を上げずに修正だけを取り込む(バックポート)ことがあります。その場合、`nginx -v` の版が修正版より古くても、修正済みのことがあります。つまり、版の数字だけでは修正済みかどうかを判断できません。ディストリのセキュリティトラッカーで、該当する CVE の対応状況(修正済みのパッケージの版)を確かめてください。
 
 - Debian: <https://security-tracker.debian.org/tracker/source-package/nginx>
 - Ubuntu: <https://ubuntu.com/security/cves>
