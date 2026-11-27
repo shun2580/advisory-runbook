@@ -78,13 +78,18 @@ EXIT_NOT_STARTED: Final = 9
 #: The run went through, but a record could not be saved (the old record is intact).
 EXIT_NOT_RECORDED: Final = 10
 
-LOGIN_SECRETS: Final = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY")
+#: The names ``runbook/claude.py`` hands to the child as a way to log in (its ``LOGIN_ENV_NAMES``
+#: without ``CLAUDE_CONFIG_DIR``, which is where a login lives and not a secret).
+#: ``ANTHROPIC_AUTH_TOKEN`` is counted too: with the subscription token it would mix the billing
+#: routes just as the API key does.
+LOGIN_SECRETS: Final = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 NO_LOGIN: Final = (
     "no login secret is set (CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY); Claude was not called"
 )
-BOTH_LOGINS: Final = (
-    "both login secrets are set (CLAUDE_CODE_OAUTH_TOKEN and ANTHROPIC_API_KEY): the API key "
-    "would win and bill the API without anyone noticing; set only one. Claude was not called"
+_MANY_LOGINS: Final = (
+    "more than one login secret is set ({names}): only one of them is used, and it may not be the "
+    "one meant, so the billing route could change without anyone noticing; set only one. "
+    "Claude was not called"
 )
 STATE_FILE: Final = "state.json"
 FAILURES_FILE: Final = "failures.json"
@@ -108,14 +113,16 @@ def login_problem(environ: Mapping[str, str]) -> str | None:
     """Why Claude must not be called, or ``None`` when exactly one login secret is set.
 
     Only whether a value is there is looked at (a value of spaces only is not there); the names
-    are the only thing that ever reaches a message. No secret: nothing to log in with. Both: the
-    API key wins over the subscription token, so the run would be billed to the API unnoticed.
+    are the only thing that ever reaches a message. No secret: nothing to log in with. Two or
+    more: the API key or the auth token wins over the subscription token, so the run would be
+    billed to another route unnoticed. Only the names that are set are put in the message.
     """
     present = [name for name in LOGIN_SECRETS if environ.get(name, "").strip()]
     if not present:
         return NO_LOGIN
     if len(present) > 1:
-        return BOTH_LOGINS
+        names = f"{', '.join(present[:-1])} and {present[-1]}"
+        return _MANY_LOGINS.format(names=names)
     return None
 
 

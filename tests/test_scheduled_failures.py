@@ -187,6 +187,33 @@ def test_two_login_secrets_stop_the_skill_and_name_both_without_their_values(
     assert world.failures().items == () and len(world.claude.calls) == 1
 
 
+def test_the_auth_token_counts_as_a_login_secret_and_is_named_without_its_value(
+    world: World,
+) -> None:
+    world.scheduled()
+    world.serve(nginx_new=True)
+    mixed = {
+        "CLAUDE_CODE_OAUTH_TOKEN": "tok-do-not-leak-1",
+        "ANTHROPIC_AUTH_TOKEN": "auth-do-not-leak-3",
+    }
+    assert world.scheduled(environ=mixed) == EXIT_FAILED
+    assert world.claude.calls == []
+    auth = next(i for i in world.failures().items if i.kind == "auth")
+    assert "CLAUDE_CODE_OAUTH_TOKEN" in auth.reason and "ANTHROPIC_AUTH_TOKEN" in auth.reason
+    assert "ANTHROPIC_API_KEY" not in auth.reason  # only the names that are set
+    everything = [p.read_text(encoding="utf-8") for p in world.tmp.rglob("*") if p.is_file()]
+    everything += [i.body for i in world.gh.issues.values()]
+    assert not any(v in text for text in everything for v in mixed.values())
+
+    # all three: all three names; the auth token alone is a login on its own
+    three = {**BOTH, "ANTHROPIC_AUTH_TOKEN": "auth-do-not-leak-3"}
+    assert world.scheduled(environ=three) == EXIT_FAILED
+    reason = next(i for i in world.failures().items if i.kind == "auth").reason
+    assert all(name in reason for name in three)
+    assert world.scheduled(environ={"ANTHROPIC_AUTH_TOKEN": "auth-do-not-leak-3"}) == EXIT_OK
+    assert world.failures().items == () and len(world.claude.calls) == 1
+
+
 def test_two_login_secrets_still_let_an_update_through(world: World) -> None:
     world.scheduled()
     world.serve(nginx_severity=Severity.CRITICAL)
