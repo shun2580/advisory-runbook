@@ -7,6 +7,7 @@ over the raw ``changes_*.xml`` (release dates), not with the code under test.
 
 from __future__ import annotations
 
+import html
 import re
 from collections.abc import Mapping
 from datetime import UTC, date, datetime
@@ -228,6 +229,35 @@ def test_cve_in_both_branches_is_in_both_releases(result: ProductSuccess) -> Non
     )
     by = {r.version: r for r in result.releases}
     assert by["1.31.10"].advisory_ids == by["1.30.8"].advisory_ids == ("CVE-2026-132779",)
+
+
+def test_every_advisory_carries_the_items_name_as_its_title(result: ProductSuccess) -> None:
+    names = re.findall(r'<item\s+name="([^"]*)"', _text("security_advisories.xml"))
+    assert len(names) == 79
+    assert [a.title for a in result.advisories] == [html.unescape(n) for n in names]
+    assert _advisory(result, "CVE-2026-132779").title == (
+        "Excessive CPU usage in TLS 1.3 with ssl_early_data"
+    )
+    assert (
+        _advisory(result, "CVE-2026-125283").title
+        == "Buffer overflow when using alias with try_files"
+    )
+    assert (
+        _advisory(result, "CORE-2010-0121").title
+        == "Vulnerabilities with Windows 8.3 filename pseudonyms"
+    )
+    assert all(a.workaround is None for a in result.advisories)  # the source has no such field
+
+
+def test_a_changed_title_changes_the_hash() -> None:
+    text = _text("security_advisories.xml").replace(
+        "Excessive CPU usage in TLS 1.3 with ssl_early_data", "Excessive CPU usage (renamed)"
+    )
+    changed = nginx.parse(_bundle(advisories=text.encode()))
+    assert _advisory(changed, "CVE-2026-132779").title == "Excessive CPU usage (renamed)"
+    before = {a.advisory_id: a.content_hash() for a in nginx.parse(_bundle()).advisories}
+    after = {a.advisory_id: a.content_hash() for a in changed.advisories}
+    assert [k for k in before if before[k] != after[k]] == ["CVE-2026-132779"]
 
 
 def test_text_with_line_breaks_is_one_line_of_english(result: ProductSuccess) -> None:

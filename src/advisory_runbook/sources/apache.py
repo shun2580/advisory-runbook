@@ -28,6 +28,10 @@ Decisions (all in the direction of not dropping and not guessing):
   takes the earliest date, is marked for review, and so is every record whose own date differs.
 * **Severity** is the source's word (``low/moderate/important/critical``). A missing or other
   word (``n/a``) gives ``severity=None`` and a review reason.
+* **Title and workaround** are carried when the source gives them: ``title`` from ``title``
+  (5.x) / ``CVE_data_meta.TITLE`` (4.0); ``workaround`` from ``work_around`` (4.0) and
+  ``workarounds`` (5.x), English entries only, joined by a blank line. Neither is required; the
+  saved records have a title in all 291, a workaround in 2 (both 4.0), and none in 5.x.
 * **Required** (``ParseError``, the product fails): the format marker, the CVE id matching the file
   name, an English description, at least one affected version of ``Apache HTTP Server``.
 """
@@ -117,6 +121,8 @@ def fetch(client: HttpClient, now: datetime) -> RawBundle:
 class _Record:
     cve_id: str
     url: str
+    title: str | None
+    workaround: str | None
     description: str
     severity: Severity | None
     affected: tuple[str, ...]
@@ -146,6 +152,25 @@ def _english(entries: Any, key: str, what: str) -> str:
             if isinstance(value, str) and value.strip():
                 return value
     raise ParseError(f"{what}: no English description")
+
+
+def _texts(entries: Any, key: str = "value") -> str | None:
+    """Join the English ``value`` texts of a ``[{lang, value}]`` list, or ``None`` if none."""
+    if not isinstance(entries, list):
+        return None
+    found = [
+        e[key].strip()
+        for e in entries
+        if isinstance(e, dict)
+        and str(e.get("lang", "")).startswith("en")
+        and isinstance(e.get(key), str)
+        and e[key].strip()
+    ]
+    return "\n\n".join(found) if found else None
+
+
+def _title(value: Any) -> str | None:
+    return value.strip() if isinstance(value, str) and value.strip() else None
 
 
 def _timeline(raw: Any, what: str) -> list[dict[str, Any]]:
@@ -209,6 +234,8 @@ def _parse_record(name: str, doc: RawDocument) -> _Record:
                 else:
                     affected.append(f"= {low}")
         timeline = _timeline(cna.get("timeline"), what)
+        title = _title(cna.get("title"))
+        workaround = _texts(cna.get("workarounds"))
     elif data.get("data_type") == "CVE" and data.get("data_version") == "4.0":
         cve_id = _get(data, ("CVE_data_meta", "ID"), what)
         description = _english(_get(data, ("description", "description_data"), what), "value", what)
@@ -226,6 +253,8 @@ def _parse_record(name: str, doc: RawDocument) -> _Record:
                     op = _get(v, ("version_affected",), what)
                     affected.append(f"{op} {_get(v, ('version_value',), what)}")
         timeline = _timeline(data.get("timeline"), what)
+        title = _title(data["CVE_data_meta"].get("TITLE"))
+        workaround = _texts(data.get("work_around"))
     else:
         raise ParseError(
             f"{what}: unknown record format "
@@ -262,6 +291,8 @@ def _parse_record(name: str, doc: RawDocument) -> _Record:
     return _Record(
         cve_id=cve_id,
         url=doc.url,
+        title=title,
+        workaround=workaround,
         description=description,
         severity=severity,
         affected=tuple(affected),
@@ -329,6 +360,8 @@ def parse(raw: RawBundle) -> ProductSuccess:
                 product=Product.APACHE,
                 advisory_id=rec.cve_id,
                 cve_ids=(rec.cve_id,),
+                title=rec.title,
+                workaround=rec.workaround,
                 severity=rec.severity,
                 affected_versions=rec.affected,
                 fixed_versions=fixed,

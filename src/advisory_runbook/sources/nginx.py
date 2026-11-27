@@ -18,6 +18,8 @@ What this module decides (``docs/sources.md`` section 4 has the facts behind eac
   mainline (read from ``master``), the newest series with an even minor is the stable
   one (read from ``stable-<X.Y>``). Both come back as ``SeriesSupport`` with
   ``ends_on=None``. Fixes of older series are kept in the advisories but make no release.
+* **Title and workaround.** ``title`` is the item's ``name`` (every item has one; it is required).
+  The advisories XML has no workaround field, so ``workaround`` is always ``None``.
 * **Matching by CVE number.** For an advisory the English text is taken from the change
   entry of one of its fixed releases (the branch of that series); failing that, from any
   entry of the files that names the same CVE. No entry at all keeps the advisory with
@@ -437,6 +439,7 @@ def parse(raw: RawBundle) -> ProductSuccess:
                 affected_versions=item.affected,
                 fixed_versions=item.fixed,
                 no_fix_stated=item.fixed_none,
+                title=item.name,
                 evidence_text=text,
                 evidence_urls=tuple(dict.fromkeys(urls)),
                 needs_review=bool(reasons),

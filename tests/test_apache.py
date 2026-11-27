@@ -290,6 +290,46 @@ def test_cve_json_5_0_record_has_the_fixed_release_from_the_timeline_only(
     assert not adv.needs_review
 
 
+def test_title_comes_from_both_formats_and_is_never_empty(result: ProductSuccess) -> None:
+    assert _advisory(result, "CVE-2026-93546").title == "mod_dav_fs namespace overflow"  # 5.0
+    assert _advisory(result, "CVE-2025-55753").title == (
+        "(see CVE-2025-55753 at https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2025-55753.json)"
+    )  # 5.1
+    assert _advisory(result, "CVE-2021-31618").title == (
+        "(see CVE-2021-31618 at https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-31618.json)"
+    )  # 4.0
+    assert all(a.title for a in result.advisories)
+
+
+def test_workaround_exists_only_for_the_two_4_0_records_that_have_one(
+    result: ProductSuccess,
+) -> None:
+    with_workaround = {a.advisory_id: a.workaround for a in result.advisories if a.workaround}
+    assert with_workaround == {
+        "CVE-2021-31618": (
+            "(see CVE-2021-31618 at https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-31618.json)."
+        ),
+        "CVE-2021-41524": "Disable the HTTP/2 protocol.",
+    }
+
+
+def test_5_x_workarounds_are_carried_when_a_record_has_them_and_a_missing_title_is_none() -> None:
+    def add(data: dict[str, Any]) -> None:
+        cna = data["containers"]["cna"]
+        cna["workarounds"] = [
+            {"lang": "en", "value": "Disable mod_dav_fs."},
+            {"lang": "de", "value": "Deaktivieren."},
+            {"lang": "en", "value": "Restrict PROPPATCH."},
+        ]
+        del cna["title"]
+
+    result = apache.parse(_bundle(replace={V5: _edited(V5, add)}))
+    adv = _advisory(result, "CVE-2026-93546")
+    assert adv.workaround == "Disable mod_dav_fs.\n\nRestrict PROPPATCH."
+    assert adv.title is None
+    assert not adv.needs_review  # a missing title is not a reason to doubt the record
+
+
 def test_cve_json_5_1_range_and_single_version_forms(result: ProductSuccess) -> None:
     assert _advisory(result, "CVE-2025-55753").affected_versions == (">= 2.4.30, < 2.4.66",)
     assert _advisory(result, "CVE-2026-56449").affected_versions == ("= 2.4.68",)
