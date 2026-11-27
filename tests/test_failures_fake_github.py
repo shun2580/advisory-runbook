@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from advisory_runbook.github.client import RestClient
-
 from advisory_runbook.failures import (
     FAILURE_LABEL,
     FAILURE_MARKER,
@@ -15,6 +13,7 @@ from advisory_runbook.failures import (
     sync_failure_issue,
     update_failures,
 )
+from advisory_runbook.github.client import RestClient
 from advisory_runbook.models import Product
 from tests.factories import NOW
 from tests.fake_github.fixtures import fake_github  # noqa: F401
