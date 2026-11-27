@@ -18,6 +18,59 @@ def live_refs(text: str) -> list[str]:
     return re.findall(r"@[A-Za-z0-9]|#\d|GH-\d|\b[0-9a-f]{7,40}\b", text, flags=re.I)
 
 
+_PUNCTUATION = frozenset("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
+
+
+def outside_code_by_the_spec(text: str) -> str:
+    """What is outside code spans for GitHub Flavored Markdown (spec 6.1 and 6.3), line by line.
+
+    A backslash before ASCII punctuation makes that character plain (so ``\\``` is not a backtick
+    string); a backtick string (a maximal run) opens a span that ends at the next backtick string
+    of the same length, and inside a span a backslash is nothing special. A run with no such
+    partner is plain text. Written apart from ``neutralize`` on purpose.
+    """
+    kept: list[str] = []
+    for line in text.split("\n"):
+        i, n = 0, len(line)
+        while i < n:
+            char = line[i]
+            if char == "\\" and i + 1 < n and line[i + 1] in _PUNCTUATION:
+                kept.append(line[i + 1] if line[i + 1] != "`" else "")
+                i += 2
+            elif char == "`":
+                j = i
+                while j < n and line[j] == "`":
+                    j += 1
+                k = j
+                end = -1
+                while k < n:
+                    if line[k] != "`":
+                        k += 1
+                        continue
+                    m = k
+                    while m < n and line[m] == "`":
+                        m += 1
+                    if m - k == j - i:
+                        end = m
+                        break
+                    k = m
+                if end == -1:
+                    i = j  # plain backticks
+                else:
+                    i = end
+                    kept.append(" ")  # a span is gone from the text
+            else:
+                kept.append(char)
+                i += 1
+        kept.append("\n")
+    return "".join(kept)
+
+
+def live_by_the_spec(text: str) -> list[str]:
+    plain = re.sub(r"https?://\S+", "", outside_code_by_the_spec(text))
+    return re.findall(r"@[A-Za-z0-9]|#\d|GH-\d|\b[0-9a-f]{7,40}\b", plain, flags=re.I)
+
+
 def test_a_mention_is_put_in_a_code_span() -> None:
     assert neutralize("Ask @octocat about it.") == "Ask `@octocat` about it."
     assert neutralize("Ask @octocat.") == "Ask `@octocat`."
@@ -85,8 +138,50 @@ def test_an_unclosed_fence_keeps_the_rest_as_it_is() -> None:
     assert neutralize(text) == text
 
 
-def test_an_unmatched_backtick_run_is_a_plain_character() -> None:
-    assert neutralize("a ` b @x") == "a ` b `@x`"
+def test_an_unmatched_backtick_run_is_escaped() -> None:
+    # Left bare, the backtick would pair with the first backtick of the span put round @x, and
+    # @x would be outside code (the page would show `` b `` as code and @x as a mention).
+    assert neutralize("a ` b @x") == "a \\` b `@x`"
+    assert neutralize("``a` @x") == "\\`\\`a\\` `@x`"
+    assert live_by_the_spec(neutralize("a ` b @x")) == []
+    assert live_by_the_spec("a ` b `@x`") == ["@x"]  # the old output: the scan sees the hole
+
+
+def test_an_escaped_backtick_does_not_open_a_code_span() -> None:
+    """The text of a runbook has its backticks escaped (GFM example 310: ``\\`not code` ``); the
+    names between them are outside code and must be put in a code span."""
+    text = r"Ask \`@kept\` about \`#9\` and \`owner/repo#8\`."
+    assert live_by_the_spec(text) == ["@k", "#9", "#8"]  # outside code, so live
+    out = neutralize(text)
+    assert out == r"Ask \``@kept`\` about \``#9`\` and \``owner/repo#8`\`."
+    assert live_by_the_spec(out) == []
+    assert neutralize(out) == out
+
+
+def test_an_escaped_backtick_beside_a_name_is_not_taken_into_it() -> None:
+    assert neutralize(r"\`a@b.com\`") == r"\``a@b.com`\`"
+    assert neutralize(r"\`@kept`") == r"\``@kept`\`"  # an escaped opener and a bare closer
+
+
+def test_an_escaped_backslash_leaves_the_backtick_a_real_one() -> None:
+    text = r"a \\`@x` b"  # the backslash is escaped, so the backtick opens a span
+    assert neutralize(text) == text
+    assert live_by_the_spec(text) == []
+
+
+def test_a_backslash_inside_a_span_does_not_hide_its_end() -> None:
+    # GFM example 348: `foo\` is a span (its backslash is plain); @x after it is outside code.
+    assert neutralize(r"`foo\` @x") == r"`foo\` `@x`"
+
+
+def test_a_name_right_after_a_span_is_kept_apart_from_it() -> None:
+    # ``code``@user: the span put round @user would join the closing backticks (three in a row)
+    assert neutralize("``code``@user") == "``code`` `@user`"
+    assert neutralize("@user``code``") == "`@user` ``code``"
+    assert neutralize("`a`#9") == "`a` `#9`"
+    for text in ("``code``@user", "@user``code``", "`a`#9", "`@k`@m`"):
+        assert live_by_the_spec(neutralize(text)) == []
+        assert neutralize(neutralize(text)) == neutralize(text)
 
 
 def test_backslash_escapes_are_removed_inside_the_span() -> None:
@@ -113,6 +208,23 @@ def test_neutralizing_twice_changes_nothing() -> None:
 )
 def test_nothing_live_is_left_outside_code(text: str) -> None:
     assert live_refs(neutralize(text)) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        r"Ask \`@kept\` about \`#9\`.",
+        r"Plain @loose and \`#10\` and `@ok` and \\`@x`",
+        "a ` b @x ` c #4 `` d @y",
+        "``code``@user and `a`#9 and @m`b`",
+        r"\`\`@a\`\` and \`a@b.com\`",
+        "- [ ] \\`@name\\` の \\`#99\\`\n> \\`GH-4\\` と abcdef12",
+    ],
+)
+def test_nothing_is_live_by_the_spec_whatever_the_backticks(text: str) -> None:
+    out = neutralize(text)
+    assert live_by_the_spec(out) == []
+    assert neutralize(out) == out
 
 
 def test_a_long_run_of_letters_does_not_make_it_slow() -> None:

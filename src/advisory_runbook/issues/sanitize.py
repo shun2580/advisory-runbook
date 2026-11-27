@@ -24,6 +24,15 @@ What counts as a reference (the safe side: a doubtful case is put in a code span
 
 Backslash escapes the text already has (``\\_``) are removed inside the span, because a span shows
 its content as it is.
+
+A backtick that a backslash escapes (``\\```) is a plain character, not the start of a code span
+(GitHub Flavored Markdown spec, "Backslash escapes", example 310: ``\\`not code` `` is not code).
+So in ``Ask \\`@kept\\` about it`` the name is outside code and is put in a code span, and the
+escaped backticks stay as they are. A backtick with no partner (no closing run of the same
+length) is escaped too (``\\```): left bare it could pair with the backticks of a span put round a
+name beside it, and the name would end up outside code. Inside a code span a backslash is an
+ordinary character (example 348), so it does not hide a closing backtick run. Where a backtick
+ends one piece of a line and one starts the next, a space is put between them (``_join``).
 """
 
 from __future__ import annotations
@@ -33,7 +42,9 @@ import re
 from advisory_runbook.issues import fences
 
 _URL_RE = re.compile(r"<[A-Za-z][A-Za-z0-9+.-]*:[^<>\s]*>|https?://[^\s<>]+")
-_ESC = r"(?:\\.|[A-Za-z0-9_\-])"
+# A backslash escape, except that of a backtick: that one belongs to the text around, not to a name
+_ESCAPED = r"\\[^`]"
+_ESC = rf"(?:{_ESCAPED}|[A-Za-z0-9_\-])"
 _HEX_RUN = r"(?<![A-Za-z0-9])[0-9a-fA-F]{7,40}(?![A-Za-z0-9])"
 # Every repetition is bounded, so that a long run of letters cannot make the search slow.
 _REF_RE = re.compile(
@@ -41,7 +52,7 @@ _REF_RE = re.compile(
         [
             # a mention, or an e-mail address (which GitHub does not turn into a mention, but
             # which is kept whole in a span)
-            rf"(?:(?:[A-Za-z0-9._%+\-]|\\.){{0,64}}@{_ESC}{{1,100}}(?:[./]{_ESC}{{1,100}}){{0,4}})",
+            rf"(?:(?:[A-Za-z0-9._%+\-]|{_ESCAPED}){{0,64}}@{_ESC}{{1,100}}(?:[./]{_ESC}{{1,100}}){{0,4}})",
             # owner/repo#123
             r"(?<![A-Za-z0-9_])[A-Za-z0-9][A-Za-z0-9_.\-]{0,100}/[A-Za-z0-9_.\-]{1,100}#\d+",
             # #123 and GH-123
@@ -85,6 +96,32 @@ def _neutralize_text(text: str) -> str:
     return "".join(out)
 
 
+def _escaped(line: str, i: int) -> bool:
+    """``line[i]`` has an odd number of backslashes right before it (so it is escaped)."""
+    count = 0
+    while i - count > 0 and line[i - count - 1] == "\\":
+        count += 1
+    return count % 2 == 1
+
+
+def _join(pieces: list[str]) -> str:
+    """Join the pieces of a line, with a space where a backtick ends one piece and a backtick
+    starts the next. Left together they would be one longer run of backticks and would pair with
+    the wrong run: a span put round a name right after a double-backtick span would not be a span,
+    and the name would be outside code again."""
+    result = ""
+    for piece in pieces:
+        if (
+            piece
+            and result.endswith("`")
+            and piece.startswith("`")
+            and not _escaped(result, len(result) - 1)
+        ):
+            result += " "
+        result += piece
+    return result
+
+
 def _neutralize_line(line: str) -> str:
     """One line outside a fenced block: code spans are kept, the rest is neutralized."""
     out: list[str] = []
@@ -93,6 +130,9 @@ def _neutralize_line(line: str) -> str:
     n = len(line)
     while i < n:
         if line[i] != "`":
+            i += 1
+            continue
+        if _escaped(line, i):  # a plain backtick: it opens nothing
             i += 1
             continue
         j = i
@@ -113,14 +153,19 @@ def _neutralize_line(line: str) -> str:
                 close = m
                 break
             k = m
-        if close == -1:  # no closing run: the backticks are plain characters
-            i = j
+        if close == -1:
+            # No closing run: these backticks are plain characters. They are escaped, so that
+            # they cannot join the backticks of a span put round a name next to them (that would
+            # pair the wrong runs and leave the name outside code). The page shows the same.
+            out.append(_neutralize_text(line[pos:i]))
+            out.append("\\`" * length)
+            pos = i = j
             continue
         out.append(_neutralize_text(line[pos:i]))
         out.append(line[i:close])
         pos = i = close
     out.append(_neutralize_text(line[pos:]))
-    return "".join(out)
+    return _join(out)
 
 
 def neutralize(markdown: str) -> str:
