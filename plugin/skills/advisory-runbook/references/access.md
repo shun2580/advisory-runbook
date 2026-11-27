@@ -35,21 +35,21 @@ ECS Exec で、動いているタスクのコンテナに入ります。公式�
 
 1. 対象のタスクを探します。結果はタスクの ARN で返ります(ARN の末尾がタスク ID です)。
 
-   ```sh
-   aws ecs list-tasks --cluster <cluster>
-   ```
+```sh
+aws ecs list-tasks --cluster <cluster>
+```
 
 2. タスクで ECS Exec が使える状態か確かめます。出力の `enableExecuteCommand` が `true` で、`ExecuteCommandAgent` の `lastStatus` が `RUNNING` なら使えます。
 
-   ```sh
-   aws ecs describe-tasks --cluster <cluster> --tasks <task>
-   ```
+```sh
+aws ecs describe-tasks --cluster <cluster> --tasks <task>
+```
 
 3. コンテナの中で対話の shell を開きます。`<task>` にはタスクの ID または ARN を入れます。`--container` は、タスクにコンテナが複数あるときに必要です(サイドカーのコンテナがあるときも名前を指定します)。
 
-   ```sh
-   aws ecs execute-command --cluster <cluster> --task <task> --container <container> --interactive --command "/bin/sh"
-   ```
+```sh
+aws ecs execute-command --cluster <cluster> --task <task> --container <container> --interactive --command "/bin/sh"
+```
 
 注意(公式の説明による): ECS Exec で実行したコマンドは root ユーザーで動きます。セッションには 20 分のアイドルタイムアウトがあり、変更できません。
 
@@ -95,21 +95,21 @@ Steps:
 
 1. Find the target task. The result is returned as task ARNs (the last part of an ARN is the task ID).
 
-   ```sh
-   aws ecs list-tasks --cluster <cluster>
-   ```
+```sh
+aws ecs list-tasks --cluster <cluster>
+```
 
 2. Check that ECS Exec is ready for the task. It is ready if `enableExecuteCommand` in the output is `true` and the `lastStatus` of `ExecuteCommandAgent` is `RUNNING`.
 
-   ```sh
-   aws ecs describe-tasks --cluster <cluster> --tasks <task>
-   ```
+```sh
+aws ecs describe-tasks --cluster <cluster> --tasks <task>
+```
 
 3. Open an interactive shell in the container. Put the task ID or the task ARN in `<task>`. `--container` is required when the task has more than one container (also give the name when the task has a sidecar container).
 
-   ```sh
-   aws ecs execute-command --cluster <cluster> --task <task> --container <container> --interactive --command "/bin/sh"
-   ```
+```sh
+aws ecs execute-command --cluster <cluster> --task <task> --container <container> --interactive --command "/bin/sh"
+```
 
 Note (according to the official description): commands run through ECS Exec run as the root user. The session has an idle timeout of 20 minutes, which cannot be changed.
 
