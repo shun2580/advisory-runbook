@@ -242,6 +242,16 @@ def test_unreadable_release_rows_leave_no_fixed_version_and_quote_the_timeline(
     assert "CVE-2022-28614" not in next(r for r in result.releases if r.version == "2.4.54").cve_ids
 
 
+def test_an_unreadable_fix_is_never_a_stated_no_fix(result: ProductSuccess) -> None:
+    """Apache never says "no fix": an empty ``fixed_versions`` means it could not be read."""
+    empty = [a for a in result.advisories if not a.fixed_versions]
+    assert {a.advisory_id for a in empty} == {"CVE-2021-36160", "CVE-2022-28614"}
+    for adv in empty:
+        assert adv.no_fix_stated is False
+        assert adv.needs_review and adv.review_reasons
+    assert not any(a.no_fix_stated for a in result.advisories)
+
+
 def test_conflicting_release_date_is_marked_on_release_and_on_the_odd_record(
     result: ProductSuccess,
 ) -> None:

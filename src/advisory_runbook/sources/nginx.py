@@ -26,7 +26,8 @@ What this module decides (``docs/sources.md`` section 4 has the facts behind eac
   that is not ``N.N.N``, a missing ``date`` -- all raise ``ParseError``. What the source
   legitimately does not give (an item without a CVE number such as ``CORE-2010-0121``,
   ``good="none"``, a CVE missing from changes.xml, a fixed release that changes.xml has
-  not listed yet) is kept and carries a review reason.
+  not listed yet) is kept and carries a review reason. ``good="none"`` is the source saying
+  outright that there is no fix: ``no_fix_stated=True`` (an unreadable fix would be ``False``).
 * **changes.xml is read without any network access.** Its ``<!DOCTYPE ... SYSTEM
   "../../dtd/changes.dtd">`` is removed and the DTD's named entities (``&mdash;``) are
   replaced from the standard HTML entity table; any other DOCTYPE (an internal subset)
@@ -435,6 +436,7 @@ def parse(raw: RawBundle) -> ProductSuccess:
                 severity=None,
                 affected_versions=item.affected,
                 fixed_versions=item.fixed,
+                no_fix_stated=item.fixed_none,
                 evidence_text=text,
                 evidence_urls=tuple(dict.fromkeys(urls)),
                 needs_review=bool(reasons),

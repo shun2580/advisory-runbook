@@ -265,7 +265,12 @@ def test_good_none_is_kept_with_no_fixed_version(result: ProductSuccess) -> None
     adv = _advisory(result, "CVE-2009-4487")
     assert adv.fixed_versions == ()
     assert adv.affected_versions == ("all",)
+    assert adv.no_fix_stated is True  # the source says outright that there is no fix
     assert any("good=none" in r for r in adv.review_reasons)
+    others = [a for a in result.advisories if a.advisory_id != "CVE-2009-4487"]
+    assert not any(a.no_fix_stated for a in others)
+    # every other advisory names a fixed version; none is "unreadable"
+    assert all(a.fixed_versions for a in others)
 
 
 def test_windows_and_multi_range_affected_text_is_kept_as_published(
