@@ -217,4 +217,115 @@ commit-state --state state.json --pending pending.json --report report.json
 - まだ記録に無い製品は、イベントが 1 つでも失敗したら製品ごと入れぬ(§7.3)。
 - 関数としても公開: `commit.commit_state(old, pending, report, result, publish) -> State`(純関数)、`commit.plan_commit(...)`(進めたイベントと、進めなかった理由つき)、`commit.commit_state_files(...)`(ファイルを読んで書く。口の本体)。`check` は `run.run_check(..., write_state=False, pending_state_path=…)` で同じ事ができる。
 
-<!-- 失敗の記録(failures.json)の節は、この下に足される。 -->
+## 8. 失敗の記録(`failures.json`)と失敗用 Issue
+
+処理済みの記録(`state.json`)とは別に、「いま何が失敗しているか」を `failures.json` に持つ。置き場は記録のブランチで、`state.json` の隣。`state.json` の形はこの節で変えない。部品は `src/advisory_runbook/failures/`(`model.py` が記録と更新の規則、`issue.py` が失敗用 Issue)。いつ呼ぶか・終了コードは配線(定期実行の口)が決める。この節は部品の側の規則だけを書く。
+
+### 8.1 読み書き
+
+- `load_failures(path)`: ファイルが**無い**ときだけ空の記録を返す。読めない・JSON として壊れている・形が違う(必須の欄が無い・知らない欄がある・同じ失敗の項目が 2 つある・数が 0 以下)ときは `FailuresError`。黙って空にしない(空にすると、Claude を呼び続けるのを止めている数を忘れる)。`{}` は空の記録ではなく「形が違う」。
+- `save_failures(path, failures) -> bool`: 一時ファイルに書いてから置き換える。書く字が今のファイルと同じなら**書かず** `False`。変わって書いたら `True`。字はキーを並べ、2 字の字下げ、末尾に改行(git の差分を小さくする)。
+
+### 8.2 形
+
+```json
+{
+  "schema_version": 1,
+  "generation_failures": {"nginx:release:1.30.3": 3},
+  "items": [
+    {
+      "kind": "runbook",
+      "product": "nginx",
+      "event_key": "nginx:release:1.30.3",
+      "stage": "validate",
+      "reason": "check 3: quote not found",
+      "first_failed_at": "2026-11-27T12:00:00Z",
+      "last_failed_at": "2026-11-28T00:00:00Z",
+      "consecutive": 3,
+      "renotified": false,
+      "needs_human": true,
+      "info": {
+        "version": "1.30.3",
+        "cves": ["CVE-2026-1"],
+        "urls": ["https://example.invalid/adv/1"]
+      }
+    }
+  ]
+}
+```
+
+| 欄 | 意味 |
+| --- | --- |
+| `kind` | `fetch`(製品の取得)・`runbook`(手順書の生成と検証)・`issue`(Issue の作成)・`notify`(通知)・`auth`(認証のシークレットが無い) |
+| `product` | `nginx`・`apache`・`php`・`node`、または `null`(`auth` など) |
+| `event_key` | あれば。`fetch`・`auth` は `null` |
+| `stage` | 失敗した段。`fetch` は取得元の段(`fetch`・`parse`)、`runbook` は手順書の段、`issue` は `issue`、`auth` は `claude`、`notify` は**送り先**(`slack`・`generic`) |
+| `reason` | 理由 1 行。空白をたたんで 300 字で切る(全文は Actions のログ)。シークレットの値を入れない責任は作る側(各段) |
+| `first_failed_at` / `last_failed_at` | 最初に失敗した時刻・今回(最後)の時刻。タイムゾーン付き |
+| `consecutive` | 続けて観測された回数(最初は 1) |
+| `renotified` | 24 時間の再通知を試みた(項目ごとに 1 度) |
+| `needs_human` | 3 回続けて生成に失敗した `runbook` の項目 |
+| `info` | 手順書の冒頭に当たる情報(版・CVE・根拠の URL)。`runbook` の項目で、人が手動で始めるために載せる |
+| `generation_failures` | `event_key` ごとの「手順書を生成できなかった回の続けての数」(0 は持たない) |
+
+同じ失敗かどうかは `(kind, product, event_key, 送り先)` で決める。送り先は `notify` だけが使う(Slack と汎用 Webhook は別々に失敗する)。ほかの種類は、段が変わっても同じ項目として数える(検証の段で落ちた物が、次は入力の段で落ちても、続けて失敗している)。`notify` の鍵は取り決めの `notify:<送り先>:<event_key>` に当たる。
+
+### 8.3 更新の規則: `update_failures(prev, observation, now)`
+
+`Observation`(今回の観測)と前回の記録から、新しい記録と「再通知すべき項目」を返す(`FailureUpdate.record`・`.renotify`)。
+
+1. **観測に有る項目**は、最初の時刻・`renotified` を前回から引き継ぎ、ほかは今回の値。続けて観測された回数が 1 増える。
+2. **観測に無い項目は直ったとして消す**。ただし次の 2 つは消さずに**そのまま**持ち越す(最後の時刻・回数も変えない)。
+   - **今回取得に失敗した製品**(`Observation.fetch_failed`)の項目のうち、`fetch` と `auth` 以外。その製品はイベントを見られなかったので、直ったかどうかを知らない。
+   - **`notify` の項目**で、その送り先が `Observation.notify_targets_ok`(今回送れた・または設定から外れた)に入っていないもの。通知は再試行しないので、次の回には観測されない。送り先が後の回で成功するまで消さない。
+3. `auth` と `fetch` の項目は、観測されなければ消す(毎回その場で調べるため)。
+4. 同じ失敗が 1 回の観測に 2 度入れば、後の物が勝つ。
+5. 項目は種類(`auth`・`fetch`・`runbook`・`issue`・`notify`)・製品・`event_key`・段の順に並べる。
+
+### 8.4 生成の続けての失敗と「要人手」
+
+- 数に入れるのは、`Observed(kind="runbook", attempted=True)` の回だけ。**`attempted` は「結果が `failed` かつ `claude_called` が真」のときだけ真にする。** 認証のシークレットが無くて Claude を呼ばなかった回・要人手のため呼ばずに飛ばした回・入力を作れなかった回は `attempted=False`(項目は載せるが数は増えない)。そうしないと、認証の設定漏れが 3 回(18 時間)続いただけで、全イベントが要人手に落ちる。
+- 数は `event_key` ごとに、**そのイベントが成功した時**(`Observation.generation_succeeded` に入った時。手順書と検証が通った、または印の Issue が見つかって記録が進む時)か `clear_generation_count(failures, event_key)` でだけ消える。「今回観測に無い」では消えない(取得に失敗した回に数を忘れて、数え直しにならない)。同じ `event_key` が失敗と成功の両方に入ると `ValueError`。
+- 数が 3 になった `event_key` の `runbook` の項目は `needs_human` が真。`needs_human(failures, event_key)` は数が 3 以上で真。**呼ぶ側は、Claude を呼ぶ前に必ずこれを調べ、真なら呼ばない**(3 回続けて失敗 → 4 回目から呼ばない)。呼ばなかった回は `attempted=False` で項目を載せ続ける。
+- 要人手の項目の文(失敗用 Issue): 「要人手。手動実行(release)で再試行してください。」と、`info` の製品・版・CVE・根拠の URL。
+- `new_cve` の要人手は、手動実行(`release`)が作る Issue の `event_key`(`<製品>:release:<版>`)と同じ鍵にならない。そのため項目の文に、**人が Issue を作り、ラベル `advisory-runbook` を付け、本文に印 `<!-- advisory-runbook:event_key=<この項目の event_key> -->` を入れれば、次の定期実行がその Issue を見つけて項目を解く**旨を出す。版が `unknown` の `new_cve` は手動実行の `release` では解けないので、これが唯一の手段(取りこぼさぬ側)。
+- 手動実行は記録のブランチに書かない。手動実行が作った Issue は、定期実行が Claude を呼ぶ前に印で見つけ、成功として数を消す(`clear_generation_count` または `generation_succeeded`)。
+
+### 8.5 24 時間の再通知
+
+`RENOTIFY_AFTER`(24 時間)を、項目の**最初の失敗**から数える。過ぎた項目で `renotified` が偽のものを、`FailureUpdate.renotify` に 1 度だけ入れる。**`renotified` は「試みた」時点で真にして記録する**(送れなければ、その失敗が `notify` の項目として載る。送れるまで毎回送り直すことはしない)。直って消えた項目が、後でまた失敗したら、新しい項目として 24 時間を数え直す。持ち越した項目も最初の時刻を引き継ぐので、取得の失敗の回で時計が戻らない。
+
+### 8.6 観測の作り方
+
+`Observation` は 1 回の実行の最後に、各段の結果から作る。
+
+| 材料 | `Observed` | 備考 |
+| --- | --- | --- |
+| `report.products` の失敗(`ProductFailure`) | `kind="fetch"`・`stage` はその段・`product` | あわせて `fetch_failed` にその製品を入れる |
+| `result.json` の `failed`(`EventResult`) | `kind="runbook"`・`stage`・`event_key`・`product`・`reason`・`info`・`attempted = (claude_called)` | 要人手で飛ばしたイベントは `attempted=False` |
+| `publish.json` の `failed`(`stage: issue`) | `kind="issue"`・`stage="issue"`・`event_key`・`product`・`reason` | `not_attempted` は手順書の失敗で既に載っている |
+| `publish.json` の `notifications` の `failed` | `kind="notify"`・`stage=<target>`・`event_key`・`reason` | 送れた送り先は `notify_targets_ok` に入れる(送り先が設定に無いときも) |
+| 認証のシークレットが無い | `kind="auth"`・`stage="claude"`・`reason` | Claude を呼ばない。この回の `runbook` は `attempted=False` |
+| 手順書と検証が通った・印の Issue が見つかった | `generation_succeeded` に `event_key` | |
+
+### 8.7 失敗用 Issue: `sync_failure_issue(api, failures, now, lang)`
+
+- ラベルは `advisory-runbook-failure`。**ラベルに加えて本文の見えない印 `<!-- advisory-runbook:failure-issue -->` を持つ Issue だけ**が対象。ラベルだけを人が付けた Issue には触れない。閉じた Issue は書き換えも開け直しもしない。
+- 項目が 1 つ以上ある:
+  - 開いている Issue が無ければ、ラベルを確かめて(無ければ作る)Issue を作る。`action="created"`。
+  - 1 つあれば、本文を今の状態に**書き換える**(コメントは足さない。続く間は新しい通知を出さない)。字が同じなら書かず `unchanged`、書けば `updated`。本文には「本文の更新」の時刻があるので、時刻が進めば書き換わる。
+  - **2 つ以上開いていたら、番号の小さい(古い)1 つを残して書き換え、ほかは「重複のため #N にまとめました」とコメントして閉じる**(`merged` に番号)。黙って捨てず、古い本文のまま開いた物も残さない。
+- 項目が 0: 開いている物すべてに「回復した」とコメント(その印のコメントが最後に既にあれば足さない)して閉じる。`action="recovered"`。開いている物が無ければ `none`。
+- 戻り値 `FailureIssueResult`: `action`・`number`・`url`・`merged`、および `created`(作った回だけ真・配線は作った時だけ `failure_issue` の通知を送る)・`closed`(回復して閉じた)。
+- `GitHubError` は捕まえない(配線が「Issue の作成の失敗」として扱う)。
+- 本文は `ja`/`en`。項目ごとに種類・製品・`event_key`・段・理由・最初と最後の失敗の時刻(UTC)・続けて失敗した回数・再通知の済み、要人手なら 8.4 の文と `info`。緊急度・優先度を判じる字は入れない。シークレットの値を入れない。
+- 外から来る字(理由・`event_key`・CVE・版・URL)は**すべてコードスパンの中**に置く(URL は `<URL>`)。コードスパンの中では `@名前`・`#番号`・`owner/repo#番号` がメンション・リンクにならない。字が `issues` の部品の `neutralize` を通しても変わらぬことを試験で固めている。
+- 本文は 60,000 字までに収める(GitHub の上限は 65,536 字)。収まらなければ後ろの項目を省き、「残り N 件は省きました。全件は記録のブランチの failures.json にあります」と書く。
+- 通知の題: `failure_issue_notice_title(failures, lang)`(「処理の失敗が N 件あります」)と `renotify_notice_title(item, lang)`(種類・製品・`event_key` だけ。理由は載せない)。通知の部品はこれをエスケープして載せるだけ。
+
+### 8.8 決めたこと(字の足りなかった所)
+
+- 要人手の印は、3 回目の失敗を記録した時点で項目に付く(その次の回から Claude を呼ばない)。失敗用 Issue は人に早く知らせる側に倒した。
+- 開いている失敗用 Issue が複数のときは、古い 1 つを残す(番号が小さい物が最初の失敗の経緯を持つため)。
+- 再通知の済みは、送れたかではなく試みた時点で付ける。送れなければ `notify` の項目として載る(同じ項目の通知を毎回送り直して、送り先を叩き続けない)。
+- `notify` の項目は、同じ送り先への送信が後で成功するまで消さない(次の回は再試行しないので、そうしないとすぐ「回復」になり、送り先の不具合が見えなくなる)。
