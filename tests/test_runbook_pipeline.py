@@ -458,6 +458,8 @@ def test_a_result_must_say_how_it_failed_or_where_it_succeeded() -> None:
         "product": Product.NGINX,
         "event_key": "nginx:release:1.2.4",
         "subject": "1.2.4",
+        "needs_review": False,
+        "unverified_commands": 0,
     }
     with pytest.raises(ValueError, match="success"):
         EventResult(**base, status="success")

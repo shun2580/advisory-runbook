@@ -155,6 +155,8 @@ class Run:
                         stage="validate",
                         reason=self.failed_runbook[key],
                         claude_called=True,
+                        needs_review=False,
+                        unverified_commands=0,
                     )
                 )
             else:
@@ -164,6 +166,8 @@ class Run:
                         status="success",
                         markdown_path=f"out/{key.replace(':', '-')}.md",
                         skipped=skipped,
+                        needs_review=False,
+                        unverified_commands=0,
                     )
                 )
         return RunbookResult(lang="ja", exit_code=0, results=tuple(entries))

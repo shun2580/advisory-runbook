@@ -84,7 +84,7 @@ python -m advisory_runbook runbook --report report.json --out-dir out/ \
 - `status` が `success` なら `markdown_path` がある(`stage`・`reason` は `null`)。`failed` なら `stage` と 1 行の `reason` があり、`markdown_path` は `null`。
 - `stage`: `input`(入力の用意)・`claude`(スキルの呼び出し。時間切れ・0 以外の終了・記録の検査の外れなどの理由は `claude.py` が 1 行にする)・`validate`(検証 1〜6。`check N: …`)・`render`(Markdown の組み立て)・`output`(ファイルを書けぬ)。
 - `event_key`: `<製品>:release:<版>`・`<製品>:cve:<アドバイザリ id>`・`<製品>:update:<アドバイザリ id>`。実行をまたいで同じで、報告のイベントと結果を結び付ける鍵。
-- `needs_review`・`unverified_commands`: 手順書を作る時に分かる値(Markdown を読み返して当てることはしない)。成功したイベントだけが取りうる(失敗は `false`・`0`)。Issue のラベル(`needs-review`・`unverified-command`)と通知がこの値を使う。
+- `needs_review`・`unverified_commands`: 手順書を作る時に分かる値(Markdown を読み返して当てることはしない)。成功したイベントだけが取りうる(失敗は `false`・`0`)。**どちらも必須**で、欄の無い結果は読めずに断る(欄の無い物を「要確認なし」と読まぬため)。Issue のラベル(`needs-review`・`unverified-command`)と通知がこの値を使う。
   - `needs_review` は、手順書が「要確認」の印を 1 か所でも出すとき真。`runbook/review.py` の `review_facts` が、冒頭の「要確認の事項」を決める `header.review_lines`(同じ 1 か所の判定)に、CVE ID の無い・修正版を読めず「修正なし」の明記も無いアドバイザリ、CVE が 1 つも無いイベント、渡せなかったアドバイザリ(`skipped`)、スキルが `needs_review` とした CVE・成立条件または判定基準が空の CVE・判定が `needs_review` の基準、を足して決める。更新の短い note(`advisory_update`)は、`review_note` がある・CVE ID が無い・要確認の理由が変わった、のとき真。試験が手順書の字(`要確認`・`needs review`)と照らし、印を足したのにここを直し忘れた変更を捕まえる。
   - `unverified_commands` は、手順書に出る確認コマンドのうちルール集に無い物(「未検証のコマンド」の印が付く物)の数。コマンドの項目 1 つにつき 1。
 - **何を作ったかは、この結果の `markdown_path` で見る**(フォルダの一覧では見ない)。失敗したイベントの前回の Markdown が `out/` に残っていても、触らず、結果にも載せぬ。
@@ -101,6 +101,8 @@ python -m advisory_runbook runbook --report report.json --out-dir out/ \
 `check` / `release` の 2(製品の取得の失敗)・3(記録が読めぬ)・64 と紛れぬ値にした(64 だけは同じ意味で共通)。
 
 ## 6. 次(#03)に残る判断: 処理済みの記録の更新の時点をどう分けるか
+
+> **決まった**: 上の (a)(`check` が更新後の記録を別のファイルに書き、最後に `commit-state` がイベントごとに進める)を採った。流れと規則は `docs/state.md` §7。以下は、決める前に材料として書いた記述で、そのまま残す。
 
 仕様の流れは「検知 → 手順書 → Issue → **最後に**記録を更新」。今の `check` は検知の直後に記録を更新する(`docs/state.md` §5)ので、後続が失敗しても記録だけが進む。分け方を決める材料:
 

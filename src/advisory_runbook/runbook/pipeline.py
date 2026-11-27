@@ -161,10 +161,11 @@ class EventResult(_Out):
     claude_called: bool = False
     skipped: tuple[SkippedItem, ...] = ()
     #: Whether the Markdown holds anything to review (see ``review.review_facts``), known when
-    #: the runbook is built. Always ``False`` for a failed event (there is no Markdown).
-    needs_review: bool = False
+    #: the runbook is built. Always ``False`` for a failed event (there is no Markdown). Both
+    #: facts are required: a result without them is refused, not read as "nothing to review".
+    needs_review: bool
     #: How many commands in the Markdown are not in the rule files (marked as unverified there).
-    unverified_commands: int = 0
+    unverified_commands: int
 
     @model_validator(mode="after")
     def _consistent(self) -> EventResult:
@@ -229,7 +230,8 @@ def _stem(event: NewRelease | NewCve | AdvisoryUpdate) -> str:
     return f"{product}-{safe(event.advisory.advisory_id)}-update"
 
 
-def _event_key(event: NewRelease | NewCve | AdvisoryUpdate) -> str:
+def event_key(event: NewRelease | NewCve | AdvisoryUpdate) -> str:
+    """Who the event is, stable across runs (see ``EventResult.event_key``)."""
     product = event.product.value
     if isinstance(event, NewRelease):
         return f"{product}:release:{event.release.version}"
@@ -363,7 +365,7 @@ def _process(
         "index": index,
         "kind": event.kind,
         "product": event.product,
-        "event_key": _event_key(event),
+        "event_key": event_key(event),
         "subject": _subject(event),
     }
     trace = _Trace()
@@ -381,6 +383,8 @@ def _process(
             reason=failure.reason,
             claude_called=trace.claude_called,
             skipped=trace.skipped,
+            needs_review=False,
+            unverified_commands=0,
         )
     return EventResult(
         **base,
@@ -439,11 +443,13 @@ def run_runbook(
                     index=index,
                     kind=event.kind,
                     product=event.product,
-                    event_key=_event_key(event),
+                    event_key=event_key(event),
                     subject=_subject(event),
                     status="failed",
                     stage="render",
                     reason=_one_line(exc),
+                    needs_review=False,
+                    unverified_commands=0,
                 )
             )
     exit_code = EXIT_EVENT_FAILED if any(r.status == "failed" for r in results) else EXIT_OK

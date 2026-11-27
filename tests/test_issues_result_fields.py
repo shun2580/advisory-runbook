@@ -69,13 +69,14 @@ def test_the_facts_are_in_the_json_and_read_back(tmp_path: Path) -> None:
     assert RunbookResult.model_validate_json(result.model_dump_json()) == result
 
 
-def test_a_result_written_without_the_facts_still_reads(tmp_path: Path) -> None:
+def test_a_result_written_without_the_facts_is_refused(tmp_path: Path) -> None:
+    """The facts have no default: a result that lacks them is not read as "nothing to review"."""
     _, result, _ = build(tmp_path, release_event(advisory("CVE-2026-100001", text=TEXT_A)))
-    data = json.loads(result.model_dump_json())
-    for entry in data["results"]:
-        del entry["needs_review"], entry["unverified_commands"]
-    read = RunbookResult.model_validate_json(json.dumps(data))
-    assert read.results[0].needs_review is False
+    for name in ("needs_review", "unverified_commands"):
+        data = json.loads(result.model_dump_json())
+        del data["results"][0][name]
+        with pytest.raises(ValueError, match=name):
+            RunbookResult.model_validate_json(json.dumps(data))
 
 
 def test_a_failure_cannot_carry_review_facts() -> None:
@@ -88,6 +89,8 @@ def test_a_failure_cannot_carry_review_facts() -> None:
         "status": "failed",
         "stage": "claude",
         "reason": "boom",
+        "needs_review": False,
+        "unverified_commands": 0,
     }
     EventResult.model_validate_json(json.dumps(base))
     with pytest.raises(ValueError):
