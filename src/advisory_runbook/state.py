@@ -55,6 +55,7 @@ class AdvisoryRecord(_Rec):
     cve_ids: tuple[str, ...]
     affected_versions: tuple[str, ...]
     fixed_versions: tuple[str, ...]
+    no_fix_stated: bool = False
     evidence_text_sha256: str | None
     evidence_urls: tuple[str, ...]
     review_reasons: tuple[str, ...]
@@ -72,11 +73,23 @@ class ProductState(_Rec):
 
 class State(_Rec):
     schema_version: Literal[1] = SCHEMA_VERSION
+    #: When the tool first ran (``None`` = never). A product first read *after* this time
+    #: (its first fetch failed) is not a "first run": what was published since is reported.
+    initialized_at: AwareDatetime | None = None
     products: dict[Product, ProductState]
 
 
 def empty_state() -> State:
     return State(products={})
+
+
+def tool_initialized_at(state: State) -> AwareDatetime | None:
+    """When the tool first ran, or ``None`` if the record shows it never did."""
+    if state.initialized_at is not None:
+        return state.initialized_at
+    # A record written before the top-level time existed: its oldest product time.
+    times = [p.initialized_at for p in state.products.values()]
+    return min(times) if times else None
 
 
 def release_record(release: Release, now: AwareDatetime) -> ReleaseRecord:
@@ -94,6 +107,7 @@ def advisory_record(
         cve_ids=tuple(sorted(advisory.cve_ids)),
         affected_versions=advisory.affected_versions,
         fixed_versions=tuple(sorted(advisory.fixed_versions)),
+        no_fix_stated=advisory.no_fix_stated,
         evidence_text_sha256=text_digest(advisory.evidence_text),
         evidence_urls=tuple(sorted(advisory.evidence_urls)),
         review_reasons=tuple(sorted(advisory.review_reasons)),

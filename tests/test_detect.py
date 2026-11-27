@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 
-from advisory_runbook.detect import detect
+from advisory_runbook.detect import Detection, detect
 from advisory_runbook.events import AdvisoryUpdate, NewCve, NewRelease
-from advisory_runbook.models import Product, Severity
+from advisory_runbook.models import Product, ProductSuccess, Severity
 from tests.factories import NOW, TODAY, advisory, release, series, success
 
 LATER = datetime(2026, 11, 28, 12, 0, tzinfo=UTC)
@@ -210,3 +210,126 @@ def test_series_ending_within_90_days_is_marked() -> None:
     (ev,) = detect(first.state, open_ended, now=LATER, today=TODAY).events
     assert isinstance(ev, NewRelease)
     assert (ev.series.days_until_end, ev.series.ending_soon) == (None, False)
+
+
+# --- a product read for the first time after the tool's first run -------------------------
+
+
+def _late(result: ProductSuccess) -> Detection:
+    return detect(None, result, now=LATER, today=TODAY, tool_first_run=NOW)
+
+
+def test_late_first_read_reports_what_came_out_since_the_tools_first_run() -> None:
+    a_old = advisory("CVE-2026-100001", fixed=("1.2.3",))
+    a_same_day = advisory("CVE-2026-100002", fixed=("1.2.4",))
+    a_new = advisory("CVE-2026-100003", fixed=("1.2.5",))
+    old = release("1.2.3", advisories=(a_old,), released_on=date(2026, 11, 26))
+    same_day = release("1.2.4", advisories=(a_same_day,), released_on=date(2026, 11, 27))
+    new = release("1.2.5", advisories=(a_new,), released_on=date(2026, 11, 28))
+    result = success(releases=(old, same_day, new), advisories=(a_old, a_same_day, a_new))
+    det = _late(result)
+    assert [(type(e), e.release.version) for e in det.events if isinstance(e, NewRelease)] == [
+        (NewRelease, "1.2.4"),
+        (NewRelease, "1.2.5"),
+    ]
+    assert len(det.events) == 2  # the old release and its advisory are recorded only
+    assert all(isinstance(e, NewRelease) and e.review_note is None for e in det.events)
+    assert det.initialized
+    assert set(det.state.releases) == {"1.2.3", "1.2.4", "1.2.5"}
+    assert set(det.state.advisories) == {
+        a_old.advisory_id,
+        a_same_day.advisory_id,
+        a_new.advisory_id,
+    }
+    again = detect(det.state, result, now=LATER, today=TODAY)
+    assert again.events == ()  # each is reported once
+
+
+def test_the_tools_very_first_run_still_only_records() -> None:
+    a = advisory()
+    r = release("1.2.4", advisories=(a,), released_on=date(2026, 11, 28))
+    det = detect(None, success(releases=(r,), advisories=(a,)), now=NOW, today=TODAY)
+    assert det.events == ()
+
+
+def test_late_first_read_reports_an_undated_release_for_review() -> None:
+    p = Product.NODE
+    a = advisory("CVE-2026-100001", product=p, fixed=("22.1.0",))
+    r = release("22.1.0", product=p, advisories=(a,), released_on=None)
+    det = _late(success(p, releases=(r,), advisories=(a,)))
+    (ev,) = det.events
+    assert isinstance(ev, NewRelease)
+    assert ev.release.version == "22.1.0"
+    assert ev.review_note is not None and "date is not published" in ev.review_note
+
+
+def test_late_first_read_reports_an_advisory_no_release_explains_for_review() -> None:
+    a_linked_old = advisory("CVE-2026-100001", fixed=("1.2.3",))
+    old = release("1.2.3", advisories=(a_linked_old,), released_on=date(2026, 11, 1))
+    a_loose = advisory("CVE-2026-100002", fixed=("1.2.9",))  # no release in the list has it
+    det = _late(success(releases=(old,), advisories=(a_linked_old, a_loose)))
+    (ev,) = det.events
+    assert isinstance(ev, NewCve)
+    assert ev.advisory.advisory_id == "CVE-2026-100002"
+    assert ev.review_note is not None and "no date" in ev.review_note
+
+
+def test_late_first_read_reports_an_unreadable_fix_even_when_its_release_is_old() -> None:
+    unread = advisory("CVE-2026-100001", fixed=(), reasons=("the fix text could not be read",))
+    stated = advisory("CVE-2026-100002", fixed=(), no_fix_stated=True)
+    det = _late(success(advisories=(unread, stated), series_list=(series("1.2"),)))
+    (ev,) = det.events
+    assert isinstance(ev, NewCve)
+    assert ev.advisory.advisory_id == "CVE-2026-100001"
+    assert ev.series == ()
+    assert ev.review_note is not None and "no fixed version could be read" in ev.review_note
+
+
+# --- an advisory without a named fixed version --------------------------------------------
+
+
+def test_an_advisory_that_states_there_is_no_fix_is_recorded_not_reported() -> None:
+    first = _first()[0]
+    a = advisory("CVE-2026-100009", fixed=(), no_fix_stated=True, reasons=("no fix yet",))
+    result = success(
+        releases=(release("1.2.4", advisories=(advisory("CVE-2026-100001"),)),),
+        advisories=(advisory("CVE-2026-100001"), a),
+    )
+    det = detect(first.state, result, now=LATER, today=TODAY)
+    assert det.events == ()
+    assert a.advisory_id in det.state.advisories
+    assert det.state.advisories[a.advisory_id].no_fix_stated
+
+
+def test_an_advisory_whose_fix_could_not_be_read_is_reported_for_review() -> None:
+    first = _first()[0]
+    a = advisory("CVE-2026-100009", fixed=(), reasons=("fixed-in text could not be read",))
+    base = advisory("CVE-2026-100001")
+    result = success(releases=(release("1.2.4", advisories=(base,)),), advisories=(base, a))
+    det = detect(first.state, result, now=LATER, today=TODAY)
+    (ev,) = det.events
+    assert isinstance(ev, NewCve)
+    assert ev.advisory.advisory_id == "CVE-2026-100009"
+    assert ev.series == ()
+    assert ev.review_note is not None and "no fixed version could be read" in ev.review_note
+    again = detect(det.state, result, now=LATER, today=TODAY)
+    assert again.events == ()  # reported once
+
+
+def test_an_unreadable_fix_that_changes_is_reported_as_an_update() -> None:
+    a1 = advisory("CVE-2026-100009", fixed=(), reasons=("fixed-in text could not be read",))
+    first = detect(
+        None, success(advisories=(a1,), series_list=(series("1.2"),)), now=NOW, today=TODAY
+    )
+    a2 = advisory(
+        "CVE-2026-100009",
+        fixed=(),
+        reasons=("fixed-in text could not be read",),
+        severity=Severity.CRITICAL,
+    )
+    det = detect(
+        first.state, success(advisories=(a2,), series_list=(series("1.2"),)), now=LATER, today=TODAY
+    )
+    (ev,) = det.events
+    assert isinstance(ev, AdvisoryUpdate)
+    assert ev.series == () and ev.review_note is not None

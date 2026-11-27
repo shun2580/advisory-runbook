@@ -28,7 +28,13 @@ from advisory_runbook.events import (
 from advisory_runbook.http import HttpClient
 from advisory_runbook.models import Product, ProductFailure, ProductSuccess
 from advisory_runbook.sources import SourceModule
-from advisory_runbook.state import ProductState, State, load_state, save_state
+from advisory_runbook.state import (
+    ProductState,
+    State,
+    load_state,
+    save_state,
+    tool_initialized_at,
+)
 
 SourceRegistry = Callable[[Product], SourceModule]
 
@@ -132,6 +138,8 @@ def run_check(
     Raises ``StateError`` (before any fetch) if the record is unreadable.
     """
     state = load_state(state_path)  # may raise StateError: nothing has been touched yet
+    # None = this is the tool's very first run (every product is only recorded).
+    tool_first_run = tool_initialized_at(state)
     plist = list(dict.fromkeys(products))
     results = collect(plist, client, now, registry)
 
@@ -144,7 +152,13 @@ def run_check(
                 status="failed", failure_stage=result.stage, failure_reason=result.reason
             )
             continue
-        det: Detection = detect(state.products.get(product), result, now=now, today=today)
+        det: Detection = detect(
+            state.products.get(product),
+            result,
+            now=now,
+            today=today,
+            tool_first_run=tool_first_run,
+        )
         new_products[product] = det.state
         events.extend(det.events)
         outcomes[product] = ProductOutcome(
@@ -157,7 +171,11 @@ def run_check(
 
     written = False
     if write_state:
-        written = save_state(state_path, State(products=new_products))
+        # The tool's first run is recorded even if every product failed in it, so a
+        # product that recovers later is read against that time, not treated as a first run.
+        written = save_state(
+            state_path, State(initialized_at=tool_first_run or now, products=new_products)
+        )
 
     failed = any(o.status == "failed" for o in outcomes.values())
     return Report(

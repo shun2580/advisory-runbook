@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -97,7 +97,8 @@ def test_failed_product_is_not_recorded_and_others_go_on(tmp_path: Path) -> None
     assert r.products[Product.APACHE].initialized
     recorded = {p for p in load_state(state).products}
     assert recorded == {Product.NGINX, Product.APACHE}  # the failed ones are not processed
-    # next run: both recover; each is a first run (recorded only, not reported)
+    # next run: both recover. They are not "first runs": the tool already ran, so a
+    # release that is not older than the tool's first run would be reported (here none is).
     _serve_all(reg)
     r2 = _check(reg, state, LATER)
     assert r2.exit_code == EXIT_OK
@@ -218,3 +219,65 @@ def test_manual_release_without_security_fix_gives_no_event_and_a_note() -> None
     assert r.exit_code == EXIT_OK
     assert r.events == ()
     assert any("no security fix" in n for n in r.notes)
+
+
+def test_a_product_that_fails_on_the_first_run_reports_what_came_out_meanwhile(
+    tmp_path: Path,
+) -> None:
+    state = tmp_path / "state.json"
+    reg = FakeRegistry()
+    _serve_all(reg)
+    reg.serve(Product.PHP, FetchError("https://example.invalid/x: HTTP 503"))
+    r1 = _check(reg, state, NOW)
+    assert r1.products[Product.PHP].status == "failed"
+    assert load_state(state).initialized_at == NOW
+    assert Product.PHP not in load_state(state).products
+
+    p = Product.PHP
+    published_before = advisory("CVE-2026-130001", product=p, fixed=("1.2.4",))
+    published_meanwhile = advisory("CVE-2026-130002", product=p, fixed=("1.2.5",))
+    reg.serve(
+        p,
+        success(
+            p,
+            releases=(
+                release(
+                    "1.2.4",
+                    product=p,
+                    advisories=(published_before,),
+                    released_on=date(2026, 11, 20),
+                ),
+                release(
+                    "1.2.5",
+                    product=p,
+                    advisories=(published_meanwhile,),
+                    released_on=date(2026, 11, 28),
+                ),
+            ),
+            advisories=(published_before, published_meanwhile),
+        ),
+    )
+    r2 = _check(reg, state, LATER)
+    assert r2.products[p].initialized
+    (ev,) = r2.events
+    assert isinstance(ev, NewRelease)
+    assert (ev.product, ev.release.version) == (p, "1.2.5")
+    r3 = _check(reg, state, LATER)
+    assert r3.events == ()  # reported once
+
+
+def test_the_tools_first_run_is_recorded_even_when_every_product_fails(tmp_path: Path) -> None:
+    state = tmp_path / "state.json"
+    reg = FakeRegistry()
+    for p in ALL_PRODUCTS:
+        reg.serve(p, FetchError("https://example.invalid/x: HTTP 503"))
+    r1 = _check(reg, state, NOW)
+    assert r1.exit_code == EXIT_PRODUCT_FAILED
+    loaded = load_state(state)
+    assert loaded.initialized_at == NOW
+    assert loaded.products == {}
+    _serve_all(reg, extra=1)  # now everything answers; the release dates are before NOW
+    r2 = _check(reg, state, LATER)
+    assert r2.exit_code == EXIT_OK
+    assert all(o.initialized for o in r2.products.values())
+    assert load_state(state).initialized_at == NOW  # the first run stays the first run

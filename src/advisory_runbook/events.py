@@ -68,6 +68,8 @@ class NewRelease(_Out):
     release: Release
     advisories: tuple[Advisory, ...]
     series: SeriesStatus
+    #: Why a maintainer should look closer (see ``NewCve``); ``None`` = nothing special.
+    review_note: str | None = None
 
 
 class NewCve(_Out):
@@ -75,7 +77,12 @@ class NewCve(_Out):
     product: Product
     advisory: Advisory
     release_versions: tuple[str, ...]
+    #: Series fixed by the advisory. **Empty** when no fixed version could be read: the
+    #: advisory is then reported for review (see ``review_note``), not dropped.
     series: tuple[SeriesStatus, ...]
+    #: Why a maintainer should look closer: no fixed version could be read, or the date
+    #: is unknown for a product read for the first time after the tool's first run.
+    review_note: str | None = None
 
 
 class AdvisoryUpdate(_Out):
@@ -85,6 +92,7 @@ class AdvisoryUpdate(_Out):
     changes: tuple[FieldChange, ...]
     release_versions: tuple[str, ...]
     series: tuple[SeriesStatus, ...]
+    review_note: str | None = None
 
 
 Event = Annotated[NewRelease | NewCve | AdvisoryUpdate, Field(discriminator="kind")]
@@ -94,7 +102,9 @@ class ProductOutcome(_Out):
     """How one product went in this run."""
 
     status: Literal["ok", "failed"]
-    #: ``True`` when this run only recorded the product (first run: no events by design).
+    #: ``True`` when the product had no record before this run. On the tool's first run
+    #: it is only recorded (no events by design); a product read for the first time later
+    #: reports what was published since the tool's first run.
     initialized: bool = False
     events: int = 0
     recorded_releases: int | None = None
