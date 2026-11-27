@@ -78,7 +78,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
-from advisory_runbook.runbook.output import RunbookOutput
+from advisory_runbook.runbook.output import output_json_schema
 
 #: Default wall-clock limit for one call, in seconds. ``claude`` has no such argument, so this
 #: module cuts the process. Change it with ``ClaudeConfig.timeout_seconds``.
@@ -254,8 +254,14 @@ class ClaudeResult:
 
 
 def default_json_schema() -> dict[str, Any]:
-    """The JSON Schema of the skill's output (the pydantic model of ``output.RunbookOutput``)."""
-    return RunbookOutput.model_json_schema()
+    """The JSON Schema of the skill's output: the one ``output.output_json_schema()`` builds.
+
+    There is one source of the schema; this module does not build another one.
+    """
+    schema = json.loads(output_json_schema())
+    if not isinstance(schema, dict):  # cannot happen: it is made from a model
+        raise ClaudeError("the JSON Schema of the skill output is not an object")
+    return schema
 
 
 def build_args(

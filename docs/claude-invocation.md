@@ -251,10 +251,11 @@ claude -p "<プロンプト>" \
 | i | 上限(`--max-turns` など)に達したときの `result` の種類・終了コード(4c) | 意図的に小さな値を渡した実行(実行が増える) |
 | j | `--max-turns` が受け付けられること(`system/init` まで進むこと) | 手元の 2.1.332 の `--help` に無い。部品は使わぬので本物の 1 回では見ない。使うことにするなら、先に 1 回の実行で `system/init` まで進むことを確かめる |
 | k | hooks が 1 つも走らない | `--include-hook-events` を付け、`hook_started`・`hook_progress`・`hook_response` などの hook のイベントが 1 つも出ないこと |
-| m | `--tools=Read` の下で、`system/init` の `tools` に `StructuredOutput` が載り、ほかに許していない名が無いこと(3e)。`--tools` が Claude Code の足す道具まで外さず、`StructuredOutput` が使えたか | `system/init` の `tools`・`tool_use` の名・最後の `result` の `structured_output` |
 | l | `references/` の `Read` が通る | `--restricted` + `--add-dir` で、スキルが `references/` を読めたか。`tool_use` に `Read` が出るか・`permission_denied` と `permission_denials` が無いか(拒まれれば結果は失敗になる) |
+| m | `--tools=Read` の下で、`system/init` の `tools` に `StructuredOutput` が載り、ほかに許していない名が無いこと(3e)。`--tools` が Claude Code の足す道具まで外さず、`StructuredOutput` が使えたか | `system/init` の `tools`・`tool_use` の名・最後の `result` の `structured_output` |
+| n | `--json-schema` に渡す Schema の語(`minLength`・`additionalProperties`・`enum`・`minItems`・`pattern` など。Schema は `output.output_json_schema()` が模型から作る 1 つだけ)を `claude` が受け付けるか | 本物の 1 回で Schema が受理され(引数の拒否や `result` の失敗が無く)、`structured_output` が付くこと。受け付けぬ語があれば、その語を Schema から削る。検証(`validate`)は Schema を信じぬので、削っても正しさは落ちない |
 
-c・d・f・k・l・m は、許していない道具の使用や hooks の実行を**実行後に検出して失敗にする**検査の根拠になるので、最初の実機の 1 回で必ず見る。道具を許していない呼び出しの記録(`permission_denied`)を出させる試験は、注入を含む入力での実機の実行で確かめる。
+c・d・f・k・l・m・n は、許していない道具の使用や hooks の実行を**実行後に検出して失敗にする**検査の根拠になるので、最初の実機の 1 回で必ず見る。道具を許していない呼び出しの記録(`permission_denied`)を出させる試験は、注入を含む入力での実機の実行で確かめる。
 
 ## 9. 運用者の判断が要る点
 

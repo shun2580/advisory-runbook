@@ -42,6 +42,7 @@ from advisory_runbook.runbook.claude import (
     evaluate_stream,
     run_claude,
 )
+from advisory_runbook.runbook.output import output_json_schema
 
 PLUGIN = "advisory-runbook"
 PROMPT = f"/{PLUGIN}:{PLUGIN} input.json"
@@ -263,6 +264,16 @@ def test_restriction_arguments_are_always_there(
     assert {"Bash", "PowerShell", "WebFetch", "WebSearch", "mcp__*"} <= set(DENIED_TOOLS)
     assert json.loads(values["--mcp-config"]) == {"mcpServers": {}}
     assert json.loads(values["--json-schema"]) == default_json_schema()
+
+
+def test_the_default_schema_is_the_one_the_output_module_builds(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    call()
+    argv = fake.only_call()["argv"]
+    value = next(a for a in argv if a.startswith("--json-schema=")).split("=", 1)[1]
+    assert json.loads(value) == json.loads(output_json_schema())
+    assert default_json_schema() == json.loads(output_json_schema())
 
 
 def test_arguments_that_are_not_used(call: Callable[..., ClaudeResult], fake: FakeClaude) -> None:
