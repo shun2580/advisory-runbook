@@ -4,7 +4,7 @@
 根拠は公式の取得元(php.net・api.github.com・raw.githubusercontent.com の各公式リポジトリ)のみ。ブログ等の二次情報は使っていない。
 
 - 取得日時は JST(+0900)。保存した実物の置き場は「保存した実物の置き場」の節に分ける(repo の試験に入れた物と、repo の外に残した物)。
-- 取得はすべて認証なし(トークン不使用)。
+- この調査での取得はすべて認証なし(トークン不使用)。実装は `GITHUB_TOKEN` があれば GitHub API の 2 か所に付ける(PHP の GHSA の節の「実装」)。
 - 「spec との一致/食い違い」欄: 一致=仕様書の記述どおり。補足=仕様書にない事実(仕様の本体は変えぬ)。**spec が実装時に確認とした所の答え=仕様の記述と実物が違った所**(spec の本体は変えず、実物に合わせて実装する側の決めを書く)。今回は 1 件(Apache の JSON 形式。第 6 節)。
 
 ## 保存した実物の置き場
@@ -18,7 +18,7 @@
 | nginx | `nginx/security_advisories.xml`・`nginx/changes_master.xml`・`nginx/changes_stable-1.30.xml`(取得は 4 節の表) |
 | Apache httpd | `apache/git_tree_json_dir.json`・`apache/cve_json/`(代表 10 件。取得は 5 節) |
 
-各ファイルの更新時刻が取得の時刻。取得はすべて認証なし。
+各ファイルの更新時刻が取得の時刻。この調査での取得はすべて認証なし。
 
 ### repo の外に残した物(試験が読まぬ・URL と sha256 のみ)
 
@@ -208,6 +208,7 @@ php/web-php のソース(`include/branches.inc`)の計算の規則:
 
 - 実測の注意: 同じ作業のほかの端末(別の作業者)も同じ IP から api.github.com を使っており、**この実測の `remaining` は他者の分を含む**(IP 単位の仕様どおり)。認証なしで `If-None-Match` を送った `304` 応答が回数を減らしたか(52 → 50)は、他者の呼び出しと切り分けられず確定できぬ。docs の記述(認証つきの `304` のみ免除)に従い、認証なしの `304` は数えられる前提で設計するのが安全。
 - 実装への含意: 1 回の実行で PHP の GHSA は 1〜数呼び出し(83 件で 1 ページ)。認証なしの 60 回/時間は IP 単位=**GitHub Actions のランナーは IP を共有するため、認証なしでは枯れうる**。Actions では `GITHUB_TOKEN`(1,000 回/時間/リポジトリ)を使う前提にし、認証なしは手元での試用に限るのが妥当。
+- **実装(トークンの渡し方)**: 環境変数 `GITHUB_TOKEN` が空でなければ、`run-scheduled`・`run-manual`・`check`・`release` のどの取得でも、PHP の GHSA の取得(`sources/php.py` の `github_token`)と Apache のファイル一覧の取得(`sources/apache.py` の `github_token`)に `Authorization: Bearer` として付ける(`run.registry_for`)。**送るのは `api.github.com` への呼び出しだけ**で、php.net と `raw.githubusercontent.com`(Apache の本文)・nginx・Node.js には付けぬ。`GITHUB_TOKEN` が無い(または空白だけ)なら今までどおり認証なし。401・403 は、他の 2xx 以外と同じく製品の取得の失敗(`FetchError`)で、**トークン無しでやり直さぬ**。値はログ・失敗の理由・記録のどこにも出ぬ。
 - `sort=published&direction=desc&per_page=100` は実物で 200 を返し、先頭が最新だった(欄 `sort` の許す値は docs の生成部分で、本書では実物の挙動のみ確認)。
 
 ## 4. nginx(数字は保存した実物で検算済み)
@@ -262,6 +263,7 @@ php/web-php のソース(`include/branches.inc`)の計算の規則:
 
 - どちらも 1 回の呼び出し。contents API は 1 ディレクトリ **1,000 件まで**(超えると打切り)、git trees API は `truncated` で打切りが分かる。**`truncated` が真なら失敗にする**検査を入れること。ページングは無い。
 - **更新の検知**: ファイルごとの git blob `sha` が内容の版になる=「既存アドバイザリの更新」は `sha` の変化で検知でき、変わった物だけ raw で取れる。
+- 実装では、この一覧の呼び出し(`api.github.com`)にだけ `GITHUB_TOKEN` を付ける(上の PHP の「実装(トークンの渡し方)」と同じ。本文の取得には付けぬ)。
 - 本文: `https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/<CVE>.json`(API の回数に数えぬ)。全 291 件を 24 秒で取得(並列 4・失敗 0・計 1.3MB・最大 15KB)。保存したのは代表 10 件(`apache/cve_json/`)。公式サイトの生成スクリプト(`cvejsontohtml.py`・`vulnerabilities_{24,22}.sh`・`impact_levels.md`)も同 repo(`apache/` に保存)。
 
 ### 5-2. JSON の形式 — **spec が実装時に確認とした所の答え(spec の記述と実物が違う)**

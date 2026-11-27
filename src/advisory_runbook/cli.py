@@ -46,7 +46,7 @@ from advisory_runbook.notify import Notifier, notifiers_from_env
 from advisory_runbook.run import (
     ALL_PRODUCTS,
     SourceRegistry,
-    default_registry,
+    registry_for,
     run_check,
     run_release,
 )
@@ -379,14 +379,18 @@ def main(
     argv: Sequence[str] | None = None,
     *,
     client: HttpClient | None = None,
-    registry: SourceRegistry = default_registry,
+    registry: SourceRegistry | None = None,
     components: Components | None = None,
     api: GitHubApi | None = None,
     notifiers: Sequence[Notifier] | None = None,
     environ: Mapping[str, str] | None = None,
 ) -> int:
     """Run the command. ``client``, ``registry``, ``components``, ``api``, ``notifiers`` and
-    ``environ`` are for tests (defaults: the real ones, and ``os.environ``)."""
+    ``environ`` are for tests (defaults: the real ones, and ``os.environ``). The default
+    ``registry`` hands ``GITHUB_TOKEN`` of ``environ`` to the sources that call GitHub's API."""
+    env = os.environ if environ is None else environ
+    if registry is None:
+        registry = registry_for(env)
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "check" and args.pending_state is not None:
@@ -407,7 +411,7 @@ def main(
             components=components,
             api=api,
             notifiers=notifiers,
-            environ=os.environ if environ is None else environ,
+            environ=env,
             now=now,
         )
     today: date = args.today or now.date()

@@ -24,6 +24,7 @@ python -m advisory_runbook run-manual --product nginx|apache|php|node --version 
 | --- | --- |
 | `CLAUDE_CODE_OAUTH_TOKEN`・`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN` | 有無だけを本体が見る(空白だけの値は「無い」)。**ちょうど 1 つ**ある時だけ Claude を呼ぶ(§5)。`ANTHROPIC_AUTH_TOKEN` は workflow では設定せぬが、`runbook/claude.py` が子に渡す名なので数える。値は `runbook/claude.py` が子に渡す(`docs/claude-invocation.md`) |
 | `GITHUB_TOKEN`・`GITHUB_REPOSITORY`・`GITHUB_API_URL` | GitHub の口(`github/client.py`)。足りなければ「GitHub が設定されていない」として終了コード 9 |
+| `GITHUB_TOKEN`(取得の側) | 空でなければ、PHP の GHSA と Apache のファイル一覧の取得(`api.github.com` への呼び出し)にだけ付く(`run.registry_for`・`docs/sources.md`)。`run-scheduled`・`run-manual`・`check`・`release` すべて同じ。401・403 は認証なしに切り替えず、その製品の取得の失敗(失敗用 Issue の `fetch` の項目)。値は出さぬ |
 | `SLACK_WEBHOOK_URL`・`GENERIC_WEBHOOK_URL`・`GENERIC_WEBHOOK_SECRET` | 通知の部品(`notify/`・`docs/notify.md`)。無い送り先へは送らず、失敗にもならぬ |
 
 ## 2. 一続きの流れ(どの関数がどの記録・ファイルを作るか)

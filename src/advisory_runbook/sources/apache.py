@@ -101,9 +101,18 @@ def _listing_names(body: bytes, url: str) -> tuple[str, ...]:
     return tuple(names)
 
 
-def fetch(client: HttpClient, now: datetime) -> RawBundle:
-    """Get the listing (one API call), then every CVE JSON it names (raw files)."""
-    listing = client.get(LISTING_URL, headers=LISTING_HEADERS)
+def fetch(client: HttpClient, now: datetime, *, github_token: str | None = None) -> RawBundle:
+    """Get the listing (one API call), then every CVE JSON it names (raw files).
+
+    ``github_token`` is optional; when given it is sent only with the listing call to
+    ``api.github.com`` (never to ``raw.githubusercontent.com``). A 401 or 403 is a
+    ``FetchError`` like any other status: the call is not repeated without the token.
+    This module never reads the environment itself.
+    """
+    headers = dict(LISTING_HEADERS)
+    if github_token:
+        headers["Authorization"] = f"Bearer {github_token}"
+    listing = client.get(LISTING_URL, headers=headers)
     names = _listing_names(listing.body, listing.url)
     documents = {DOC_LISTING: RawDocument(listing.url, listing.body)}
     for name in names:

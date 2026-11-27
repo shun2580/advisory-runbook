@@ -8,8 +8,8 @@ run fetches it again.
 from __future__ import annotations
 
 import importlib
-from collections.abc import Callable, Iterable
-from datetime import date
+from collections.abc import Callable, Iterable, Mapping
+from datetime import date, datetime
 from pathlib import Path
 
 from pydantic import AwareDatetime, ValidationError
@@ -27,7 +27,7 @@ from advisory_runbook.events import (
 )
 from advisory_runbook.http import HttpClient
 from advisory_runbook.models import Product, ProductFailure, ProductSuccess
-from advisory_runbook.sources import SourceModule
+from advisory_runbook.sources import FetchFn, ParseFn, RawBundle, SourceModule
 from advisory_runbook.state import (
     ProductState,
     State,
@@ -54,6 +54,38 @@ def default_registry(product: Product) -> SourceModule:
     if not callable(getattr(module, "fetch", None)) or not callable(getattr(module, "parse", None)):
         raise SourceUnavailable(f"{name} lacks fetch() or parse()")
     return module
+
+
+#: The products whose source reads GitHub's API (php-src's advisories, Apache's file listing) and
+#: so takes a ``github_token``. The token is sent only to ``api.github.com`` by those modules.
+GITHUB_TOKEN_PRODUCTS: frozenset[Product] = frozenset({Product.PHP, Product.APACHE})
+
+
+class _TokenSource:
+    """A source module with the GitHub token handed to its ``fetch`` (``parse`` is unchanged)."""
+
+    def __init__(self, module: SourceModule, token: str) -> None:
+        def fetch(client: HttpClient, now: datetime) -> RawBundle:
+            return module.fetch(client, now, github_token=token)  # type: ignore[call-arg]
+
+        self.fetch: FetchFn = fetch
+        self.parse: ParseFn = module.parse
+
+
+def registry_for(
+    environ: Mapping[str, str], base: SourceRegistry = default_registry
+) -> SourceRegistry:
+    """``base`` with ``GITHUB_TOKEN`` (when set and not blank) given to the sources that call
+    GitHub's API. Nothing else of the environment reaches a source; the value is never logged."""
+    token = environ.get("GITHUB_TOKEN", "").strip()
+    if not token:
+        return base
+
+    def registry(product: Product) -> SourceModule:
+        module = base(product)
+        return _TokenSource(module, token) if product in GITHUB_TOKEN_PRODUCTS else module
+
+    return registry
 
 
 def _clip(text: str) -> str:
