@@ -1,8 +1,13 @@
-"""Command line: ``python -m advisory_runbook check`` and ``... release``.
+"""Command line: ``python -m advisory_runbook check``, ``... release`` and ``... runbook``.
 
-Exit codes: 0 completed (events, if any, are in the JSON report); 2 at least one product
-failed (the others were processed; the report still lists everything); 3 the state file
-is unreadable or invalid (nothing written); 64 bad command line.
+Exit codes of ``check`` / ``release``: 0 completed (events, if any, are in the JSON report);
+2 at least one product failed (the others were processed; the report still lists everything);
+3 the state file is unreadable or invalid (nothing written); 64 bad command line.
+
+``runbook`` builds the runbooks of a report (the JSON of ``check`` / ``release``). Its exit codes:
+0 every event has its Markdown; 4 at least one event failed (the others were written); 5 the
+report, the plugin or the rule files could not be read (nothing built); 64 bad command line.
+It does not touch the state file.
 """
 
 from __future__ import annotations
@@ -24,9 +29,21 @@ from advisory_runbook.run import (
     run_check,
     run_release,
 )
+from advisory_runbook.runbook.pipeline import (
+    DEFAULT_TIMEOUT_S,
+    EXIT_BAD_INPUT,
+    Components,
+    default_components,
+    run_runbook,
+)
+from advisory_runbook.runbook.rules import RulesError, load_rules
 from advisory_runbook.state import StateError
 
 DEFAULT_STATE = Path("state/state.json")
+#: The plugin of this checkout (``plugin/`` next to ``src/``); ``--plugin-dir`` overrides it.
+DEFAULT_PLUGIN_DIR = Path(__file__).resolve().parents[2] / "plugin"
+#: Where the rule files are, inside the plugin.
+RULES_SUBDIR = Path("skills") / "advisory-runbook" / "references"
 OUTPUT_HELP = "write the JSON report here (default: stdout)"
 
 
@@ -51,6 +68,16 @@ def _date(value: str) -> date:
         return date.fromisoformat(value)
     except ValueError:
         raise argparse.ArgumentTypeError(f"not a YYYY-MM-DD date: {value!r}") from None
+
+
+def _positive_seconds(value: str) -> float:
+    try:
+        seconds = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number of seconds: {value!r}") from None
+    if not seconds > 0:
+        raise argparse.ArgumentTypeError(f"must be more than 0 seconds: {value!r}")
+    return seconds
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -84,6 +111,29 @@ def build_parser() -> argparse.ArgumentParser:
         "--output", "-o", type=Path, help="write the JSON report here (default: stdout)"
     )
     rel.add_argument("--today", type=_date, help=argparse.SUPPRESS)
+
+    rb = sub.add_parser("runbook", help="build the runbooks of a check / release report")
+    rb.add_argument("--report", required=True, type=Path, help="JSON report of check / release")
+    rb.add_argument("--out-dir", required=True, type=Path, help="write <product>-<version>.md here")
+    rb.add_argument("--lang", choices=("ja", "en"), default="ja", help="language (default: ja)")
+    rb.add_argument(
+        "--timeout",
+        type=_positive_seconds,
+        default=DEFAULT_TIMEOUT_S,
+        help="seconds allowed for one call of the skill (default: %(default)s)",
+    )
+    rb.add_argument(
+        "--record-dir", type=Path, help="save the record of every call of the skill here"
+    )
+    rb.add_argument(
+        "--plugin-dir",
+        type=Path,
+        default=DEFAULT_PLUGIN_DIR,
+        help="the plugin (default: plugin/ of this checkout)",
+    )
+    rb.add_argument(
+        "--result", "-o", type=Path, help="write the JSON result here (default: stdout)"
+    )
     return parser
 
 
@@ -96,15 +146,62 @@ def _emit(report: Report, output: Path | None) -> None:
         output.write_text(text, encoding="utf-8")
 
 
+def _runbook(args: argparse.Namespace, components: Components | None, now: datetime) -> int:
+    try:
+        report = Report.model_validate_json(args.report.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:  # ValidationError and UnicodeDecodeError are ValueErrors
+        print(
+            f"advisory_runbook: cannot use the report {args.report}: {_line(exc)}", file=sys.stderr
+        )
+        return EXIT_BAD_INPUT
+    try:
+        rules = load_rules(args.plugin_dir / RULES_SUBDIR)
+    except (RulesError, OSError) as exc:
+        print(f"advisory_runbook: cannot read the rule files: {_line(exc)}", file=sys.stderr)
+        return EXIT_BAD_INPUT
+    result = run_runbook(
+        report,
+        out_dir=args.out_dir,
+        lang=args.lang,
+        plugin_dir=args.plugin_dir,
+        rules=rules,
+        components=components or default_components(),
+        now=now,
+        timeout_s=args.timeout,
+        record_dir=args.record_dir,
+    )
+    text = result.model_dump_json(indent=2) + "\n"
+    if args.result is None:
+        sys.stdout.write(text)
+    else:
+        args.result.parent.mkdir(parents=True, exist_ok=True)
+        args.result.write_text(text, encoding="utf-8")
+    for failed in result.failed:
+        print(
+            f"advisory_runbook: {failed.product.value} {failed.subject} FAILED "
+            f"({failed.stage}): {failed.reason}",
+            file=sys.stderr,
+        )
+    return result.exit_code
+
+
+def _line(exc: BaseException) -> str:
+    return " ".join(str(exc).split()) or type(exc).__name__
+
+
 def main(
     argv: Sequence[str] | None = None,
     *,
     client: HttpClient | None = None,
     registry: SourceRegistry = default_registry,
+    components: Components | None = None,
 ) -> int:
-    """Run the command. ``client`` and ``registry`` are for tests (defaults: the real ones)."""
+    """Run the command. ``client``, ``registry`` and ``components`` are for tests (defaults: the
+    real ones)."""
     args = build_parser().parse_args(argv)
     now = datetime.now(UTC)
+    if args.command == "runbook":
+        return _runbook(args, components, now)
     today: date = args.today or now.date()
     client = client or UrllibClient()
     try:
