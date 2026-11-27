@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from advisory_runbook.events import AdvisoryUpdate, EndingSeries, NewCve, NewRelease, SeriesStatus
-from advisory_runbook.models import Product, Severity
+from advisory_runbook.models import Advisory, Product, Severity
 from advisory_runbook.run import run_release
 from advisory_runbook.runbook.header import (
     DISCLAIMER_EN,
@@ -517,3 +517,97 @@ def test_an_advisory_update_is_refused_not_passed_off_as_a_runbook() -> None:
     )
     with pytest.raises(TypeError, match="new_release or new_cve"):
         build_header(update, (), "ja")  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------------------
+# The CVE table: the advisory ID column is left out only when every row repeats its CVE
+# ---------------------------------------------------------------------------
+
+
+def _cve_event(*advisories: Advisory) -> NewRelease:
+    return NewRelease(
+        product=Product.NODE,
+        release=release("22.23.4", product=Product.NODE, advisories=advisories),
+        advisories=advisories,
+        series=_status("22"),
+    )
+
+
+def test_the_advisory_id_column_is_left_out_when_every_row_repeats_its_cve() -> None:
+    a = advisory(
+        "CVE-2026-600001",
+        product=Product.NODE,
+        cve_ids=("CVE-2026-600001",),
+        affected=("22.x",),
+        fixed=("22.23.4",),
+    )
+    b = advisory(
+        "CVE-2026-600002",
+        product=Product.NODE,
+        cve_ids=("CVE-2026-600002",),
+        affected=("22.x",),
+        fixed=("22.23.4",),
+    )
+    rows = _table_rows(build_header(_cve_event(a, b), (), "ja"))
+    assert len(rows) == 4  # header, separator, two advisories
+    assert "アドバイザリ ID" not in rows[0]
+    assert rows[0] == "| CVE | 深刻度 | 影響バージョン | 修正バージョン |"
+    for row in rows:
+        assert len(re.findall(r"(?<!\\)\|", row)) == 5  # four cells -> five unescaped pipes
+    assert rows[3].startswith("| CVE-2026-600002 |")
+
+
+def test_one_differing_row_keeps_both_columns_in_every_row() -> None:
+    same = advisory(
+        "CVE-2026-600003",
+        product=Product.NODE,
+        cve_ids=("CVE-2026-600003",),
+        affected=("22.x",),
+        fixed=("22.23.4",),
+    )
+    other = advisory(
+        "GHSA-diff-600004",
+        product=Product.NODE,
+        cve_ids=("CVE-2026-600004",),
+        affected=("22.x",),
+        fixed=("22.23.4",),
+    )
+    rows = _table_rows(build_header(_cve_event(same, other), (), "ja"))
+    assert rows[0].startswith("| アドバイザリ ID | CVE |")
+    for row in rows:
+        assert len(re.findall(r"(?<!\\)\|", row)) == 6  # five cells -> six unescaped pipes
+    assert "`GHSA-diff-600004`" in rows[3]
+
+
+def test_a_row_with_no_cve_keeps_both_columns() -> None:
+    no_cve = advisory(
+        "GHSA-none-600005",
+        product=Product.NODE,
+        cve_ids=(),
+        reasons=("CVE 番号が無い",),
+        affected=("22.x",),
+        fixed=("22.23.4",),
+    )
+    rows = _table_rows(build_header(_cve_event(no_cve), (), "ja"))
+    assert rows[0].startswith("| アドバイザリ ID | CVE |")
+
+
+def test_the_english_table_follows_the_same_rule() -> None:
+    same = advisory(
+        "CVE-2026-600006",
+        product=Product.NODE,
+        cve_ids=("CVE-2026-600006",),
+        affected=("22.x",),
+        fixed=("22.23.4",),
+    )
+    rows = _table_rows(build_header(_cve_event(same), (), "en"))
+    assert rows[0] == "| CVE | Severity | Affected versions | Fixed versions |"
+    other = advisory(
+        "GHSA-diff-600007",
+        product=Product.NODE,
+        cve_ids=("CVE-2026-600007",),
+        affected=("22.x",),
+        fixed=("22.23.4",),
+    )
+    rows = _table_rows(build_header(_cve_event(same, other), (), "en"))
+    assert rows[0].startswith("| Advisory ID | CVE |")

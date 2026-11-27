@@ -248,23 +248,31 @@ def _fixed_cell(a: Advisory, w: _Words) -> str:
     return w.fixed_none_stated if a.no_fix_stated else w.fixed_unreadable
 
 
+def _ids_match_cve(advisories: Sequence[Advisory]) -> bool:
+    """True when every row's advisory ID is its one CVE ID, the same value (nginx-style).
+
+    All rows must agree: one row that differs keeps the ID column for the whole table, so the
+    column count never changes from row to row.
+    """
+    return all(len(a.cve_ids) == 1 and a.cve_ids[0] == a.advisory_id for a in advisories)
+
+
 def _cve_table(advisories: Sequence[Advisory], w: _Words) -> list[str]:
-    lines = [
-        row([w.col_advisory, w.col_cve, w.col_severity, w.col_affected, w.col_fixed]),
-        row(["---"] * 5),
-    ]
+    hide_id = _ids_match_cve(advisories)
+    head = [w.col_cve, w.col_severity, w.col_affected, w.col_fixed]
+    if not hide_id:
+        head.insert(0, w.col_advisory)
+    lines = [row(head), row(["---"] * len(head))]
     for a in advisories:
-        lines.append(
-            row(
-                [
-                    code(a.advisory_id),
-                    ", ".join(a.cve_ids) if a.cve_ids else w.cve_unassigned,
-                    a.severity.value if a.severity is not None else w.severity_unknown,
-                    "<br>".join(code(v) for v in a.affected_versions),
-                    _fixed_cell(a, w),
-                ]
-            )
-        )
+        cells = [
+            ", ".join(a.cve_ids) if a.cve_ids else w.cve_unassigned,
+            a.severity.value if a.severity is not None else w.severity_unknown,
+            "<br>".join(code(v) for v in a.affected_versions),
+            _fixed_cell(a, w),
+        ]
+        if not hide_id:
+            cells.insert(0, code(a.advisory_id))
+        lines.append(row(cells))
     return lines
 
 

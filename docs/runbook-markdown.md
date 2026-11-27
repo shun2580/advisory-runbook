@@ -20,7 +20,7 @@ build_header(event: NewRelease | NewCve, ending_series: Sequence[EndingSeries], 
 | --- | --- | --- |
 | 免責 | 固定文言(引用ブロック。見出しのすぐ下) | 仕様の「免責の表示」の文を字のとおり(`DISCLAIMER_JA`)。英語は `DISCLAIMER_EN` |
 | 対象のリリース | 製品名・リリースの版・公開日・系列とサポート期間 | `NewRelease`: `release.version`・`release.released_on`・`series`(`SeriesStatus`)。`NewCve`: `release_versions`(CVE が後から付いた既存のリリース)・`series`(修正が出た系列) |
-| CVE の一覧 | 表: アドバイザリ ID・CVE・深刻度・影響バージョン・修正バージョン | `advisories`(`NewRelease`)または `advisory`(`NewCve`)の `advisory_id`・`cve_ids`・`severity`・`affected_versions`・`fixed_versions`(並びは報告のまま) |
+| CVE の一覧 | 表: アドバイザリ ID・CVE・深刻度・影響バージョン・修正バージョン。**アドバイザリ ID の列は、表のすべての行で「`cve_ids` がちょうど 1 つ」かつその値がアドバイザリ ID と同じ時だけ出さない**(nginx のように ID と CVE が同じ値の時)。1 行でも違う・CVE が無い・CVE が複数の行があれば、両方の列を全行に出す(行ごとに列数を変えない)。見出しの列の字は ja・en とも同じ規則 | `advisories`(`NewRelease`)または `advisory`(`NewCve`)の `advisory_id`・`cve_ids`・`severity`・`affected_versions`・`fixed_versions`(並びは報告のまま) |
 | 要確認の事項 | 収集の段が「要確認」とした理由の再掲 | `review_note`・`release.review_reasons`・各 `advisory.review_reasons`。**無ければ節ごと出さない** |
 | サポート終了が近い系列 | 系列ごとに 1 行。仕様の警告文 | 下記 |
 | 修正が出ている系列(nginx) | 「修正が出ているのはこの2系列のみ」 | 下記。nginx のときだけ |
