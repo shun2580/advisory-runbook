@@ -102,6 +102,12 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument(
         "--no-write-state", action="store_true", help="detect only; leave the state file untouched"
     )
+    check.add_argument(
+        "--pending-state",
+        type=Path,
+        help="with --no-write-state: write the whole updated record here (the state file is "
+        "left alone, except on the tool's very first run)",
+    )
     check.add_argument("--today", type=_date, help=argparse.SUPPRESS)
 
     rel = sub.add_parser("release", help="report one named release (manual run; state untouched)")
@@ -198,7 +204,13 @@ def main(
 ) -> int:
     """Run the command. ``client``, ``registry`` and ``components`` are for tests (defaults: the
     real ones)."""
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.command == "check" and args.pending_state is not None:
+        if not args.no_write_state:
+            parser.error("--pending-state goes with --no-write-state")
+        if args.pending_state.resolve() == args.state.resolve():
+            parser.error("--pending-state must not be the state file")
     now = datetime.now(UTC)
     if args.command == "runbook":
         return _runbook(args, components, now)
@@ -215,6 +227,7 @@ def main(
                 today=today,
                 registry=registry,
                 write_state=not args.no_write_state,
+                pending_state_path=args.pending_state,
             )
         else:
             report = run_release(

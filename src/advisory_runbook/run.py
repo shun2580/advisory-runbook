@@ -132,11 +132,21 @@ def run_check(
     today: date,
     registry: SourceRegistry = default_registry,
     write_state: bool = True,
+    pending_state_path: Path | None = None,
 ) -> Report:
     """Fetch the products, detect new arrivals against the record, update the record.
 
+    ``write_state=False`` leaves the record untouched, with one exception below.
+    ``pending_state_path`` (only with ``write_state=False``) is where the **whole updated
+    record** is written instead, in the same form as the record (see ``docs/state.md`` §7).
+    ``commit_state`` later moves it into the real record, event by event. The exception is the
+    tool's very first run (no record yet): the record itself is written then, because no event
+    can fail after it (there are none) and otherwise every run would be a first run.
+
     Raises ``StateError`` (before any fetch) if the record is unreadable.
     """
+    if pending_state_path is not None and write_state:
+        raise ValueError("pending_state_path goes with write_state=False")
     state = load_state(state_path)  # may raise StateError: nothing has been touched yet
     # None = this is the tool's very first run (every product is only recorded).
     tool_first_run = tool_initialized_at(state)
@@ -170,12 +180,15 @@ def run_check(
         )
 
     written = False
+    # The tool's first run is recorded even if every product failed in it, so a
+    # product that recovers later is read against that time, not treated as a first run.
+    updated = State(initialized_at=tool_first_run or now, products=new_products)
     if write_state:
-        # The tool's first run is recorded even if every product failed in it, so a
-        # product that recovers later is read against that time, not treated as a first run.
-        written = save_state(
-            state_path, State(initialized_at=tool_first_run or now, products=new_products)
-        )
+        written = save_state(state_path, updated)
+    elif pending_state_path is not None:
+        if tool_first_run is None:
+            written = save_state(state_path, updated)
+        save_state(pending_state_path, updated)
 
     failed = any(o.status == "failed" for o in outcomes.values())
     return Report(
