@@ -3,9 +3,55 @@
 `docs/spec.md` の「実装前の確認結果」で未確認・実装時に確認とされた所を、公式の取得元の実物で確かめた記録。
 根拠は公式の取得元(php.net・api.github.com・raw.githubusercontent.com の各公式リポジトリ)のみ。ブログ等の二次情報は使っていない。
 
-- 取得日時は JST(+0900)。保存した実物は `tests/fixtures/{php,node,nginx,apache}/`(各ファイルの更新時刻が取得の時刻)。HTTP 応答ヘッダを残したものは `*.headers.txt`。
+- 取得日時は JST(+0900)。保存した実物の置き場は「保存した実物の置き場」の節に分ける(repo の試験に入れた物と、repo の外に残した物)。
 - 取得はすべて認証なし(トークン不使用)。
-- 「spec との一致/食い違い」欄: 一致=仕様書の記述どおり。補足=仕様書にない事実(仕様の本体は変えぬ)。**食い違い=仕様の記述と実物が違う(管理者へ確認う要)**。今回の食い違いは 1 件(Apache の JSON 形式。第 6 節)。
+- 「spec との一致/食い違い」欄: 一致=仕様書の記述どおり。補足=仕様書にない事実(仕様の本体は変えぬ)。**spec が実装時に確認とした所の答え=仕様の記述と実物が違った所**(spec の本体は変えず、実物に合わせて実装する側の決めを書く)。今回は 1 件(Apache の JSON 形式。第 6 節)。
+
+## 保存した実物の置き場
+
+### repo の試験に入れた物(`tests/fixtures/`・試験が読む)
+
+| 製品 | ファイル |
+| --- | --- |
+| PHP | `php/php_releases_v8_all.json`(2026-11-27T10:11:03)・`php/ghsa_php_src_p1.json`(10:10:42)・`php/php_branches.json`(10:10:35) |
+| Node.js | `node/vuln_core_index.json`・`node/schedule.json`(ともに 2026-11-27T10:12:04) |
+| nginx | `nginx/security_advisories.xml`・`nginx/changes_master.xml`・`nginx/changes_stable-1.30.xml`(取得は 4 節の表) |
+| Apache httpd | `apache/git_tree_json_dir.json`・`apache/cve_json/`(代表 10 件。取得は 5 節) |
+
+各ファイルの更新時刻が取得の時刻。取得はすべて認証なし。
+
+### repo の外に残した物(試験が読まぬ・URL と sha256 のみ)
+
+取得元の形の確認・出典に使った物。repo には置かない(lint・試験が拾わぬように)。内容は下の URL から取り直せる(API の一覧は時間とともに変わるので、取り直しの内容は一致しないことがある)。
+
+| 名前 | 取得元 | sha256 |
+| --- | --- | --- |
+| `php_releases_v8.json`(`?json&version=8`・最新 1 件) | `https://www.php.net/releases/index.php?json&version=8` | `b810703e87c663af…` |
+| `php_releases_v8_max30.json` | `…/releases/index.php?json&version=8&max=30` | `688f0e090272c08f…` |
+| `php_releases_v8.4_max8.json` | `…/releases/index.php?json&version=8.4&max=8` | `627c678c70e46f53…` |
+| `php_releases_all_majors.json` | `…/releases/index.php?json` | `80b9ff00946f8607…` |
+| web-php の `include/branches.inc` | `https://raw.githubusercontent.com/php/web-php/master/include/branches.inc` | `33ab86e7c396ba8d…` |
+| web-php の `public/releases/index.php` | `…/php/web-php/master/public/releases/index.php` | `cc903c93fbc5998b…` |
+| web-php の `public/releases/branches.php` | `…/php/web-php/master/public/releases/branches.php` | `46ad5e60f51215b9…` |
+| web-php の `public/supported-versions.php` | `…/php/web-php/master/public/supported-versions.php` | `95119b491ce629f9…` |
+| web-php の `bin/createReleaseEntry` | `…/php/web-php/master/bin/createReleaseEntry` | `40348837115a092c…` |
+| github/docs `rate-limits-for-the-rest-api.md` | `https://raw.githubusercontent.com/github/docs/main/content/rest/using-the-rest-api/rate-limits-for-the-rest-api.md` | `3815984e337dad4d…` |
+| github/docs `best-practices-for-using-the-rest-api.md` | `…/github/docs/main/content/rest/using-the-rest-api/best-practices-for-using-the-rest-api.md` | `7e553b6f693b5e28…` |
+| HTTP 応答ヘッダ(`*.headers.txt`・PHP の 5 件と Node の 2 件) | 上の各 URL への応答(`ghsa_php_src_p1`・`php_branches`・`php_releases_v8`・`_v8_all`・`_v8_max30`・`_v8.4_max8`、`schedule`・`vuln_core_index`) | (取り直しで変わる) |
+| nginx `changes_release-1.30.7.xml` | `https://raw.githubusercontent.com/nginx/nginx/release-1.30.7/docs/xml/nginx/changes.xml` | `c2f4e58f39d059f5…` |
+| nginx `branches.json` | `https://api.github.com/repos/nginx/nginx/branches?per_page=100` | `2cf32faf768c62fc…` |
+| nginx `tags.json`(タグ一覧の先頭 15 件) | `https://api.github.com/repos/nginx/nginx/tags`(取得時の件数指定は記録せず) | `84a2bdd7839248d6…` |
+| Apache `contents_json_dir.json` | `https://api.github.com/repos/apache/httpd-site/contents/content/security/json`(5-1 節) | `976344f836ffb1438a…` |
+| Apache `contents_security_dir.json` | `https://api.github.com/repos/apache/httpd-site/contents/content/security` | `9ea37f67ea7136d6…` |
+| Apache `cvejsontohtml.py` | `https://raw.githubusercontent.com/apache/httpd-site/main/content/security/cvejsontohtml.py` | `29e62f656e05a8e5…` |
+| Apache `impact_levels.md` | `…/apache/httpd-site/main/content/security/impact_levels.md` | `09c4f6707a9d2da3…` |
+| Apache `makeconsolidatedjson.py` | `…/apache/httpd-site/main/content/security/makeconsolidatedjson.py` | `53fa7478db53dd7d…` |
+| Apache `vulnerabilities_22.sh` | `…/apache/httpd-site/main/content/security/vulnerabilities_22.sh` | `493dae21ba62597b…` |
+| Apache `vulnerabilities_24.sh` | `…/apache/httpd-site/main/content/security/vulnerabilities_24.sh` | `ae315ac43e3330444ce…` |
+
+(sha256 は先頭だけを載せた。URL を取り直して照合する。上の web-php・github/docs・Apache の各ファイルと nginx の `changes_release-1.30.7.xml`・`branches.json` は、取り直した内容が保存した物と一致することを確かめてある〔2026-11-27〕。)
+
+以下の各節で `tests/fixtures/...` と書いた保存先のうち、上の「repo の外」の表にある物は repo には無い。
 
 ## 1. PHP
 
@@ -14,13 +60,13 @@
 | 項目 | 内容 |
 | --- | --- |
 | URL | `https://www.php.net/releases/index.php?json&version=8` ほか(下の表) |
-| 形式 | JSON(`application/json`)。仕様は `php/web-php` の `public/releases/index.php`(取得: `tests/fixtures/php/web-php_public_releases_index.php.txt`、2026-11-27T10:09:59) |
+| 形式 | JSON(`application/json`)。仕様は `php/web-php` の `public/releases/index.php`(取得: web-php の `public/releases/index.php`〔repo の外・置き場の節〕、2026-11-27T10:09:59) |
 | 取った日時 | 2026-11-27T10:09:29〜10:11:03(下の表) |
 | spec との一致/食い違い | 一致(`tags: security` あり)+補足(下記) |
 
 取得の形(web-php のソースで確認し、実物で裏づけ):
 
-| 呼び方 | 返るもの | 保存先 | 取った日時 |
+| 呼び方 | 返るもの | 保存先(`php_releases_v8_all.json` だけ repo の `tests/fixtures/php/`。他は repo の外) | 取った日時 |
 | --- | --- | --- | --- |
 | `?json&version=8` | **最新の 1 件だけ**(`version`・`supported_versions` の欄つき) | `php_releases_v8.json` | 10:09:29 |
 | `?json&version=8&max=30` | 新しい順(下記の注意あり)に 30 件。`{ "8.5.13": {...}, ... }`。`version`・`supported_versions` は付かない | `php_releases_v8_max30.json` | 10:10:06 |
@@ -51,7 +97,7 @@
 | --- | --- |
 | URL | `https://api.github.com/repos/php/php-src/security-advisories?per_page=100&sort=published&direction=desc`(ヘッダ `Accept: application/vnd.github+json`・`X-GitHub-Api-Version: 2022-11-28`) |
 | 形式 | JSON 配列(HTTP 200・838 KB・83 件。`Link` ヘッダ無し=1 ページで全件。100 件を超えたら `Link: rel="next"` で続きを取る必要がある) |
-| 取った日時 | 2026-11-27T10:10:42(`tests/fixtures/php/ghsa_php_src_p1.json`・`.headers.txt`) |
+| 取った日時 | 2026-11-27T10:10:42(`tests/fixtures/php/ghsa_php_src_p1.json`。応答ヘッダは repo の外) |
 | 認証 | 不要(公開済みの `state: published` のみ見える。83 件すべて `published`) |
 | spec との一致/食い違い | 一致(「GHSA を使う」)+補足(下記の揺れ) |
 
@@ -72,7 +118,7 @@
 
 | 揺れ | 実例 | 件数・場所 |
 | --- | --- | --- |
-| `patched_versions` が `null` | `GHSA-mmf9-xm3v-hg2x`・`GHSA-jm4m-qfqx-967m`(2026-11-19・範囲 `>= 8.1.x, <= 8.1.34`=EOL の 8.1 系列で修正なし) | 2 行(`patched_versions` が標準形でない行は全部で 7 行) |
+| `patched_versions` が文字列 `"None"`(JSON の `null` ではない) | `GHSA-mmf9-xm3v-hg2x`・`GHSA-jm4m-qfqx-967m`(2026-11-19・範囲 `>= 8.1.x, <= 8.1.34`=EOL の 8.1 系列で修正なし) | 2 行(`patched_versions` が標準形でない行は全部で 7 行) |
 | `patched_versions` が空文字 | `GHSA-hh26-4ppw-5864`(2024) | 1 行 |
 | 先頭に空白 | `" 8.1.28"`(`GHSA-h746-cjrr-wfmr`・`GHSA-pc52-254m-w9w7`) | 2 行 |
 | カンマ区切りで複数 | `"8.1.29, 8.2.20, 8.3.8"`(`GHSA-9fcc-425m-g385`)・末尾にピリオド `"8.3.8."`(`GHSA-w8qr-v226-r27w`) | 2 行 |
@@ -81,7 +127,9 @@
 | `cve_id` が `null` | 83 件中 4 件(`GHSA-ch8v-r6jh-4vvr`・`GHSA-www2-q4fc-65wf`・`GHSA-wg4p-4hqh-c3g9`・`GHSA-4w77-75f9-2c8w`)=CVE が後から付く余地がある | 4 件 |
 | **GHSA の修正版が、`tags` が `[""]` のリリースを指す** | `GHSA-ch8v-r6jh-4vvr`(low・CVE なし・published 2026-09-24)の `patched_versions` が `8.2.34`・`8.3.35`・`8.4.25`・`8.5.10`。他の同日の GHSA はみな `8.4.26`・`8.5.11`。8.4.25・8.5.10 は 2026-08-27 のリリースで `tags` は `[""]`。範囲の書式も他と違う(`<8.4.25`)ので、GHSA 側の誤記か、8月に黙って直していたのかは実物から判らぬ | 1 件(2 リリース) |
 
-→ **「`tags: security` のリリースだけ」を引き金にすると、上の最後の例のような GHSA は拾えない**(仕様のとおり動かせば取りこぼす)。仕様の本体(セキュリティ修正のあるリリースだけ)は変わらぬが、引き金を「`tags: security`」単独とするか「`tags: security` または GHSA の `patched_versions` に当たる」とするかは実装時の決めどころ(正確さを落とさぬ側=後者で足りるかは T2 で決める。取りまとめ役へ報告に記載)。
+→ **「`tags: security` のリリースだけ」を引き金にすると、上の最後の例のような GHSA は拾えない**(仕様のとおり動かせば取りこぼす)。仕様の本体(セキュリティ修正のあるリリースだけ)は変わらぬ。引き金の決めは次の行。
+
+**実装の決め(決めた者=実装担当・理由=取りこぼさぬ側)**: PHP の「セキュリティ修正のあるリリース」は「リリース情報の `tags` に `security` がある、**または** php-src の GHSA の `patched_versions` に当たる」とする。GHSA に結べぬ `tags: security` のリリース(例 8.4.1)と、GHSA があるのに `tags` が `security` でないリリース(例 8.4.25・8.5.10)は、落とさず「要確認」の印と理由を付ける。GHSA の修正版が php.net のリリース一覧に見当たらぬときも、その GHSA に「要確認」の印を付ける。`patched_versions` は空白・カンマ・末尾のピリオドを除いて `N.N.N` にし、文字列 `None` は「修正なし」と読む。版でない語は失敗にせず GHSA の「要確認」の理由に残す。GHSA の `description` は改行 `\r\n` を `\n` にして保存する(後で引用を文字どおり照合する本文と同じ文字列にするため)。
 
 ### 1-3. PHP のサポート期間
 
@@ -90,7 +138,7 @@
 | URL(構造化) | `https://www.php.net/releases/branches.php`(JSON。`public/releases/branches.php` が出す。**仕様書にない取得元**) |
 | URL(HTML) | `https://www.php.net/supported-versions.php`(HTML 表。構造化データではない。使わなくて済む) |
 | 形式 | JSON 配列(25 件=系列ごと)。各件: `branch`・`latest`・`state`(`stable`/`security`/`eol`)・`initial_release`・`active_support_end`・`security_support_end`(いずれも `2026-12-31T00:00:00+00:00` 形式) |
-| 取った日時 | 2026-11-27T10:10:35(`php_branches.json`・`.headers.txt`)。ソース: 同 10:10:00〜10:10:30(`web-php_include_branches.inc.txt`・`web-php_public_supported-versions.php.txt`・`web-php_public_releases_branches.php.txt`) |
+| 取った日時 | 2026-11-27T10:10:35(`tests/fixtures/php/php_branches.json`。応答ヘッダは repo の外)。ソース: 同 10:10:00〜10:10:30(`web-php_include_branches.inc.txt`・`web-php_public_supported-versions.php.txt`・`web-php_public_releases_branches.php.txt`) |
 | spec との一致/食い違い | 一致(サイトのソースの規則どおり)+補足(構造化 JSON がある=HTML 解析は要らぬ) |
 
 実物(抜粋・`security_support_end`): 8.6=2030-12-31・8.5=2029-12-31・8.4=2028-12-31・8.3=2027-12-31・**8.2=2026-12-31**・8.1=2025-12-31(eol)。8.2 は取得時点で残り 34 日=**90 日前の警告の対象**。
@@ -111,7 +159,7 @@ php/web-php のソース(`include/branches.inc`)の計算の規則:
 | --- | --- |
 | URL | `https://raw.githubusercontent.com/nodejs/security-wg/main/vuln/core/index.json` |
 | 形式 | JSON。**配列ではなくオブジェクト**(キーは連番の文字列 `"1"`〜`"204"`=204 件、欠番なし)。`content-type: text/plain`(JSON として読むときは自前で解析)。`cache-control: max-age=300` |
-| 取った日時 | 2026-11-27T10:12:04(`tests/fixtures/node/vuln_core_index.json`・`.headers.txt`) |
+| 取った日時 | 2026-11-27T10:12:04(`tests/fixtures/node/vuln_core_index.json`。応答ヘッダは repo の外) |
 | spec との一致/食い違い | 一致(「実物を確認済み」)+補足(下記) |
 
 **欄の名**(全 204 件にある=必須扱いにできる): `cve`(配列。空配列が 14 件)・`vulnerable`・`patched`・`affectedEnvironments`・`severity`。ほぼある: `overview`(202)・`ref`(196)。一部のみ: `description`(97)・`author`・`reported_by`(各 14)・`publish_date`(10・2018〜2019 のみ)・`type`(10・CWE 名)・`cvss`・`cvss_score`(各 2)。
@@ -125,13 +173,15 @@ php/web-php のソース(`include/branches.inc`)の計算の規則:
 - **成立条件の本文**: 直近 30 件(175〜204)は全件 `overview` と `description` がある。`overview` は 192〜816 字(中央 320)=PHP の GHSA(中央 3,500 字)より短い。末尾に「This vulnerability affects Node.js **26.x** and **24.x**.」の形の文が付く。
 - 「公式ブログより反映が遅れる可能性」(仕様の注意点): 実物で遅れの有無は判らぬ(ブログは取得元の範囲外なので取っていない)。
 
+**実装の決め(決めた者=実装担当・理由=取りこぼさぬ側)**: アドバイザリの識別子は DB の連番キーから `node-vuln-<キー>` とする(CVE 番号は `cve: []` から後で付くことがあり、同じ CVE が 2 つの entry に出る例〔CVE-2024-27980=141 と 150〕もあるので、キーには使わぬ)。リリースは各 entry の `patched` に出る版(`^22.23.4` なら 22.23.4)から作り、日付は DB に無いので持たぬ(`None`)。`patched` の `>= 10.9.0`・先頭の空白・裸の版も版として読む。本文は `description`(1 行の題)と `overview` を空行でつなぎ、`affectedEnvironments` が `["all"]` でなければ `Affected environments: …` を 1 行足す。`ref` が無い 8 件の根拠 URL は DB の URL にする。`cve` が空の 14 件は落とさず「要確認」。必須の欄(`cve`・`vulnerable`・`patched`・`severity`・`affectedEnvironments`、schedule の `start`・`end`)が欠ければ製品ごと失敗にする。
+
 ### 2-2. リリーススケジュール
 
 | 項目 | 内容 |
 | --- | --- |
 | URL | `https://raw.githubusercontent.com/nodejs/Release/main/schedule.json` |
 | 形式 | JSON オブジェクト(キー `"v0.8"`〜`"v27"`=27 系列)。`content-type: text/plain`・`cache-control: max-age=300` |
-| 取った日時 | 2026-11-27T10:12:04(`tests/fixtures/node/schedule.json`・`.headers.txt`) |
+| 取った日時 | 2026-11-27T10:12:04(`tests/fixtures/node/schedule.json`。応答ヘッダは repo の外) |
 | spec との一致/食い違い | 一致(終了日が取れる=90 日前の警告ができる) |
 
 **欄の名**: `start`・`end`(全 27 件)・`maintenance`(23)・`lts`(13)・`codename`(13)・`alpha`(1・`v27` のみ)。日付はすべて `YYYY-MM-DD`(例外なし)。
@@ -160,7 +210,7 @@ php/web-php のソース(`include/branches.inc`)の計算の規則:
 - 実装への含意: 1 回の実行で PHP の GHSA は 1〜数呼び出し(83 件で 1 ページ)。認証なしの 60 回/時間は IP 単位=**GitHub Actions のランナーは IP を共有するため、認証なしでは枯れうる**。Actions では `GITHUB_TOKEN`(1,000 回/時間/リポジトリ)を使う前提にし、認証なしは手元での試用に限るのが妥当。
 - `sort=published&direction=desc&per_page=100` は実物で 200 を返し、先頭が最新だった(欄 `sort` の許す値は docs の生成部分で、本書では実物の挙動のみ確認)。
 
-## 4. nginx(作業者2 の確かめ。数字は作業者6 が保存した実物で検算済み)
+## 4. nginx(数字は保存した実物で検算済み)
 
 ### 4-1. アドバイザリ XML
 
@@ -196,11 +246,11 @@ php/web-php のソース(`include/branches.inc`)の計算の規則:
 - **stable(1.30 系)の変更履歴の置き場所 = `nginx/nginx` の `stable-1.30` ブランチ(または `release-1.30.x` タグ)の `docs/xml/nginx/changes.xml`**。系列の規則は「偶数 minor=stable(1.30)、奇数 minor=mainline(1.31)」。ブランチは `GET /repos/nginx/nginx/branches?per_page=100` で 24 件(`master`・`default`・`stable-0.5`〜`stable-1.30`)。タグは約 600 件でページング必須(`tags.json`・`branches.json` は 2026-11-27T10:09:38)。**`stable-<偶数 minor>` を URL で直接取るほうが API を使わず確実**。
 - **master の `changes.xml` は 0.1.0〜1.31.10 の全履歴で、1.30.x の項は 0 件**(検算済み。stable-1.30 には 1.30.x が 9 件)。**1.31 系(mainline)だけで直った CVE は stable-1.30 に出ない**(CVE-2026-120993・CVE-2026-42530 は master のみ=検算済み)。→ 突き合わせは **master を主**、stable-1.30 は「どの 1.30.x に入ったか」の確認用。mainline のみの CVE が stable に無いのは正常で「要確認」にしてはならぬ(`good` に 1.30 系列が含まれぬ CVE は stable を引かない、が条件)。
 - 形式: `<change_log><changes ver date><change type="security|bugfix|feature|change|workaround|(無し)"><para lang="ru">…</para><para lang="en">…(CVE-2026-132779).</para>`。**CVE は本文中に `(CVE-2026-132779)` と書かれる(属性ではない・`CVE-` 接頭辞つき)**。突き合わせは `CVE-` を足して照らす。`type="security"` は master 72 件・stable-1.30 70 件(検算済み)。うち CVE 番号が本文に無い security が 13 件(古い Windows 版など)、1 change に複数 CVE が 5 件。
-- **XML を標準の解析器で読むと失敗する**: `<!DOCTYPE … SYSTEM "../../dtd/changes.dtd">` の外部 DTD が引けず、`&mdash;`・`&lt;`・`&gt;`・`&amp;` の実体参照が `undefined entity` になる。T2 では DOCTYPE を除き実体参照を置換する前処理が要る(作業者2 は `html.unescape` での置換で 2 ファイルとも読めると確認)。
-- 全件の照合(作業者2 の実測): アドバイザリの CVE 78 件のうち、master と一致 67・無し 11(すべて 2009〜2013 の古い物)。stable-1.30 と一致 65・無し 13(古い 11 件+ 2026-120993・2026-42530=mainline のみ)。
+- **XML を標準の解析器で読むと失敗する**: `<!DOCTYPE … SYSTEM "../../dtd/changes.dtd">` の外部 DTD が引けず、`&mdash;`・`&lt;`・`&gt;`・`&amp;` の実体参照が `undefined entity` になる。実装では DOCTYPE を除き実体参照を置換する前処理が要る(作業者2 は `html.unescape` での置換で 2 ファイルとも読めると確認)。
+- 全件の照合(実測): アドバイザリの CVE 78 件のうち、master と一致 67・無し 11(すべて 2009〜2013 の古い物)。stable-1.30 と一致 65・無し 13(古い 11 件+ 2026-120993・2026-42530=mainline のみ)。
 - 成立条件の本文: **英文 1〜数文の事象の要約**(設定ディレクティブ名が出る型が多い)。取れない: 厳密な設定の組み合わせ・緩和策・CVSS(アドバイザリ XML にも無い)。`advisory` の F5 記事は取得元の範囲外で未確認。
 
-## 5. Apache httpd(作業者2 の確かめ)
+## 5. Apache httpd
 
 ### 5-1. ファイル一覧の取り方
 
@@ -214,7 +264,7 @@ php/web-php のソース(`include/branches.inc`)の計算の規則:
 - **更新の検知**: ファイルごとの git blob `sha` が内容の版になる=「既存アドバイザリの更新」は `sha` の変化で検知でき、変わった物だけ raw で取れる。
 - 本文: `https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/<CVE>.json`(API の回数に数えぬ)。全 291 件を 24 秒で取得(並列 4・失敗 0・計 1.3MB・最大 15KB)。保存したのは代表 10 件(`apache/cve_json/`)。公式サイトの生成スクリプト(`cvejsontohtml.py`・`vulnerabilities_{24,22}.sh`・`impact_levels.md`)も同 repo(`apache/` に保存)。
 
-### 5-2. JSON の形式 — **spec と食い違う(要・管理者へ確認い)**
+### 5-2. JSON の形式 — **spec が実装時に確認とした所の答え(spec の記述と実物が違う)**
 
 **新しい CVE の JSON は 4.0 形式ではなく CVE JSON 5.0/5.1(`dataType: "CVE_RECORD"`)。** spec 表の「CVE JSON(4.0 形式を確認)」は 2021 年の 1 件の確認で、今は混在している。全 291 件: 4.0=208(2022 年以前)・5.0=27・5.1=56。2023 年以降はすべて 5.x、**2026 年分 47 件は 5.0 が 5 件・5.1 が 42 件**。保存した 10 件の版は検算済み(4.0 が 2 件・5.1 が 6 件・5.0 が 2 件)。**4.0 と 5.x では欄の名が総入れ替え**:
 
@@ -232,7 +282,7 @@ php/web-php のソース(`include/branches.inc`)の計算の規則:
 - **5.x に `datePublished`・`dateUpdated` が無い**(`cveMetadata` は `cveId`・`state`・`serial`・`assignerOrgId` のみ。2025〜26 の 57 件で確認)。**修正版と公開日は `timeline[]` の自由文 `"2.4.69 released"`(その `time`)からしか取れない**。公式サイト自身の生成スクリプトも同じ正規表現 `(released in )?(\d\.\d\.\d+(-\S+)?)( released)?` で取っている。→ 「必須の欄が欠けたら失敗」の対象は timeline の `released` 行。
 - `cveMetadata.state` は全件 `PUBLISHED` だが `CNA_private.state` は `DRAFT`/`RESERVED` のままの物が多い(Apache 側の運用の印)=**状態では未公開を弾けぬ**。弾く根拠は「timeline に `x.y.z released` がある」こと(291 件すべてにある)。
 - 揺れ: `lessThan`(2 件)と `lessThanOrEqual`(52 件)の混在、`CVE-2026-56449` は `version: 2.4.68` の単一版のみ。timeline の `value` の揺れ(`released`・`fixed in 2.4.x by r…`・`reported`・`Report`・`fixed` 等)、`lang` は `en`/`eng` 混在、**`never released`(`2.2.35-never released`・`time: "--"`)が 1 件(CVE-2017-9798)あり `time` が日付でない**。
-- 保存した実物(`apache/cve_json/`): 5.0 の `CVE-2026-93546`・`79768`・`63718`、5.1 の `lessThan` 型 `CVE-2025-55753`、`RESERVED` 型 `CVE-2026-29169`、`PUBLIC` 型 `34032`・`42356`、単一版型 `56449`、4.0 の `CVE-2021-31618`、`never released` 型 `CVE-2017-9798`(取得 2026-11-27T10:10:28〜10:10:52)。
+- 保存した実物(`apache/cve_json/`): 5.0 の `CVE-2026-93546`・`79768`、5.1 の `63718`・`lessThan` 型 `CVE-2025-55753`、`RESERVED` 型 `CVE-2026-29169`、`PUBLIC` 型 `34032`・`42356`、単一版型 `56449`、4.0 の `CVE-2021-31618`、`never released` 型 `CVE-2017-9798`(取得 2026-11-27T10:10:28〜10:10:52)。
 
 ### 5-3. 2.4 系のみの扱い
 
@@ -244,18 +294,18 @@ php/web-php のソース(`include/branches.inc`)の計算の規則:
 
 - nginx: 英文 1〜数文の事象の要約(中央値で数行)。「要確認」になりそうな所: (1) changes.xml への反映の遅れ(窓の長さは 1 時点の実測では測れぬ)、(2) `good="none"`、(3) `cve` 欄が無い item、(4) 1 change に複数 CVE(本文を共有)。
 - Apache: 1〜3 文の説明(中央値 273 字・最大 802 字)・深刻度の語・影響版の範囲・修正版と公開日・CWE。取れない: 緩和策(5.x に欄なし)・CVSS 数値・設定の厳密な条件。「要確認」になりそうな所: (1) `lessThanOrEqual` が `2.4.68` で修正版が timeline にしか無い=版の突き合わせは文字の解析、(2) `version: "0"`(下限不明)、(3) `CNA_private.state` が `RESERVED`、(4) timeline に `released` が複数・別系列。
-- 作業者2 の未確認: nginx の `advisory`(F5)の中身、Apache の 2.2/2.0 の EOL の公式宣言、`GITHUB_TOKEN` の実測(作業者2・作業者6 とも未認証のみ測定=docs の値のみ)。
+- 未確認: nginx の `advisory`(F5)の中身、Apache の 2.2/2.0 の EOL の公式宣言、`GITHUB_TOKEN` の実測(未認証のみ測定=docs の値のみ)。
 
 ## 6. 仕様との食い違いの有無
 
-**食い違い(管理者へ確認う要): 1 件。**
+**spec が実装時に確認とした所の答えが spec の記述と違った所: 1 件。**
 
-1. **Apache httpd の新しい CVE の JSON は 4.0 ではなく CVE JSON 5.0/5.1**(5-2 節)。2023 年以降は全件 5.x、4.0 と欄の名が総入れ替え、**5.x には `datePublished`/`dateUpdated` が無く修正版と公開日は `timeline` の自由文からのみ**。パーサーは両形式を持つ必要がある。(作業者2 が取りまとめ役へ別に inbox 済み)
+1. **Apache httpd の新しい CVE の JSON は 4.0 ではなく CVE JSON 5.0/5.1**(5-2 節)。2023 年以降は全件 5.x、4.0 と欄の名が総入れ替え、**5.x には `datePublished`/`dateUpdated` が無く修正版と公開日は `timeline` の自由文からのみ**。パーサーは両形式を持つ必要がある。**決め(決めた者=実装担当・理由=取りこぼさぬ側): 両形式を読む。**
 
 **補足(仕様の本体は変えぬ)**:
 
 2. nginx: stable(1.30 系)の変更履歴は `stable-1.30` ブランチだが、**mainline のみで直った CVE は stable に出ない**ので突き合わせは master を主に。`changes.xml` は外部 DTD と実体参照のため前処理が要る。アドバイザリ XML の `cve` は接頭辞なしで、無い item が 1 件。
 3. PHP のサポート期間は HTML でなく JSON(`/releases/branches.php`)が取れる(仕様書は HTML か計算としていた)。
 4. PHP のリリース JSON は `version=8` だけだと最新 1 件。複数件は `&max=N`(全件 `-1`)。`tags` は `["security"]`・`[]`・`[""]` の 3 通り。応答は 30 日のキャッシュで、クエリ文字列を足せば避けられる。
-5. PHP の GHSA はリリースと「修正版 = `patched_versions`」で結ぶ。書式の揺れ(null・空・空白・カンマ・8 通りの範囲)と、`tags` が `[""]` のリリースに結ぶ GHSA が 1 件ある(**「`tags: security` のみ」を引き金にすると取りこぼす例**。引き金の決め方は T2 で決める)。
+5. PHP の GHSA はリリースと「修正版 = `patched_versions`」で結ぶ。書式の揺れ(null・空・空白・カンマ・8 通りの範囲)と、`tags` が `[""]` のリリースに結ぶ GHSA が 1 件ある(**「`tags: security` のみ」を引き金にすると取りこぼす例**。引き金の決めは 1-2 節の「実装の決め」)。
 6. Node.js の脆弱性 DB は連番キーのオブジェクトで、公開日・リリースの版が無い(新着は連番の差分、リリースの結び付けは `ref` の末尾と `patched`)。
