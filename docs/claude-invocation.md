@@ -65,7 +65,8 @@ claude -p "<プロンプト>" \
   --no-session-persistence \
   --output-format stream-json --verbose --include-hook-events \
   --json-schema '<スキーマ>' \
-  --plugin-dir <プラグインのルート>
+  --plugin-dir <プラグインのルート> \
+  --add-dir <プラグインのルート>/skills/<スキル名>/references
 ```
 
 `--max-turns` は、公式の cli-reference にはあるが、手元の 2.1.332 の `--help` に**無い**。`--help` に出ない引数を CLI が受けるかは分からず、受けなければ本物の 1 回が実行の前に引数の誤りで落ちる。そのため部品は `--max-turns` を使わない(時間切れは呼ぶ側で切る)。`claude --max-turns 1 --version` は `--version` が先に返るので、受け付けるかの決め手にならなかった。
@@ -83,6 +84,7 @@ claude -p "<プロンプト>" \
 | `--permission-prompts none` | 確認に答える者がいないとき、確認を拒否として扱う(版 2.1.259 以降)`[doc:headless]` |
 | `--no-session-persistence` | セッションをディスクに残さない(`-p` のみ)`[help]` |
 | `--max-turns <N>` | 対話の往復の数に上限を付ける(`-p` のみ。既定は無制限)`[doc:cli-reference]`。**手元の 2.1.332 の `--help` に無い**ので、部品は使わない(上の段落) |
+| `--add-dir` | ファイルの道具が読み書きできる場所を足す `[help]`。`--restricted` はファイルの道具を作業フォルダ(`--add-dir` を含む)に限る `[help]` ので、一時の作業フォルダの外にあるスキルの `references/`(ルール集)を `Read` が読めるように、**その 1 つのフォルダだけ**を足す(プラグインのルート全体は足さない。`--tools` は読むだけなので、書き込みは増えない) |
 | `--include-hook-events` | `stream-json` のとき、hooks の生き死にのイベントをすべて出す `[help]`。hooks が 1 つも走らなかったことを呼ぶ側が確かめる材料(8 節 k) |
 | `--output-format stream-json --verbose` | 逐次の JSON を出す。公式の例はすべて `--verbose` と併用している。`--output-format` の値は `text` / `json` / `stream-json` `[help]` |
 | `--json-schema` | 作業が済んだあとに、スキーマに合う検証済みの JSON を返す(`-p` のみ)。結果の `structured_output` に入る。合わなかったときは `structured_output` が無い `[doc:headless]` |
@@ -248,8 +250,9 @@ claude -p "<プロンプト>" \
 | i | 上限(`--max-turns` など)に達したときの `result` の種類・終了コード(4c) | 意図的に小さな値を渡した実行(実行が増える) |
 | j | `--max-turns` が受け付けられること(`system/init` まで進むこと) | 手元の 2.1.332 の `--help` に無い。部品は使わぬので本物の 1 回では見ない。使うことにするなら、先に 1 回の実行で `system/init` まで進むことを確かめる |
 | k | hooks が 1 つも走らない | `--include-hook-events` を付け、`hook_started`・`hook_progress`・`hook_response` などの hook のイベントが 1 つも出ないこと |
+| l | `references/` の `Read` が通る | `--restricted` + `--add-dir` で、スキルが `references/` を読めたか。`tool_use` に `Read` が出るか・`permission_denied` と `permission_denials` が無いか(拒まれれば結果は失敗になる) |
 
-c・d・f・k は、許していない道具の使用や hooks の実行を**実行後に検出して失敗にする**検査の根拠になるので、最初の実機の 1 回で必ず見る。道具を許していない呼び出しの記録(`permission_denied`)を出させる試験は、注入を含む入力での実機の実行で確かめる。
+c・d・f・k・l は、許していない道具の使用や hooks の実行を**実行後に検出して失敗にする**検査の根拠になるので、最初の実機の 1 回で必ず見る。道具を許していない呼び出しの記録(`permission_denied`)を出させる試験は、注入を含む入力での実機の実行で確かめる。
 
 ## 9. 運用者の判断が要る点
 
@@ -281,10 +284,12 @@ claude -p <プロンプト> --restricted --tools=Read
   --permission-mode=dontAsk --permission-prompts=none --no-session-persistence
   --output-format=stream-json --verbose --include-hook-events
   --json-schema=<出力の JSON Schema> --plugin-dir=<プラグインの路>
+  --add-dir=<プラグインの路>/skills/<スキル名>/references
 ```
 
 - `--tools` は読むだけの道具(`Read`・`Glob`・`Grep`)の部分集合に限る。`Write`・`Edit` を含む設定は、呼ばずに失敗にする。
 - `--disallowedTools` は 2 節の 5 つに、`Write`・`Edit` を足した(書かせぬので、道具が出ても拒否する重ね掛け)。
+- `--add-dir` は `references/` だけ(`ClaudeConfig.skill_name` の既定は `advisory-runbook`)。そのフォルダが無ければ、走らせずに失敗にする。
 - 上の引数が 1 つでも組めなければ(欠けていれば)、`claude` を走らせずに失敗にする。プロンプトが空、または `-` で始まる場合も走らせない。
 - 作業フォルダに `.claude`・`.mcp.json`・`CLAUDE.md`・`CLAUDE.local.md` があれば、走らせずに失敗にする(プロジェクトの設定が入り込むため)。作業フォルダの親は調べない(一時フォルダの下に作る前提)。
 

@@ -8,6 +8,9 @@ Short version:
   input files and nothing else), never in the repository, with a **minimal environment**
   (not the caller's): ``PATH``, ``HOME``, the login variables that are set, and a few fixed
   switches. Only the *names* of the variables are ever logged, never a value.
+* ``--restricted`` confines the file tools to the working directory, so the one folder outside
+  it that the skill must read (``<plugin>/skills/<skill>/references``) is added with
+  ``--add-dir`` -- that folder only, not the whole plugin. It must exist, or the call fails.
 * The restriction arguments are always built; if one cannot be built, ``claude`` is **not**
   started and the call fails.
 * The result is taken from **one place only**: ``structured_output`` of the last ``result``
@@ -122,6 +125,7 @@ _REQUIRED_FLAGS: Final[tuple[str, ...]] = (
     "--include-hook-events",
     "--json-schema=",
     "--plugin-dir=",
+    "--add-dir=",
 )
 
 _VERSION_TIMEOUT_SECONDS: Final[float] = 30.0
@@ -154,6 +158,12 @@ class ClaudeConfig:
     pass_env_names: tuple[str, ...] = ()
     #: The program to run, looked up on the ``PATH`` that is handed to the child.
     executable: str = "claude"
+    #: The skill's folder name inside the plugin (``skills/<name>/``). Its ``references/``
+    #: folder is the one place outside the working directory the skill may read.
+    skill_name: str = DEFAULT_PLUGIN_NAME
+
+    def references_dir(self, plugin_dir: Path) -> Path:
+        return plugin_dir / "skills" / self.skill_name / "references"
 
     def allowed_tools(self) -> frozenset[str]:
         return frozenset(self.tools) | frozenset(self.extra_allowed_tools)
@@ -200,6 +210,11 @@ class ClaudeResult:
     structured_output: dict[str, Any]
     record: RunRecord
 
+    @property
+    def structured_output_json(self) -> str:
+        """The same object as one JSON text (what ``validate`` takes)."""
+        return json.dumps(self.structured_output, ensure_ascii=False)
+
 
 # ---------------------------------------------------------------------------
 # building the command
@@ -214,7 +229,7 @@ def build_args(
     prompt: str,
     plugin_dir: Path,
     config: ClaudeConfig,
-    json_schema: Mapping[str, Any],
+    json_schema: Mapping[str, Any] | str,
 ) -> list[str]:
     """The arguments after the program name. Raises ``ClaudeError`` if a restriction is missing.
 
@@ -247,13 +262,27 @@ def build_args(
         "--output-format=stream-json",
         "--verbose",
         "--include-hook-events",
-        f"--json-schema={json.dumps(json_schema, sort_keys=True, separators=(',', ':'))}",
+        f"--json-schema={_schema_text(json_schema)}",
         f"--plugin-dir={plugin_dir}",
+        f"--add-dir={config.references_dir(plugin_dir)}",
     ]
     missing = [flag for flag in _REQUIRED_FLAGS if not any(a.startswith(flag) for a in args[2:])]
     if missing:  # a guard against a later edit that drops one; claude is not started
         raise ClaudeError(f"restriction argument could not be built: {', '.join(missing)}")
     return args
+
+
+def _schema_text(json_schema: Mapping[str, Any] | str) -> str:
+    """The JSON Schema as one compact text. A text is passed on as it is, once it parses."""
+    if isinstance(json_schema, str):
+        try:
+            parsed = json.loads(json_schema)
+        except json.JSONDecodeError as exc:
+            raise ClaudeError("the JSON Schema is not JSON") from exc
+        if not isinstance(parsed, dict):
+            raise ClaudeError("the JSON Schema is not an object")
+        return json_schema
+    return json.dumps(json_schema, sort_keys=True, separators=(",", ":"))
 
 
 def build_env(parent: Mapping[str, str], config: ClaudeConfig) -> dict[str, str]:
@@ -386,7 +415,7 @@ def run_claude(
     plugin_dir: Path,
     *,
     config: ClaudeConfig | None = None,
-    json_schema: Mapping[str, Any] | None = None,
+    json_schema: Mapping[str, Any] | str | None = None,
     record_dir: Path | None = None,
     record_name: str = "claude-run",
     parent_env: Mapping[str, str] | None = None,
@@ -405,6 +434,9 @@ def run_claude(
     _check_workdir(workdir)
     if not plugin_dir.is_dir():
         raise ClaudeError(f"plugin directory does not exist: {_shown(str(plugin_dir))}")
+    references = config.references_dir(plugin_dir)
+    if not references.is_dir():
+        raise ClaudeError(f"references directory does not exist: {_shown(str(references))}")
     args = build_args(prompt, plugin_dir, config, schema)
     env = build_env(os.environ if parent_env is None else parent_env, config)
     executable = shutil.which(config.executable, path=env["PATH"])

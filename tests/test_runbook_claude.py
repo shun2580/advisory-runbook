@@ -187,7 +187,7 @@ def workdir(tmp_path: Path) -> Path:
 @pytest.fixture
 def plugin_dir(tmp_path: Path) -> Path:
     path = tmp_path / "plugin"
-    path.mkdir()
+    (path / "skills" / PLUGIN / "references").mkdir(parents=True)
     return path
 
 
@@ -251,6 +251,7 @@ def test_restriction_arguments_are_always_there(
         "--output-format=stream-json",
         "--tools=Read",
         f"--plugin-dir={plugin_dir.resolve()}",
+        f"--add-dir={(plugin_dir / 'skills' / PLUGIN / 'references').resolve()}",
     ):
         assert flag in rest
     values = {
@@ -807,3 +808,52 @@ def test_mapping_type_is_accepted_for_the_parent_environment(
 ) -> None:
     parent: Mapping[str, str] = {"PATH": os.environ["PATH"], "HOME": str(tmp_path)}
     assert call(parent_env=parent).structured_output == GOOD_OUTPUT
+
+
+def test_only_the_references_folder_is_added_not_the_whole_plugin(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, plugin_dir: Path
+) -> None:
+    call()
+    argv = fake.only_call()["argv"]
+    added = [a for a in argv if a.startswith("--add-dir")]
+    assert added == [f"--add-dir={(plugin_dir / 'skills' / PLUGIN / 'references').resolve()}"]
+    assert str(plugin_dir.resolve()) != added[0].split("=", 1)[1]
+
+
+def test_the_references_folder_follows_the_skill_name(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, plugin_dir: Path
+) -> None:
+    other = plugin_dir / "skills" / "other" / "references"
+    other.mkdir(parents=True)
+    call(config=ClaudeConfig(skill_name="other"))
+    assert f"--add-dir={other.resolve()}" in fake.only_call()["argv"]
+
+
+def test_a_missing_references_folder_is_refused_before_the_start(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, plugin_dir: Path
+) -> None:
+    (plugin_dir / "skills" / PLUGIN / "references").rmdir()
+    assert "references directory" in fail_reason(call)
+    assert fake.calls() == []
+
+
+def test_a_json_schema_text_is_handed_over_as_it_is(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    text = '{"type":"object","properties":{"b":{"type":"string"},"a":{"type":"string"}}}'
+    call(json_schema=text)
+    argv = fake.only_call()["argv"]
+    assert f"--json-schema={text}" in argv
+
+
+@pytest.mark.parametrize("text", ["not json", "[1]", '"s"'])
+def test_a_json_schema_text_that_is_not_an_object_is_refused(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, text: str
+) -> None:
+    assert "JSON Schema" in fail_reason(call, json_schema=text)
+    assert fake.calls() == []
+
+
+def test_the_output_is_also_given_as_a_json_text(call: Callable[..., ClaudeResult]) -> None:
+    result = call()
+    assert json.loads(result.structured_output_json) == GOOD_OUTPUT
