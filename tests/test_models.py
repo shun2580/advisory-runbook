@@ -64,6 +64,13 @@ def test_no_fix_stated_cannot_come_with_a_fixed_version() -> None:
         advisory(fixed=("1.2.4",), no_fix_stated=True)
 
 
+def test_an_empty_fixed_list_that_is_not_a_stated_no_fix_needs_a_reason() -> None:
+    with pytest.raises(ValidationError, match="what could not be read"):
+        advisory(fixed=(), no_fix_stated=False)
+    assert advisory(fixed=(), no_fix_stated=True).no_fix_stated
+    assert advisory(fixed=(), reasons=("the fix text could not be read",)).needs_review
+
+
 def test_advisory_requires_a_reason_when_text_is_missing() -> None:
     with pytest.raises(ValidationError, match="review_reasons must say why"):
         advisory(text=None)

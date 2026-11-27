@@ -188,6 +188,11 @@ class Advisory(_Model):
             raise ValueError("no CVE id: review_reasons must say why")
         if self.no_fix_stated and self.fixed_versions:
             raise ValueError("no_fix_stated is true but fixed_versions is not empty")
+        if not self.fixed_versions and not self.no_fix_stated and not self.needs_review:
+            raise ValueError(
+                "no fixed version and no_fix_stated is false: review_reasons must say"
+                " what could not be read"
+            )
         return self
 
     def _hash_payload(self) -> dict[str, Any]:
