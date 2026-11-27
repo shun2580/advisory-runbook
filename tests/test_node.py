@@ -106,6 +106,36 @@ def test_a_one_series_advisory(result: ProductSuccess) -> None:
     assert a.fixed_versions == ("26.12.1",)
 
 
+def test_the_title_is_the_description_and_half_the_entries_have_none(
+    result: ProductSuccess,
+) -> None:
+    assert _advisory(result, 204).title == (
+        "Node.js Brotli decoder out-of-bounds write permits remote code execution"
+    )
+    assert _advisory(result, 1).title == "memory overread when parsing invalid NAPTR responses"
+    assert _advisory(result, 13).title == "openssl 1.0.2h vulnerabilities"
+    assert _advisory(result, 57).title is None  # no 'description' in the source
+    assert sum(1 for a in result.advisories if a.title is not None) == 97
+    assert sum(1 for a in result.advisories if a.title is None) == 107
+
+
+def test_there_is_no_workaround_field_so_none_and_the_overview_is_kept(
+    result: ProductSuccess,
+) -> None:
+    assert all(a.workaround is None for a in result.advisories)
+    assert "eight-byte internal buffer" in (_advisory(result, 204).evidence_text or "")
+
+
+def test_a_changed_title_changes_only_that_hash(result: ProductSuccess) -> None:
+    def retitle(e: dict[str, Any]) -> None:
+        e["description"] = e["description"] + " (retitled)"
+
+    changed = node_source.parse(_broken_vuln(retitle))
+    before = {a.advisory_id: a.content_hash() for a in result.advisories}
+    after = {a.advisory_id: a.content_hash() for a in changed.advisories}
+    assert [k for k in before if before[k] != after[k]] == ["node-vuln-204"]
+
+
 def test_old_forms_of_patched_and_vulnerable_are_cleaned(result: ProductSuccess) -> None:
     assert _advisory(result, 53).fixed_versions == ("10.9.0",)  # ">= 10.9.0"
     assert _advisory(result, 69).fixed_versions == (

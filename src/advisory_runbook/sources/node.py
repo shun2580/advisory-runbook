@@ -16,6 +16,14 @@ What the sources give and what this module decides:
   body), joined by a blank line, plus one ``Affected environments:`` line when the entry
   is not for ``all`` environments. Neither ``description`` nor ``overview`` -> ``None`` with
   a review reason.
+* ``title`` is the entry's ``description`` (stripped). About half of the entries (107 of
+  204 in the saved document) have none: the source gives no title, so ``title=None``
+  (not a review reason: the entry is complete without it; ``overview`` still goes to
+  ``evidence_text``).
+* ``workaround`` is always ``None``: the DB has no workaround / mitigation field (the
+  keys are ``cve``, ``ref``, ``vulnerable``, ``patched``, ``description``, ``overview``,
+  ``affectedEnvironments``, ``severity`` and a few old ones). Any such words sit inside
+  ``overview``, which is kept whole in ``evidence_text``.
 * Required (missing -> the product fails): ``cve``, ``vulnerable``, ``patched``,
   ``severity``, ``affectedEnvironments`` in every entry; ``start`` and ``end`` in every
   schedule series.
@@ -149,6 +157,8 @@ def _parse_entry(key: str, value: Any) -> Advisory:
     else:
         reasons.append("the entry has neither 'description' nor 'overview' text")
 
+    title = description.strip() if description is not None and description.strip() else None
+
     ref = opt_str(obj, "ref", w)
     ref = ref.strip() if ref else None
     if ref is not None and (not ref.startswith(("https://", "http://")) or " " in ref):
@@ -164,6 +174,7 @@ def _parse_entry(key: str, value: Any) -> Advisory:
         severity=severity,
         affected_versions=affected,
         fixed_versions=tuple(fixed),
+        title=title,
         evidence_text=text,
         evidence_urls=urls,
         needs_review=bool(reasons),

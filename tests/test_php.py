@@ -157,6 +157,51 @@ def test_one_advisory_in_full(result: ProductSuccess) -> None:
     assert "Summary" in a.evidence_text
 
 
+def test_the_title_is_the_ghsa_summary(result: ProductSuccess) -> None:
+    by_id = {a.advisory_id: a for a in result.advisories}
+    assert by_id["GHSA-qc49-hpvq-g2w6"].title == (
+        "(see GHSA-qc49-hpvq-g2w6 at https://github.com/php/php-src/security/advisories/GHSA-qc49-hpvq-g2w6)"
+    )
+    assert by_id["GHSA-w8hw-w9fx-j79w"].title == "RCE via OOM corruption"
+    # the source's summary has a trailing space; only that is stripped
+    assert by_id["GHSA-h35g-vwh6-m678"].title == (
+        "[(see GHSA-h35g-vwh6-m678 at https://github.com/php/php-src/security/advisories/GHSA-h35g-vwh6-m678)"
+    )
+    assert by_id["GHSA-865w-9rf3-2wh5"].title == "[(see GHSA-865w-9rf3-2wh5 at https://github.com/php/php-src/security/advisories/GHSA-865w-9rf3-2wh5)"
+    assert all(a.title for a in result.advisories)  # all 83 have a summary
+
+
+def test_there_is_no_workaround_field_so_none_and_the_text_is_kept(
+    result: ProductSuccess,
+) -> None:
+    assert all(a.workaround is None for a in result.advisories)
+    a = next(x for x in result.advisories if x.advisory_id == "GHSA-5j3f-64r7-f564")
+    assert a.evidence_text is not None
+    assert "cgi.fix_pathinfo=0" in a.evidence_text  # the maintainers' own workaround words
+
+
+def test_a_missing_summary_leaves_no_title_and_is_flagged() -> None:
+    page = _load("ghsa_php_src_p1.json")
+    page[0]["summary"] = None
+    got = next(
+        x
+        for x in php_source.parse(_bundle(ghsa_pages=[page])).advisories
+        if x.advisory_id == page[0]["ghsa_id"]
+    )
+    assert got.title is None
+    assert got.needs_review is True
+    assert "the GHSA has no summary (title)" in got.review_reasons
+
+
+def test_a_changed_title_changes_the_hash_of_that_advisory_only(result: ProductSuccess) -> None:
+    page = _load("ghsa_php_src_p1.json")
+    page[0]["summary"] = page[0]["summary"] + " (retitled)"
+    changed = php_source.parse(_bundle(ghsa_pages=[page]))
+    before = {a.advisory_id: a.content_hash() for a in result.advisories}
+    after = {a.advisory_id: a.content_hash() for a in changed.advisories}
+    assert [k for k in before if before[k] != after[k]] == [page[0]["ghsa_id"]]
+
+
 def test_every_advisory_text_has_no_carriage_return(result: ProductSuccess) -> None:
     assert all("\r" not in (a.evidence_text or "") for a in result.advisories)
     assert all(a.evidence_text for a in result.advisories)  # all 83 have a description

@@ -14,6 +14,14 @@ Decisions (implementation owner's, on the side that loses nothing -- see docs/so
   advisory as a review reason, so nothing is hidden.
 * GHSA ``description`` is stored with ``\\r\\n`` turned into ``\\n`` (the one text that is
   handed on and later quoted); nothing else in it is touched.
+* ``title`` is the GHSA's own ``summary`` (stripped, nothing else changed); a GHSA with
+  no ``summary`` keeps ``title=None`` and a review reason.
+* ``workaround`` is always ``None`` here: the GHSA API has **no workaround field**. A
+  mitigation, when the maintainers wrote one, is a free-form section of ``description``
+  under a heading that varies (``Mitigation`` 20x, ``Workarounds`` 4x in the saved
+  document, and ``Mitigation`` often mixes "upgrade" and a description of the fix), so
+  cutting it out would be a guess. It is not lost: the whole ``description`` is in
+  ``evidence_text``.
 * Required fields missing (``ghsa_id``, ``severity``, ``html_url``, a release ``date``
   or ``tags``, a branch's ``security_support_end``, ...) fail the whole product.
 """
@@ -360,6 +368,11 @@ def _parse_one_ghsa(obj: dict[str, Any], w: str, known_versions: set[str]) -> Ad
     else:
         reasons.append("the GHSA has no description text")
 
+    summary = opt_str(obj, "summary", w)
+    title = summary.strip() if summary is not None and summary.strip() else None
+    if title is None:
+        reasons.append("the GHSA has no summary (title)")
+
     if obj.get("withdrawn_at") is not None:
         reasons.append(f"the GHSA is marked withdrawn (withdrawn_at={obj['withdrawn_at']!r})")
 
@@ -371,6 +384,7 @@ def _parse_one_ghsa(obj: dict[str, Any], w: str, known_versions: set[str]) -> Ad
         affected_versions=tuple(ranges),
         fixed_versions=tuple(fixed),
         no_fix_stated=no_fix_stated,
+        title=title,
         evidence_text=text,
         evidence_urls=(html_url,),
         needs_review=bool(reasons),
