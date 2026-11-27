@@ -30,7 +30,7 @@ GitHub Actions で定期実行・手動実行を動かすために、Claude Code
 | --- | --- | --- | --- |
 | 1a | CI の Linux に Claude Code を入れる正式な方法 | 確かめた | ネイティブのインストーラー `curl -fsSL https://claude.ai/install.sh \| bash`(Linux 向けに文書にある)。npm 版(`@anthropic-ai/claude-code`・Node.js 22 以上)と apt・dnf・apk もある。GitHub Actions 用の公式 action `anthropics/claude-code-action` もあるが、使わない(2 節) |
 | 1b | 版を 2.1.332 に固定できるか | 確かめた(入れた結果は**実機が要る**) | インストーラーに版を渡せる: `curl -fsSL https://claude.ai/install.sh \| bash -s 2.1.332`。入ったあとの `claude --version` は渡した版そのままを出すと文書にある。2.1.332 の署名つき一覧(manifest)が配布元にあることを `[手元]` で確かめた |
-| 1c | 自動更新で版が動くか | 確かめた | ネイティブ版は既定で裏で自動更新する。`DISABLE_UPDATES=1` で更新の全経路を止められる(`DISABLE_AUTOUPDATER=1` は背景の更新だけ)。**ただし `claude.py` が子に渡す環境には、今この 2 つが入らない**(2 節の決め T0-2) |
+| 1c | 自動更新で版が動くか | 確かめた | ネイティブ版は既定で裏で自動更新する。`DISABLE_UPDATES=1` で更新の全経路を止められる(`DISABLE_AUTOUPDATER=1` は背景の更新だけ)。**子の `claude` には `claude.py` の `FIXED_ENV` が `DISABLE_UPDATES=1` を渡す**(a02319a。2 節の決め T0-2) |
 | 1d | 入れた実体の改ざん検査 | 確かめた | 版ごとの manifest に各プラットフォームの SHA256 があり、manifest は Anthropic の GPG 鍵で署名される。手順は文書にあり、`[手元]` で 2.1.332 の署名が通ることを確かめた(2 節) |
 | 2a | `CLAUDE_CODE_OAUTH_TOKEN` で CI の認証ができるか | 確かめた(`claude.py` を通した動作は**実機が要る**) | 「CI やスクリプト向け」と文書にある。`claude setup-token` で作る 1 年のトークン。サブスクリプション(Pro/Max/Ultra/Team/Enterprise)が要る |
 | 2b | `ANTHROPIC_API_KEY` で CI の認証ができるか | 確かめた(同上) | `-p` では「あれば常に使われる」。API の課金になる |
@@ -94,12 +94,12 @@ GitHub Actions で定期実行・手動実行を動かすために、Claude Code
 ### 自動更新(確かめた)
 
 - ネイティブの入れ方は、既定で裏で更新する `[doc:setup]`。更新を止める環境変数は `DISABLE_AUTOUPDATER`(背景の更新だけ。手動の `claude update`・`claude install` は動く)と `DISABLE_UPDATES`("block all updates including manual `claude update` and `claude install`")`[doc:env-vars]`。設定ファイルの `env` に書く形も文書にあるが、`--restricted` は user・project・local の設定ファイルを無視する(`docs/claude-invocation.md` 2 節)ので、設定ファイルでは止められない。
-- 環境変数は、`claude.py` が子に渡す環境の名前の集合(`PATH`・`HOME`・ログインの 4 つ・固定の 2 つ・`pass_env_names`)に**入っていない**。CLI の引数にも `pass_env_names` を渡す口が無い(`src/advisory_runbook/runbook/claude.py`・`cli.py` を読んだ)。つまり、ジョブの環境に `DISABLE_UPDATES=1` を書いても、子の `claude` には届かない。
+- `claude.py` が子に渡す環境は、`PATH`・`HOME`・ログインの 4 つ(`CLAUDE_CODE_OAUTH_TOKEN`・`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CONFIG_DIR`)・固定の 3 つ(`ENABLE_CLAUDEAI_MCP_SERVERS`・`CLAUDE_CODE_DISABLE_AUTO_MEMORY`・`DISABLE_UPDATES`)・`pass_env_names` で、ジョブの環境の `DISABLE_UPDATES` は子には届かない(CLI の引数にも `pass_env_names` を渡す口が無い)。T0 の時点では固定の 2 つで `DISABLE_UPDATES` が入っておらず、更新を止められなかったが、a02319a で固定の環境に足されて解消した(`src/advisory_runbook/runbook/claude.py` を読んだ)。
 
 ### 決め(正確さを落とさぬ側)
 
 - **T0-1(入れ方)**: **T6-1 で改めた(10 節)。下は T0 の時点の決めで、workflow は `| bash` を使わず、署名つきの manifest で照らして入れる。** ジョブで `curl -fsSL https://claude.ai/install.sh | bash -s 2.1.332` を使う(文書にある経路)。版は workflow の 1 か所(環境変数 `CLAUDE_CODE_VERSION`)に書く。インストーラーの本文は版ではなく流動する(最新を指す)ので、**入れた後に必ず検査する**: `claude --version` が `2.1.332 (Claude Code)` でなければ、Claude を呼ばず失敗にする。可能なら続けて、`~/.local/share/claude/versions/2.1.332` の SHA256 を、署名を確かめた manifest の `linux-x64` の値と比べる(署名の手順は上)。インストーラーを使わず、配布元から直接バイナリを取る方法は、URL の形が文書の頁に無い(`[script]` の読みだけ)ので採らない。npm 版も、版の固定の書き方が頁に無いので採らない。
-- **T0-2(更新を止める)**: 版が実行中に動かぬよう、子の `claude` に `DISABLE_UPDATES=1`(インストール後)が届く必要がある。今は届かぬので、**`claude.py` の `FIXED_ENV` に足す(または `pass_env_names` を渡す口を作る)必要がある**。`claude.py` は別の持ち主の物なので、ここでは直さず、報告に書く。直るまでの代わり: 走らせた記録(`RunRecord`)の `claude --version` が毎回 2.1.332 であることを、ジョブの最後に検査する(版がずれていたら失敗)。
+- **T0-2(更新を止める)**: 版が実行中に動かぬよう、子の `claude` に `DISABLE_UPDATES=1` が届く必要がある。**解消済み(a02319a)**: `claude.py` の `FIXED_ENV` が子の環境に常に `DISABLE_UPDATES=1` を入れる。加えて workflow は、入れた後の `claude` の版を、実行の後にもう一度検査する(10 節)。
 
 ## 3. CI の認証と設定の置き場(項目 2・3)
 
@@ -224,7 +224,7 @@ GitHub Actions で定期実行・手動実行を動かすために、Claude Code
 
 Issue の作成: "`labels` … NOTE: Only users with push access can set labels for new issues. Labels are silently dropped otherwise." 更新でも同じ("Without push access to the repository, label changes are silently dropped.")。`GITHUB_TOKEN` が「push 権限」を持つとみなされるか(`issues: write` と `contents: write` を付けたときに)は、頁に書かれていない(実機が要る)。
 
-**決め T0-11**: Issue を作った(更新した)後、**応答の `labels` が望んだ物をすべて含むか**を調べる。足りなければ `POST …/issues/{n}/labels`(Issues write だけで通ると頁にある)で足し、それでも足りなければ失敗として知らせる(黙ってラベル無しの Issue を成功とはしない)。ラベルが無ければ作る(`GET …/labels` → `POST …/labels`)。
+**決め T0-11**: Issue を作った(更新した)後、**応答の `labels` が望んだ物をすべて含むか**を調べ、足りなければ失敗として知らせる(黙ってラベル無しの Issue を成功とはしない)。ラベルが無ければ作る(`GET …/labels` → `POST …/labels`)。**実装(089bc75)は、後からラベルを足す口(`POST …/issues/{n}/labels`)を持たず、失敗にするだけ**(落ちる原因の push の権限が無いことは、後から足す口でも同じに落ちうるため)。ラベルの落ちた Issue は、ラベルの一覧に出ず次回に二重になりうる(`docs/issue.md` 2 節・`docs/first-run.md` 4-1)。
 
 ### 本文の上限(公式に記述なし)
 
@@ -246,7 +246,7 @@ Issue の作成: "`labels` … NOTE: Only users with push access can set labels 
 - 二次の制限: 同時 100 件まで・"no more than 80 content-generating requests per minute and no more than 500 content-generating requests per hour"(コンテンツを作る口。口によってはもっと低い)・REST の POST・PATCH・PUT・DELETE は 1 件 5 点(1 エンドポイントに 900 点/分)。"These secondary rate limits are subject to change without notice."
 - `[gh-page:rest/using-the-rest-api/best-practices-for-using-the-rest-api]`: "If you are making a large number of `POST`, `PATCH`, `PUT`, or `DELETE` requests, wait at least one second between each request."・二次の制限は 403 または 429(`retry-after` があれば、その秒数のあいだ再試行しない)。
 
-**決め T0-13**: 書き込み(Issue・コメント・ラベルの作成・編集)の間は少なくとも 1 秒あける。403・429 は(`retry-after` を守る再試行をせず)その回の失敗として知らせる(仕様: 再試行しない。二重の作成は印で防ぐので、次回の実行で続きから進む)。
+**決め T0-13**(書き込みの間の 1 秒は実装済み: 7f42adb): 書き込み(Issue・コメント・ラベルの作成・編集)の間は少なくとも 1 秒あける。403・429 は(`retry-after` を守る再試行をせず)その回の失敗として知らせる(仕様: 再試行しない。二重の作成は印で防ぐので、次回の実行で続きから進む)。
 
 ### php-src の GHSA の取得(項目 7)
 
@@ -300,9 +300,9 @@ Issue の作成: "`labels` … NOTE: Only users with push access can set labels 
 | T0-8 | HTTP 200 かつ本文 `ok` だけが成功。ほかは失敗として知らせ(ステータスと応答の名前だけ・URL は出さぬ)、再試行・`Retry-After` 待ちはしない |
 | T0-9 | コードの外の `@名前`・`#番号`・`GH-番号`・`owner/repo#番号`・hash らしい字はインラインコードで囲む。コードの中は変えず、働かぬかは実機で確かめる |
 | T0-10 | 失敗用 Issue の本文の書き換え(編集でも通知が飛ぶ)も同じ処理を通す。外から来た字は 1 か所の関数を通す |
-| T0-11 | Issue の作成・更新の後、応答の `labels` を検査し、足りなければラベルを足し、それでも足りなければ失敗として知らせる |
+| T0-11 | Issue の作成・更新の後、応答の `labels` を検査し、足りなければ失敗として知らせる(実装 089bc75。後から足す口は持たぬ) |
 | T0-12 | 本文・コメントは 60,000 バイト以下に分ける(`docs/issue.md` と同じ)。422 は失敗として知らせる |
-| T0-13 | 書き込みの間は 1 秒以上あける。403・429 はその回の失敗(再試行しない) |
+| T0-13 | 書き込みの間は 1 秒以上あける(実装 7f42adb)。403・429 はその回の失敗(再試行しない) |
 | T0-14 | CI では php-src の GHSA と Apache の一覧に `GITHUB_TOKEN` を付ける(済み: 36b7850)。401・403 は認証なしに切り替えず製品の取得の失敗 |
 
 ## 10. workflow(T6)
