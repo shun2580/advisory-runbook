@@ -11,7 +11,7 @@ that calls these parts; this page describes the parts.
 ```python
 from advisory_runbook.notify import Notice, NotifyError, Notifier, notifiers_from_env
 
-notifiers = notifiers_from_env(os.environ)   # [] when no destination is set up
+notifiers = notifiers_from_env(os.environ, lang="ja")   # [] when no destination is set up
 for notifier in notifiers:
     try:
         notifier.send(notice)          # one request, no retry
@@ -23,14 +23,14 @@ for notifier in notifiers:
   `failure_issue` | `failure_renotify`), `event_key`, `product`, `version` (for `new_cve` and
   `advisory_update`, their subject), `title` (one line, made by the script), `cves`
   (`(CVE id, the source's own severity word or None)`), `needs_review`, `issue_url`,
-  `generated_at` (timezone-aware; a naive value raises `ValueError`), `lang` (`"ja"` | `"en"`).
+  `generated_at` (timezone-aware; a naive value raises `ValueError`).
 - `Notifier`: `name` (`"slack"` | `"generic"`) and `send(notice)`.
-- `notifiers_from_env(environ, *, timeout=10.0)`: Slack first, then generic, each only
+- `notifiers_from_env(environ, *, lang, timeout=10.0)`: Slack first, then generic, each only
   if its URL is set. A value that is empty or only spaces counts as not set.
-- `Notice.lang` changes only the wording of the Slack text. The generic JSON has no prose and
-  does not depend on it. `title` comes in already written (by whoever builds the `Notice`, in
-  the same language); this part only escapes it and puts it in the message. A notifier keeps no
-  language of its own, so one run can send notices in either language.
+- `lang` (`"ja"` | `"en"`) is required, with no default: a caller that forgets it gets a
+  `TypeError` instead of silently getting one of the two languages. It changes only the wording of
+  the Slack text. The generic JSON has no prose and does not depend on it. The title comes in
+  already written (by whoever builds the `Notice`), so it is in the language they chose.
 
 ## 2. Rules that hold for every destination
 
@@ -73,7 +73,7 @@ workspace: send a title containing `@here` and `<!channel>` and see that nobody 
 used, not Block Kit: the message is five short lines, there is nothing to lay out, and the text
 field is the one field every Slack client and notification shows.
 
-Example (`Notice.lang = "en"`, kind `issue_created`):
+Example (`lang="en"`, kind `issue_created`):
 
 ```text
 [advisory-runbook] A runbook issue was created
@@ -150,6 +150,11 @@ add some).
 Header **`X-Advisory-Runbook-Signature: sha256=<hex>`**, where `<hex>` is the lower-case
 hexadecimal of **HMAC-SHA256**, key = the secret as UTF-8 bytes, message = **the raw request body
 bytes exactly as received** (do not re-serialise the JSON). No secret, no header.
+
+Leading and trailing spaces and line breaks of `GENERIC_WEBHOOK_SECRET` are removed, and the
+rest is the key. A secret pasted with a trailing newline therefore signs with the key without it;
+give the receiver the same value without the surrounding whitespace. A secret that is only
+whitespace counts as not set (nothing is signed).
 
 A receiver checks it like this (Python):
 

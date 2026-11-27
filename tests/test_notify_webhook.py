@@ -7,6 +7,7 @@ import hmac
 import json
 from datetime import UTC, datetime, timedelta, timezone
 
+from advisory_runbook.notify import notifiers_from_env
 from advisory_runbook.notify.webhook import SIGNATURE_HEADER, WebhookNotifier, sign
 from tests.fake_webhook import FakeWebhook
 from tests.fake_webhook.notices import ISSUE_URL, make_notice
@@ -104,6 +105,25 @@ def test_signature_known_answer() -> None:
         sign("key", b"The quick brown fox jumps over the lazy dog")
         == "sha256=f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8"
     )
+
+
+def test_whitespace_around_the_secret_is_not_part_of_the_key() -> None:
+    # docs/notify.md says so: a secret pasted with a trailing newline signs with the bare key.
+    with FakeWebhook() as hook:
+        env = {"GENERIC_WEBHOOK_URL": hook.url("/g"), "GENERIC_WEBHOOK_SECRET": "  k3y\n"}
+        [notifier] = notifiers_from_env(env, lang="en")
+        notifier.send(make_notice())
+        [req] = hook.requests_to("/g")
+    assert req.headers[SIGNATURE_HEADER.lower()] == sign("k3y", req.body)
+
+
+def test_a_secret_of_only_whitespace_signs_nothing() -> None:
+    with FakeWebhook() as hook:
+        env = {"GENERIC_WEBHOOK_URL": hook.url("/g"), "GENERIC_WEBHOOK_SECRET": " \n"}
+        [notifier] = notifiers_from_env(env, lang="en")
+        notifier.send(make_notice())
+        [req] = hook.requests_to("/g")
+    assert SIGNATURE_HEADER.lower() not in req.headers
 
 
 def test_no_secret_means_no_signature_header() -> None:

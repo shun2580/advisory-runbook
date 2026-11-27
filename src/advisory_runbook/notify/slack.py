@@ -104,10 +104,10 @@ def severity_breakdown(cves: tuple[tuple[str, str | None], ...]) -> list[tuple[s
     return [(word, counts[word]) for word in sorted(counts, key=order)]
 
 
-def build_text(notice: Notice) -> str:
+def build_text(notice: Notice, lang: Lang) -> str:
     """The message text, already escaped. Raises ``NotifyError`` if it is too long."""
-    w = _WORDS[notice.lang]
-    lines = [f"[advisory-runbook] {_HEADER[notice.lang][notice.kind]}"]
+    w = _WORDS[lang]
+    lines = [f"[advisory-runbook] {_HEADER[lang][notice.kind]}"]
     lines.append(escape_text(_one_line(notice.title, MAX_TITLE_CHARS)))
     if notice.product:
         subject = notice.product if not notice.version else f"{notice.product} {notice.version}"
@@ -130,15 +130,16 @@ def build_text(notice: Notice) -> str:
 class SlackNotifier:
     name = NAME
 
-    def __init__(self, url: str, *, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> None:
+    def __init__(self, url: str, *, lang: Lang, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> None:
         self._url = url
+        self._lang: Lang = lang
         self._timeout = timeout
 
     def __repr__(self) -> str:  # the URL is a secret
         return "SlackNotifier()"
 
     def send(self, notice: Notice) -> None:
-        body = json.dumps({"text": build_text(notice)}, ensure_ascii=False).encode()
+        body = json.dumps({"text": build_text(notice, self._lang)}, ensure_ascii=False).encode()
         result = post(
             target=NAME,
             url=self._url,
@@ -155,6 +156,6 @@ class SlackNotifier:
         raise NotifyError(message)
 
 
-def from_env(environ: Mapping[str, str], *, timeout: float) -> SlackNotifier | None:
+def from_env(environ: Mapping[str, str], *, lang: Lang, timeout: float) -> SlackNotifier | None:
     url = environ.get("SLACK_WEBHOOK_URL", "").strip()
-    return SlackNotifier(url, timeout=timeout) if url else None
+    return SlackNotifier(url, lang=lang, timeout=timeout) if url else None

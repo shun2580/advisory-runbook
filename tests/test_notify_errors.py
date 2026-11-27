@@ -18,7 +18,7 @@ KEY = "SECRET-HMAC-KEY"
 
 def _make(kind: str, url: str, timeout: float = 10.0) -> Notifier:
     if kind == "slack":
-        return SlackNotifier(url, timeout=timeout)
+        return SlackNotifier(url, lang="en", timeout=timeout)
     return WebhookNotifier(url, secret=KEY, timeout=timeout)
 
 
