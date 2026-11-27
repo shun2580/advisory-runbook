@@ -8,6 +8,11 @@ Exit codes of ``check`` / ``release``: 0 completed (events, if any, are in the J
 0 every event has its Markdown; 4 at least one event failed (the others were written); 5 the
 report, the plugin or the rule files could not be read (nothing built); 64 bad command line.
 It does not touch the state file.
+
+``commit-state`` moves the record forward for the events whose runbook and Issue are made. Its exit
+codes: 0 done (the record is written, or already as it should be); 6 an input cannot be read, is
+not valid, or the inputs disagree (nothing written); 7 the record could not be written; 64 bad
+command line.
 """
 
 from __future__ import annotations
@@ -19,6 +24,12 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import NoReturn
 
+from advisory_runbook.commit import (
+    EXIT_COMMIT_INPUT,
+    EXIT_COMMIT_WRITE,
+    CommitInputError,
+    commit_state_files,
+)
 from advisory_runbook.events import EXIT_STATE_ERROR, EXIT_USAGE, Report
 from advisory_runbook.http import HttpClient, UrllibClient
 from advisory_runbook.models import Product
@@ -140,7 +151,54 @@ def build_parser() -> argparse.ArgumentParser:
     rb.add_argument(
         "--result", "-o", type=Path, help="write the JSON result here (default: stdout)"
     )
+
+    cs = sub.add_parser(
+        "commit-state",
+        help="move the record forward for the events whose runbook and Issue are made",
+    )
+    cs.add_argument("--state", required=True, type=Path, help="the real record (state.json)")
+    cs.add_argument(
+        "--pending", required=True, type=Path, help="the updated record of check --pending-state"
+    )
+    cs.add_argument("--report", required=True, type=Path, help="JSON report of check")
+    cs.add_argument("--result", required=True, type=Path, help="JSON result of runbook")
+    cs.add_argument("--publish", required=True, type=Path, help="JSON result of the Issue step")
+    cs.add_argument(
+        "--output", "-o", type=Path, help="write the JSON summary here (default: stdout)"
+    )
     return parser
+
+
+def _commit_state(args: argparse.Namespace) -> int:
+    try:
+        summary = commit_state_files(
+            state_path=args.state,
+            pending_path=args.pending,
+            report_path=args.report,
+            result_path=args.result,
+            publish_path=args.publish,
+        )
+    except CommitInputError as exc:
+        print(f"advisory_runbook: commit-state: {exc}", file=sys.stderr)
+        return EXIT_COMMIT_INPUT
+    except OSError as exc:
+        print(
+            f"advisory_runbook: commit-state: cannot write the record: {_line(exc)}",
+            file=sys.stderr,
+        )
+        return EXIT_COMMIT_WRITE
+    text = summary.to_json()
+    if args.output is None:
+        sys.stdout.write(text)
+    else:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(text, encoding="utf-8")
+    for held in summary.held:
+        print(
+            f"advisory_runbook: record kept as it was for {held.event_key}: {held.reason}",
+            file=sys.stderr,
+        )
+    return 0
 
 
 def _emit(report: Report, output: Path | None) -> None:
@@ -214,6 +272,8 @@ def main(
     now = datetime.now(UTC)
     if args.command == "runbook":
         return _runbook(args, components, now)
+    if args.command == "commit-state":
+        return _commit_state(args)
     today: date = args.today or now.date()
     client = client or UrllibClient()
     try:

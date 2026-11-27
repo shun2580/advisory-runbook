@@ -99,21 +99,26 @@
 | 3 | 記録のファイルが読めない・不正。何も書かず、報告も出さない(標準エラーに理由)。 |
 | 64 | コマンドの使い方の誤り(argparse の既定の 2 は失敗と紛れるので 64 に付け替えている)。 |
 
+`commit-state` の終了コードは §7 に別に書く(6・7。上の値とも、`runbook` の 4・5 とも紛れぬ)。
+
 ## 4. 実行の口
 
 ```
 python -m advisory_runbook check [--product nginx|apache|php|node ...] [--state state/state.json]
-                                 [--output report.json] [--no-write-state]
+                                 [--output report.json] [--no-write-state [--pending-state pending.json]]
+python -m advisory_runbook commit-state --state state/state.json --pending pending.json \
+                                 --report report.json --result result.json --publish publish.json [-o summary.json]
 python -m advisory_runbook release --product php --version 8.4.28 [--output report.json]
 ```
 
-- `check`: 既定は 4 製品すべて。`--product` は繰り返せる。`--no-write-state` は検知だけで記録を触らぬ。既定では、取得に成功した製品の記録を実行の最後に更新する。
+- `check`: 既定は 4 製品すべて。`--product` は繰り返せる。`--no-write-state` は検知だけで記録を触らぬ。既定では、取得に成功した製品の記録を実行の最後に更新する。`--pending-state` は `--no-write-state` と組み、更新後の記録の全体を別のファイルに書く(§7。記録そのものと同じ path は使えぬ)。
+- `commit-state`: 手順書と Issue が済んだあとに、成功したイベントの記録だけを `--state` に反映する(§7)。
 - `release`(手動実行): 指定の製品・版のリリースを、**記録に関わらず** `new_release` として出す。記録は触らぬ(`state_written: false`)。サポート外の系列でも出す(名指しされたため。状態は `series` に出て、`notes` に書く)。取得元に無い版は**失敗(終了コード 2・`not_found`)**で、空の成功にはしない。セキュリティ修正の無い版はイベント無し・`notes` に書いて 0。
 
 ## 5. 配線(どこから呼ばれるか)と、次(#02・#03)に残る判断
 
 - `__main__.py` → `cli.main` → `run.run_check` / `run.run_release` → `run.collect_one`(製品ごと `sources/<product>.py` の `fetch`→`parse`。1 製品の失敗は他を止めぬ)→ `detect.detect`(製品ごと)→ `state.save_state`。
-- **記録の更新の時点**: 今の `check` は、検知した直後(Issue 作成などの後続処理より前)に記録を更新する。仕様の処理の流れ(9. 最後に記録を更新)に合わせるには、#02・#03 で「検知(`--no-write-state`)→ 手順書・Issue → 成功したものだけ記録」の分け方にする要がある。後続が失敗したのに記録だけ進むと、そのリリースを取りこぼす。この関数の分け方(`detect` は純・`save_state` は別)はそのためのもの。**判断は #03 の設計で**(ここでは決めぬ)。
+- **記録の更新の時点**: 定期実行は記録を検知の直後には書かず、手順書と Issue のあとに成功したイベントの分だけ進める。規則と、`run_check` から `commit-state` までの流れは §7。
 - 手動実行は記録を触らぬので、取りこぼしの補完に使っても二重通知の状態にならぬ。
 
 ## 6. 決めたこと(決めた者=implementer。どれも「取りこぼさぬ側」に倒した)
@@ -125,3 +130,91 @@ python -m advisory_runbook release --product php --version 8.4.28 [--output repo
 - 取得元が「修正版は無い」と明言した物だけを、出さずに記録する。理由: 動くべきリリースが無く、仕様が出さぬとしているため。部品は明言した時だけ `no_fix_stated=true` を渡す(迷う物は `false` のままにし、理由を付ける)。
 - `no_fix_stated`・題・回避策の変化は `advisory_update` の `changes` に出る。ハッシュの版(`"v"`)は 3 に上げた(欄を足したため。記録の作り直しは、まだ記録が無いので要らぬ)。
 - 取得元の題(`title`)と回避策の本文(`workaround`)を `Advisory` に持つ。題は取得元に在れば部品が必ず運び、無い取得元だけ `None`(その部品の説明に書く)。回避策は取得元が書いている時だけ。どちらもハッシュに入れる。理由: 公式の本文を捨てず、題や回避策の変更も取りこぼさず更新として出すため。
+
+## 7. 記録の更新の時点(`--pending-state` と `commit-state`)
+
+仕様の流れは「検知 → 手順書 → Issue → **最後に**記録を更新」。後続が失敗したのに記録だけが進むと、そのリリースを取りこぼす。そこで、検知の段は記録を**書かず**、更新後の記録を別のファイルに作り、最後に、成功したイベントの記録だけを本物の記録へ移す。
+
+### 7.1 一続きの流れ(どの関数がどの記録を作るか)
+
+```
+check --no-write-state --pending-state pending.json -o report.json
+   cli.main → run.run_check
+      load_state(state.json)                      … 本物の記録を読む(無ければ空=道具の初回)
+      collect → detect.detect(製品ごと)           … Detection.state=その製品の更新後の記録(純関数)
+      State(initialized_at, products=…)           … 更新後の記録の全体
+      save_state(pending.json, …)                 ★ pending.json = 更新後の記録の全体(state.json と同じ形)
+      (道具の初回だけ)save_state(state.json, …)  ★ state.json を直接書く(イベントは 0 件)
+   state.json は、道具の初回のほかは触らぬ。report.json = events.Report(イベントと、製品ごとの成否)
+
+runbook --report report.json --out-dir out/ --result result.json
+   result.json = 手順書の結果(イベントごとの success / failed と event_key)。記録には触れぬ
+
+(Issue の段)publish.json = Issue の結果(`issues.model.PublishResult`。イベントごとの success / failed / not_attempted と action・event_key)
+
+commit-state --state state.json --pending pending.json --report report.json
+             --result result.json --publish publish.json
+   cli.main → commit.commit_state_files
+      load_state(state.json) / read_pending / read_report / read_result / read_publish
+      commit.plan_commit(old, pending, report, result, publish)  … 純関数。進める記録を決める
+      save_state(state.json, 新しい記録)                         ★ 変わったときだけ書く(原子的)
+```
+
+どの段も、ほかの段のファイルを書き換えぬ。`state.json` を書くのは `commit-state` と、道具の初回の `check` だけ。
+
+### 7.2 `--pending-state`
+
+- `pending.json` は `state.json` と同じ形(§1。`state.State`)で、**更新後の記録の全体**。取得に失敗した製品は、旧い記録のまま入っている(§1)。内容が変わらぬときは書き直さぬ(`save_state`)。
+- `--pending-state` は `--no-write-state` と組む(組まぬと使い方の誤り=64)。`--state` と同じ path も 64。
+- **道具の初回**(記録が無い): 検知の段が `state.json` を**直接**書く(イベントは 0 件で、後続で失敗する物が無いため)。`pending.json` にも同じ内容を書く。これで 1 回目で初回が終わり、2 回目は初回にならぬ(全製品が失敗した初回も、`initialized_at` と空の `products` を書くので同じ)。
+- `--pending-state` 無しの `--no-write-state` は今までどおり、何も書かぬ(初回でも)。
+
+### 7.3 `commit-state` の規則
+
+記録の単位とイベントの対応: `new_release` = `releases[版]` と、そのリリースが直す各アドバイザリ `advisories[id]`。`new_cve`・`advisory_update` = `advisories[id]` の 1 件。
+
+| 場合 | 記録 |
+| --- | --- |
+| イベントが**成功** = `publish` が `success` **かつ**(`result` が `success`、**または** `publish` の `action` が `already_exists` / `update_issue_exists` / `comment_exists`)。`advisory_update` は、コメントか更新の Issue が成功 | pending の値で進める |
+| イベントが**失敗**(手順書の失敗・検証の失敗・Issue の失敗・上の成功に当たらぬ物) | **旧い記録のまま**。旧い記録が無ければ**入れぬ**。次回の `check` でもう一度出る(更新なら旧い `content_hash` が残るので、また更新として出る) |
+| report のイベントのうち、`result` か `publish` に**行が無い**物 | 失敗として扱い、旧い記録のまま(その回に手順書や Issue の段に回されなかった物を、成功と見なさぬ)。全体は落とさぬ |
+| **イベントにならなかった**記録(サポート外の系列・「修正版は無い」と明言された物・記録だけの物・道具の初回の全件) | pending の値で進める。同じ製品の別のイベントが失敗していても進める |
+| `skipped`(本文か CVE id の無いアドバイザリ)のあるイベント | 手順書の「要確認」と Issue に出ているので、**成功として**進める(`skipped` があること自体は失敗ではない) |
+| **取得に失敗した製品**(`report.products` が `failed`) | **pending から取らず**、旧い記録から写す。記録を一切変えぬ(#01 のとおり) |
+| 通知(Slack・汎用 Webhook)の失敗 | 成否に**入れぬ**。Issue が本体で、Issue はできているため。`publish.json` の `notifications` は読まぬ |
+
+- **`already_exists` 等で救う理由**: 印のある Issue(コメント)は、検証に通った手順書からしか作られぬ。印が見つかったイベントは、手順書と Issue が過去に両方成功している。だから、その回の手順書が無い・失敗でも(要人手のイベントで Claude を呼ばなかった回、Issue を作った後・記録を進める前に落ちた次の回で手順書がぶれて失敗した回)、記録は進めてよい。作った直後(`created`・`commented`・`update_issue_created`)の Issue は、手順書が成功したときだけ数える。
+- 同じ記録を複数のイベントが持つとき(同じアドバイザリが 2 つのリリースに載る等)は、**1 つでも失敗していれば**その記録は進めぬ(取りこぼさぬ側)。
+- 製品ごとの `updated_at` は、その製品の記録が 1 つでも進んだときだけ pending の値にする。先頭の `initialized_at` は旧い記録のものを保つ。
+- **まだ記録に無い製品**(道具の初回の後に初めて取得できた製品)は、その製品のイベントが 1 つでも失敗したら、**製品ごと記録に入れぬ**。次回も「初回の後の初めての読み」として同じイベントが同じ `review_note` つきで出る。部分的に入れると、失敗したイベントが `review_note` 無しで出てしまうため。成功済みのイベントも次回もう一度出るが、Issue は `event_key` で二重にならぬ。
+- 変わったときだけ書き、書いたかを `state_written` で返す(変わらぬときはファイルに触れぬ)。書くのは一時ファイルから置き換える形(§1)。
+
+### 7.4 入力の突き合わせ(合わぬときは**何も書かず**終了コード 6)
+
+次のどれかなら、記録を書かずに失敗にする(別の回のファイルや壊れたファイルを混ぜぬため)。
+
+- `report` が `check` の報告でない(`mode` が `release`)・読めぬ・形が違う。`result`・`publish`・`pending`・`state` が読めぬ・形が違う・知らぬ欄がある・版が違う。`result` は `runbook.pipeline.RunbookResult`、`publish` は `issues.model.PublishResult` のモデルで読む(写しは持たぬ)。
+- `result` か `publish` に、`report` に**無い** `event_key` の行がある・同じ `event_key` が重なる・`kind`/`product` が `report` と合わぬ。(行が**足りぬ**のは失敗ではない。§7.3 のとおりそのイベントだけ旧いまま)
+- `pending` が `report` から作られた物でない: イベントのリリース・アドバイザリが無い、`content_hash` が報告のアドバイザリと違う、取得に失敗した製品や報告に無い製品が旧い記録と違う。
+
+### 7.5 `commit-state` の終了コードと出力
+
+| 終了コード | 意味 |
+| --- | --- |
+| 0 | 済んだ(記録を書いた、または既にそのとおりだった)。失敗したイベントがあっても 0(それは出力の `held` に出る) |
+| 6 | 入力が読めぬ・形が違う・互いに合わぬ(§7.4)。何も書いていない |
+| 7 | 記録を書けなかった(旧い記録はそのまま) |
+| 64 | 使い方の誤り |
+
+6・7 は、`check` の 2・3、`runbook` の 4・5、共通の 64 と紛れぬ値。標準出力(`-o` でファイル)に、`state_written`・`advanced`(進めたイベントの `event_key`)・`held`(進めなかったイベントと 1 行の理由)の JSON を出す。進めなかったイベントは標準エラーにも 1 行ずつ出る。
+
+### 7.6 決めたこと(字の足りなかった所。どれも「取りこぼさぬ」側に倒した)
+
+- `publish.json` は `issues.model.PublishResult` で読む。通知の欄は読まぬ。
+- 手順書が失敗でも、Issue の段が「既にあった」(§7.3)と答えたイベントは、成功として進める。
+- 行の無いイベントは、全体を落とさず、そのイベントだけ旧いまま。報告に無いイベントの行は、別の回のファイルを混ぜた印として全体を落とす。
+- 1 つでも失敗したイベントが持つ記録は進めぬ(§7.3)。記録の単位が重なるときも同じ。
+- まだ記録に無い製品は、イベントが 1 つでも失敗したら製品ごと入れぬ(§7.3)。
+- 関数としても公開: `commit.commit_state(old, pending, report, result, publish) -> State`(純関数)、`commit.plan_commit(...)`(進めたイベントと、進めなかった理由つき)、`commit.commit_state_files(...)`(ファイルを読んで書く。口の本体)。`check` は `run.run_check(..., write_state=False, pending_state_path=…)` で同じ事ができる。
+
+<!-- 失敗の記録(failures.json)の節は、この下に足される。 -->
