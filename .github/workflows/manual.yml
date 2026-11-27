@@ -1,0 +1,197 @@
+name: manual
+
+# The manual run: name one product and one release, and get its runbook and Issue. It is the
+# way to retry a release by hand. It never reads, writes or even checks out the record branch.
+on:
+  workflow_dispatch:
+    inputs:
+      product:
+        description: Product
+        required: true
+        type: choice
+        options:
+          - nginx
+          - apache
+          - php
+          - node
+      version:
+        description: Release version, three numbers separated by dots (for example 1.30.3)
+        required: true
+        type: string
+
+# Only one run at a time, shared with the scheduled run (scheduled.yml uses the same group).
+# A run that is going on is never cancelled; the next one waits.
+concurrency:
+  group: advisory-runbook
+  cancel-in-progress: false
+
+# issues: write   - open Issues, write comments, create labels
+# contents: read  - check out the code only; this workflow writes nothing to the repository
+permissions:
+  contents: read
+  issues: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CLAUDE_CODE_VERSION: "2.1.332"
+      # Fingerprint of the key that signs the Claude Code release manifests (code.claude.com/docs/en/setup).
+      CLAUDE_CODE_KEY_FINGERPRINT: "31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE"
+    steps:
+      # The inputs are used only through env: and checked before anything runs with them.
+      - name: Check the inputs
+        id: inputs
+        env:
+          INPUT_PRODUCT: ${{ inputs.product }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          case "$INPUT_PRODUCT" in
+            nginx|apache|php|node) ;;
+            *) echo "::error::the product must be one of nginx, apache, php, node"; exit 64 ;;
+          esac
+          if ! [[ "$INPUT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::the version must be three numbers separated by dots, for example 1.30.3"
+            exit 64
+          fi
+          echo "product=$INPUT_PRODUCT" >> "$GITHUB_OUTPUT"
+          echo "version=$INPUT_VERSION" >> "$GITHUB_OUTPUT"
+
+      # Every external action is pinned to a commit hash; the tag is noted at the end of the line.
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the tool
+        run: |
+          python -m pip install --require-hashes -r requirements.txt
+          python -m pip install --no-deps -e .
+
+      # Download, check the signed manifest and the SHA256, then install. Nothing is piped into a shell.
+      - name: Install Claude Code (pinned and verified)
+        id: install
+        env:
+          DISABLE_UPDATES: "1"
+        run: |
+          set -euo pipefail
+          base="https://downloads.claude.ai/claude-code-releases"
+          case "$(uname -m)" in
+            x86_64|amd64) platform="linux-x64" ;;
+            *) echo "::error::unsupported architecture for the pinned Claude Code binary"; exit 1 ;;
+          esac
+          work="$(mktemp -d "$RUNNER_TEMP/claude-install.XXXXXX")"
+          export GNUPGHOME="$work/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          fetch() { curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 --output "$2" "$1"; }
+          fetch "https://downloads.claude.ai/keys/claude-code.asc" "$work/claude-code.asc"
+          fetch "$base/$CLAUDE_CODE_VERSION/manifest.json" "$work/manifest.json"
+          fetch "$base/$CLAUDE_CODE_VERSION/manifest.json.sig" "$work/manifest.json.sig"
+          gpg --batch --quiet --import "$work/claude-code.asc"
+          if ! status="$(gpg --batch --status-fd 1 --verify "$work/manifest.json.sig" "$work/manifest.json" 2>/dev/null)"; then
+            echo "::error::the signature of the Claude Code manifest did not verify"
+            exit 1
+          fi
+          if ! printf '%s\n' "$status" | awk -v want="$CLAUDE_CODE_KEY_FINGERPRINT" \
+              '$2=="GOODSIG"{good=1} $2=="VALIDSIG" && ($3==want || $12==want){valid=1} END{exit !(good && valid)}'; then
+            echo "::error::the manifest is not signed by the pinned Claude Code release key"
+            exit 1
+          fi
+          checksum="$(python3 - "$work/manifest.json" "$platform" "$CLAUDE_CODE_VERSION" <<'PY'
+          import json
+          import re
+          import sys
+
+          path, platform, want = sys.argv[1:4]
+          with open(path, encoding="utf-8") as handle:
+              data = json.load(handle)
+          if data.get("version") != want:
+              sys.exit("the manifest is not for the pinned version")
+          checksum = data["platforms"][platform]["checksum"]
+          if not re.fullmatch(r"[0-9a-f]{64}", checksum):
+              sys.exit("the manifest has no valid SHA256 for this platform")
+          print(checksum)
+          PY
+          )" || { echo "::error::the manifest does not match the pinned version"; exit 1; }
+          fetch "$base/$CLAUDE_CODE_VERSION/$platform/claude" "$work/claude"
+          actual="$(sha256sum "$work/claude" | cut -d' ' -f1)"
+          if [ "$actual" != "$checksum" ]; then
+            echo "::error::the SHA256 of the Claude Code binary does not match the signed manifest"
+            exit 1
+          fi
+          bin="$RUNNER_TEMP/claude-bin"
+          mkdir -p "$bin"
+          install -m 0755 "$work/claude" "$bin/claude"
+          echo "$bin" >> "$GITHUB_PATH"
+          shown="$("$bin/claude" --version)"
+          echo "claude --version: $shown"
+          if [ "$shown" != "$CLAUDE_CODE_VERSION (Claude Code)" ]; then
+            echo "::error::the installed Claude Code is not the pinned version"
+            exit 1
+          fi
+          rm -rf "$work"
+
+      - name: Make an empty settings folder for Claude Code
+        run: |
+          dir="$(mktemp -d "$RUNNER_TEMP/claude-config.XXXXXX")"
+          chmod 700 "$dir"
+          echo "CLAUDE_CONFIG_DIR=$dir" >> "$GITHUB_ENV"
+
+      - name: Run
+        id: run
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          GENERIC_WEBHOOK_URL: ${{ secrets.GENERIC_WEBHOOK_URL }}
+          GENERIC_WEBHOOK_SECRET: ${{ secrets.GENERIC_WEBHOOK_SECRET }}
+          ADVISORY_RUNBOOK_LANG: ${{ vars.ADVISORY_RUNBOOK_LANG }}
+          RUN_PRODUCT: ${{ steps.inputs.outputs.product }}
+          RUN_VERSION: ${{ steps.inputs.outputs.version }}
+        run: |
+          set -uo pipefail
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          code=0
+          python -m advisory_runbook run-manual \
+            --product "$RUN_PRODUCT" \
+            --version "$RUN_VERSION" \
+            --out-dir "$out" \
+            --lang "${ADVISORY_RUNBOOK_LANG:-ja}" \
+            --plugin-dir "$GITHUB_WORKSPACE/plugin" || code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          echo "run-manual exit code: $code"
+
+      - name: Check that Claude Code did not change version
+        if: ${{ always() && steps.install.outcome == 'success' }}
+        env:
+          DISABLE_UPDATES: "1"
+        run: |
+          shown="$(claude --version)"
+          echo "claude --version: $shown"
+          if [ "$shown" != "$CLAUDE_CODE_VERSION (Claude Code)" ]; then
+            echo "::error::Claude Code is not the pinned version any more"
+            exit 1
+          fi
+
+      # A failure of the run turns the workflow red.
+      - name: Finish
+        if: ${{ always() && steps.run.outputs.exit_code != '' && steps.run.outputs.exit_code != '0' }}
+        env:
+          EXIT_CODE: ${{ steps.run.outputs.exit_code }}
+        run: |
+          echo "::error::run-manual ended with exit code ${EXIT_CODE} (see docs/scheduled.md, section 6)"
+          exit "$EXIT_CODE"

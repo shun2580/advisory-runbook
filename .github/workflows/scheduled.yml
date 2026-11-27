@@ -1,0 +1,231 @@
+name: scheduled
+
+# The periodic run: detect new security releases, build the runbooks, open the Issues, send the
+# notices, and move the processed record forward. The record lives on its own branch
+# (advisory-runbook-state); nothing is ever committed to the default branch.
+on:
+  schedule:
+    # ここを変えると頻度が変わる (change this line to change how often it runs). Default: every 6 hours (UTC).
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+
+# Only one run at a time, shared with the manual run (manual.yml uses the same group):
+# two runs at once could open the same Issue twice or fight over the record.
+# A run that is going on is never cancelled; the next one waits.
+concurrency:
+  group: advisory-runbook
+  cancel-in-progress: false
+
+# issues: write  - open Issues, write comments, create labels
+# contents: write - push the record branch (the code is checked out read-only, without credentials)
+permissions:
+  contents: write
+  issues: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CLAUDE_CODE_VERSION: "2.1.332"
+      # Fingerprint of the key that signs the Claude Code release manifests (code.claude.com/docs/en/setup).
+      CLAUDE_CODE_KEY_FINGERPRINT: "31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE"
+      RECORD_BRANCH: advisory-runbook-state
+    steps:
+      # Every external action is pinned to a commit hash; the tag is noted at the end of the line.
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the tool
+        run: |
+          python -m pip install --require-hashes -r requirements.txt
+          python -m pip install --no-deps -e .
+
+      # Download, check the signed manifest and the SHA256, then install. Nothing is piped into a shell.
+      - name: Install Claude Code (pinned and verified)
+        id: install
+        env:
+          DISABLE_UPDATES: "1"
+        run: |
+          set -euo pipefail
+          base="https://downloads.claude.ai/claude-code-releases"
+          case "$(uname -m)" in
+            x86_64|amd64) platform="linux-x64" ;;
+            *) echo "::error::unsupported architecture for the pinned Claude Code binary"; exit 1 ;;
+          esac
+          work="$(mktemp -d "$RUNNER_TEMP/claude-install.XXXXXX")"
+          export GNUPGHOME="$work/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          fetch() { curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 --output "$2" "$1"; }
+          fetch "https://downloads.claude.ai/keys/claude-code.asc" "$work/claude-code.asc"
+          fetch "$base/$CLAUDE_CODE_VERSION/manifest.json" "$work/manifest.json"
+          fetch "$base/$CLAUDE_CODE_VERSION/manifest.json.sig" "$work/manifest.json.sig"
+          gpg --batch --quiet --import "$work/claude-code.asc"
+          if ! status="$(gpg --batch --status-fd 1 --verify "$work/manifest.json.sig" "$work/manifest.json" 2>/dev/null)"; then
+            echo "::error::the signature of the Claude Code manifest did not verify"
+            exit 1
+          fi
+          if ! printf '%s\n' "$status" | awk -v want="$CLAUDE_CODE_KEY_FINGERPRINT" \
+              '$2=="GOODSIG"{good=1} $2=="VALIDSIG" && ($3==want || $12==want){valid=1} END{exit !(good && valid)}'; then
+            echo "::error::the manifest is not signed by the pinned Claude Code release key"
+            exit 1
+          fi
+          checksum="$(python3 - "$work/manifest.json" "$platform" "$CLAUDE_CODE_VERSION" <<'PY'
+          import json
+          import re
+          import sys
+
+          path, platform, want = sys.argv[1:4]
+          with open(path, encoding="utf-8") as handle:
+              data = json.load(handle)
+          if data.get("version") != want:
+              sys.exit("the manifest is not for the pinned version")
+          checksum = data["platforms"][platform]["checksum"]
+          if not re.fullmatch(r"[0-9a-f]{64}", checksum):
+              sys.exit("the manifest has no valid SHA256 for this platform")
+          print(checksum)
+          PY
+          )" || { echo "::error::the manifest does not match the pinned version"; exit 1; }
+          fetch "$base/$CLAUDE_CODE_VERSION/$platform/claude" "$work/claude"
+          actual="$(sha256sum "$work/claude" | cut -d' ' -f1)"
+          if [ "$actual" != "$checksum" ]; then
+            echo "::error::the SHA256 of the Claude Code binary does not match the signed manifest"
+            exit 1
+          fi
+          bin="$RUNNER_TEMP/claude-bin"
+          mkdir -p "$bin"
+          install -m 0755 "$work/claude" "$bin/claude"
+          echo "$bin" >> "$GITHUB_PATH"
+          shown="$("$bin/claude" --version)"
+          echo "claude --version: $shown"
+          if [ "$shown" != "$CLAUDE_CODE_VERSION (Claude Code)" ]; then
+            echo "::error::the installed Claude Code is not the pinned version"
+            exit 1
+          fi
+          rm -rf "$work"
+
+      - name: Make an empty settings folder for Claude Code
+        run: |
+          dir="$(mktemp -d "$RUNNER_TEMP/claude-config.XXXXXX")"
+          chmod 700 "$dir"
+          echo "CLAUDE_CONFIG_DIR=$dir" >> "$GITHUB_ENV"
+
+      - name: Check out the record branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}"
+          url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          record="$RUNNER_TEMP/record"
+          rc=0
+          git ls-remote --exit-code --heads "$url" "refs/heads/${RECORD_BRANCH}" > /dev/null || rc=$?
+          case "$rc" in
+            0)
+              git clone --quiet --branch "$RECORD_BRANCH" --single-branch --depth 1 "$url" "$record"
+              ;;
+            2)
+              echo "the record branch does not exist yet: starting it from an empty history"
+              git init --quiet --initial-branch="$RECORD_BRANCH" "$record"
+              git -C "$record" remote add origin "$url"
+              ;;
+            *)
+              echo "::error::cannot look up the record branch"
+              exit 1
+              ;;
+          esac
+
+      - name: Run
+        id: run
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          GENERIC_WEBHOOK_URL: ${{ secrets.GENERIC_WEBHOOK_URL }}
+          GENERIC_WEBHOOK_SECRET: ${{ secrets.GENERIC_WEBHOOK_SECRET }}
+          ADVISORY_RUNBOOK_LANG: ${{ vars.ADVISORY_RUNBOOK_LANG }}
+        run: |
+          set -uo pipefail
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          code=0
+          python -m advisory_runbook run-scheduled \
+            --state-dir "$RUNNER_TEMP/record" \
+            --out-dir "$out" \
+            --lang "${ADVISORY_RUNBOOK_LANG:-ja}" \
+            --plugin-dir "$GITHUB_WORKSPACE/plugin" || code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          echo "run-scheduled exit code: $code"
+
+      # Exit 0 (all done) and 8 (done, but something failed) leave a record that is safe to keep:
+      # what moved on is only what succeeded. Other codes (9, 10, 64) leave the record as it was.
+      - name: Push the record
+        if: ${{ steps.run.outputs.exit_code == '0' || steps.run.outputs.exit_code == '8' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}"
+          cd "$RUNNER_TEMP/record"
+          files=()
+          for f in state.json failures.json; do
+            if [ -f "$f" ]; then
+              files+=("$f")
+            fi
+          done
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "there is no record file: nothing to push"
+            exit 0
+          fi
+          git add -- "${files[@]}"
+          if git diff --cached --quiet -- "${files[@]}"; then
+            echo "the record did not change: nothing to push"
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet -m "chore: update the processed record" -- "${files[@]}"
+          git push --quiet origin "HEAD:refs/heads/${RECORD_BRANCH}"
+          echo "pushed the record to ${RECORD_BRANCH}"
+
+      - name: Check that Claude Code did not change version
+        if: ${{ always() && steps.install.outcome == 'success' }}
+        env:
+          DISABLE_UPDATES: "1"
+        run: |
+          shown="$(claude --version)"
+          echo "claude --version: $shown"
+          if [ "$shown" != "$CLAUDE_CODE_VERSION (Claude Code)" ]; then
+            echo "::error::Claude Code is not the pinned version any more"
+            exit 1
+          fi
+
+      # A failure of the run turns the workflow red (after the record was kept, above).
+      - name: Finish
+        if: ${{ always() && steps.run.outputs.exit_code != '' && steps.run.outputs.exit_code != '0' }}
+        env:
+          EXIT_CODE: ${{ steps.run.outputs.exit_code }}
+        run: |
+          echo "::error::run-scheduled ended with exit code ${EXIT_CODE} (see docs/scheduled.md, section 6)"
+          exit "$EXIT_CODE"
