@@ -313,6 +313,7 @@ def test_the_fake_is_handed_a_minimal_environment_and_an_empty_work_folder(
         "HOME",
         "ENABLE_CLAUDEAI_MCP_SERVERS",
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+        "DISABLE_UPDATES",
     }
     for name in ("CLAUDECODE", "CLAUDE_PID", "ADVISORY_DECOY_SECRET"):
         assert name not in call["env_names"]  # set in the tool's environment, not passed on

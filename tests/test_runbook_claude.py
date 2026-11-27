@@ -321,6 +321,7 @@ def test_only_the_named_variables_reach_claude(
         "CLAUDE_CODE_OAUTH_TOKEN",
         "ENABLE_CLAUDEAI_MCP_SERVERS",
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+        "DISABLE_UPDATES",
     }
     assert set(result.record.env_names) == seen
 
@@ -335,6 +336,7 @@ def test_variables_that_are_not_set_are_not_made_up(
         "HOME",
         "ENABLE_CLAUDEAI_MCP_SERVERS",
         "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+        "DISABLE_UPDATES",
     }
 
 
@@ -347,6 +349,7 @@ def test_the_fixed_switches_have_their_values(
     env = build_env({"PATH": "/bin", "HOME": str(tmp_path)}, ClaudeConfig())
     assert env["ENABLE_CLAUDEAI_MCP_SERVERS"] == "false"
     assert env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] == "1"
+    assert env["DISABLE_UPDATES"] == "1"
 
 
 def test_extra_names_can_be_passed_on_by_name(
@@ -359,7 +362,9 @@ def test_extra_names_can_be_passed_on_by_name(
     assert "OTHER" not in seen
 
 
-@pytest.mark.parametrize("name", ["CLAUDECODE", "ENABLE_CLAUDEAI_MCP_SERVERS", "CLAUDE_PID"])
+@pytest.mark.parametrize(
+    "name", ["CLAUDECODE", "ENABLE_CLAUDEAI_MCP_SERVERS", "DISABLE_UPDATES", "CLAUDE_PID"]
+)
 def test_isolation_variables_cannot_be_passed_on(
     call: Callable[..., ClaudeResult], fake: FakeClaude, tmp_path: Path, name: str
 ) -> None:

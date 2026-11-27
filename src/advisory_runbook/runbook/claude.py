@@ -105,10 +105,13 @@ DENIED_TOOLS: Final[tuple[str, ...]] = (
     "mcp__*",
 )
 
-#: Always set in the child's environment.
+#: Always set in the child's environment. ``DISABLE_UPDATES=1`` blocks every update path
+#: ("all updates including manual ``claude update`` and ``claude install``", code.claude.com
+#: env-vars page), so the pinned version cannot move while a run is going on.
 FIXED_ENV: Final[Mapping[str, str]] = {
     "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+    "DISABLE_UPDATES": "1",
 }
 #: Copied from the caller's environment when they are set there (names only are logged).
 #: ``PATH`` and ``HOME`` are required; the others are the ways to log in

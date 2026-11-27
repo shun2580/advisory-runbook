@@ -55,7 +55,7 @@
 ```bash
 # 空の一時フォルダに入力ファイルだけを置き、その中で実行する
 env -i PATH="$PATH" HOME="$HOME" <認証の環境変数(名前のみ。5 節)> \
-    ENABLE_CLAUDEAI_MCP_SERVERS=false CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 \
+    ENABLE_CLAUDEAI_MCP_SERVERS=false CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 DISABLE_UPDATES=1 \
 claude -p "<プロンプト>" \
   --restricted \
   --tools "Read" \
@@ -304,7 +304,7 @@ claude -p <プロンプト> --restricted --tools=Read
 | --- | --- |
 | `PATH`・`HOME` | 必須。無ければ走らせずに失敗 |
 | `CLAUDE_CODE_OAUTH_TOKEN`・`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CONFIG_DIR` | 呼ぶ側に設定があるときだけ(ログインの方法。5 節) |
-| `ENABLE_CLAUDEAI_MCP_SERVERS=false`・`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` | 常に付ける |
+| `ENABLE_CLAUDEAI_MCP_SERVERS=false`・`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`・`DISABLE_UPDATES=1` | 常に付ける。`DISABLE_UPDATES=1` は更新の全経路を止め、固定した版が実行中に動かぬようにする(公式の環境変数の頁: 手動の `claude update`・`claude install` も含めて止める) |
 | `ClaudeConfig.pass_env_names` で呼ぶ側が名指ししたもの | 設定があるときだけ。ただし上の 2 つの固定の名前・`CLAUDECODE`・`CLAUDE_CODE_CHILD_SESSION`・`CLAUDE_PID` は渡せない(失敗) |
 
 - Bedrock・Vertex・Foundry で通す場合の変数は、既定では渡さない。必要な利用者は `pass_env_names` に名前を足す。
