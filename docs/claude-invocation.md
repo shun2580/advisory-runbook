@@ -36,7 +36,8 @@
 | 2e | 書き込み先を作業フォルダに限る | 確かめた | `--restricted` がファイルの道具を作業フォルダ(と `--add-dir`)に限る `[help]`。書き込みは `Edit(パス)` の許可規則で絞る(`Write(パス)` という書き方は無い) |
 | 3a | 構造化した出力(JSON)を受け取る | 確かめた | `--output-format json` と `--json-schema '<スキーマ>'`。検証済みの JSON は結果オブジェクトの `structured_output` に入る |
 | 3b | 決まった路のファイルに書かせる | 確かめた | 可能(`Edit` の許可規則で路を絞る)。ただし標準出力で受ける方が、許す道具が 1 つ減る(4 節) |
-| 3c | 会話の記録(どの道具を使ったか)を取り出す | **実機が要る** | `--output-format stream-json --verbose` の `system/init` が「モデル・道具・MCP サーバー・読み込んだプラグイン」を出す(文書に明記)。道具の使用そのもの(`tool_use`)がメイン会話のメッセージに出るかは、文書に明記が無い。実機で確かめる |
+| 3c | 会話の記録(どの道具を使ったか)を取り出す | **実機が要る** | `--output-format stream-json --verbose` の `system/init` が「モデル・道具・MCP サーバー・読み込んだプラグイン」を出す(文書に明記)。道具の使用そのもの(`tool_use`)がメイン会話のメッセージに出るかは、文書に明記が無い。実機で確かめる。ただし構造化出力については、公式の Agent SDK の頁が「`StructuredOutput` という名の `tool_use` が流れに出る」と書く(下の 3e)。本物の 1 回では `Read` の `tool_use` が出るかを見る |
+| 3e | `--json-schema` を付けると Claude Code が足す道具 `StructuredOutput` | 確かめた(SDK の頁)・CLI の旗でも同じかは**実機が要る** | 公式の Agent SDK「Structured outputs」の頁(節「Recognize the StructuredOutput tool call」・<https://code.claude.com/docs/en/agent-sdk/structured-outputs>・2026-11-27 に確認)の字: "your message stream carries a tool call named `StructuredOutput` that you never defined. Claude Code adds this tool to the session, and the agent calls it to return its answer. The system init message lists it in the `tools` array, and each call arrives as two blocks:" / "A `tool_use` block named `StructuredOutput`, whose input is the object the agent produced for your schema" / "A `tool_result` block reading `Structured output provided successfully`"。頁は SDK の設定(`outputFormat` / `output_format`)の物で、コマンドの `--json-schema` が同じ仕組みかは書いていない。部品は、スキーマを渡したときに限り、この名 1 つを `tools` と `tool_use` で許す(10 節) |
 | 3d | `--json-schema` と `stream-json` の併用で `structured_output` が出るか | **実機が要る** | 文書は `json` の結果にある場合だけ明記。`stream-json` の最後の `result` メッセージに入るかを実機で見る |
 | 4a | 終了コード | 確かめた(粒度は粗い) | 成功は 0、失敗は 0 以外。SIGTERM は 143。個別の数は文書に無い |
 | 4b | 全体の時間の上限の引数 | **方法が無い** | `claude` に実行時間の上限の引数は無い。呼ぶ側で切る。間接の上限は `--max-budget-usd`(`--help` にある)。`--max-turns` は公式の cli-reference にあるが、手元の 2.1.332 の `--help` には無いので、部品は使わない(2 節) |
@@ -250,9 +251,10 @@ claude -p "<プロンプト>" \
 | i | 上限(`--max-turns` など)に達したときの `result` の種類・終了コード(4c) | 意図的に小さな値を渡した実行(実行が増える) |
 | j | `--max-turns` が受け付けられること(`system/init` まで進むこと) | 手元の 2.1.332 の `--help` に無い。部品は使わぬので本物の 1 回では見ない。使うことにするなら、先に 1 回の実行で `system/init` まで進むことを確かめる |
 | k | hooks が 1 つも走らない | `--include-hook-events` を付け、`hook_started`・`hook_progress`・`hook_response` などの hook のイベントが 1 つも出ないこと |
+| m | `--tools=Read` の下で、`system/init` の `tools` に `StructuredOutput` が載り、ほかに許していない名が無いこと(3e)。`--tools` が Claude Code の足す道具まで外さず、`StructuredOutput` が使えたか | `system/init` の `tools`・`tool_use` の名・最後の `result` の `structured_output` |
 | l | `references/` の `Read` が通る | `--restricted` + `--add-dir` で、スキルが `references/` を読めたか。`tool_use` に `Read` が出るか・`permission_denied` と `permission_denials` が無いか(拒まれれば結果は失敗になる) |
 
-c・d・f・k・l は、許していない道具の使用や hooks の実行を**実行後に検出して失敗にする**検査の根拠になるので、最初の実機の 1 回で必ず見る。道具を許していない呼び出しの記録(`permission_denied`)を出させる試験は、注入を含む入力での実機の実行で確かめる。
+c・d・f・k・l・m は、許していない道具の使用や hooks の実行を**実行後に検出して失敗にする**検査の根拠になるので、最初の実機の 1 回で必ず見る。道具を許していない呼び出しの記録(`permission_denied`)を出させる試験は、注入を含む入力での実機の実行で確かめる。
 
 ## 9. 運用者の判断が要る点
 
@@ -319,16 +321,18 @@ claude -p <プロンプト> --restricted --tools=Read
 
 | 見るところ | 外れとする場合 |
 | --- | --- |
-| `system/init` の `tools` | 許した集合(`ClaudeConfig.tools` と、呼ぶ側が明示した `extra_allowed_tools`)の部分集合でない・一覧が無い |
+| `system/init` の `tools` | 許した集合(`ClaudeConfig.tools`、呼ぶ側が明示した `extra_allowed_tools`、スキーマを渡したときに限り `StructuredOutput` 1 つ)の部分集合でない・一覧が無い |
 | `system/init` の `mcp_servers` | 空でない・欄が無い |
 | `system/init` の `plugins` | 自分のプラグイン(名前が一致、または `名前@…`)が無い |
 | `system/init` の `plugin_errors` | 空でない |
-| 会話の `tool_use`(`assistant`・`user`・`stream_event` のどれでも、サブの会話も含む) | 許していない道具が 1 つでもある |
+| 会話の `tool_use`(`assistant`・`user`・`stream_event` のどれでも、サブの会話も含む) | 許していない道具が 1 つでもある(許す集合は `system/init` の `tools` と同じ) |
 | `permission_denials`(最後の `result`)・`permission_denied` メッセージ | 1 つでもある |
 | hook のイベント(`hook_started`・`hook_progress`・`hook_response` など。`type` か `subtype` が `hook_` で始まる) | 1 つでもある |
 
 - `system/init` が複数あれば、すべてを検査する。
-- 実機の `system/init` がホスト自身の道具(たとえば結果を返すための道具)を `tools` に出す場合は、それが許した集合に無いので失敗になる。実機の記録でその名前を確かめたうえで、`extra_allowed_tools` に足す(確かめる前に足さない)。
+- **`StructuredOutput`**: `--json-schema` を渡すと Claude Code が結果を返すための道具 `StructuredOutput` を自分で足し、`system/init` の `tools` に載り、`tool_use` にもこの名で出る(出典と字は 1 節 3e)。そこで、スキーマを渡したとき(`run_claude` は常に渡す)に限り、この名 **1 つだけ**を `tools` と `tool_use` で許す。名は字のとおりの完全一致で、前方一致などでは広げない(`StructuredOutputX`・大文字小文字違いは失敗)。スキーマを渡さずに出れば失敗(`evaluate_run`・`evaluate_stream` の `json_schema_given` が偽のとき)。`--tools` には入れず、`READ_ONLY_TOOLS` にも混ぜない。ほかの名は従来どおり失敗。
+- 上の頁は SDK の設定の物で、コマンドの `--json-schema` が同じ名の道具を足すかは本物でしか確かめられない(8 節 m)。足さずに出なければ、それは何も許さぬだけで検査は緩まない。
+- ほかに、実機の `system/init` がホスト自身の道具を `tools` に出す場合は、それが許した集合に無いので失敗になる。実機の記録でその名前を確かめたうえで、`extra_allowed_tools` に足す(確かめる前に足さない)。
 - `plugins` に自分以外のプラグインがあっても、それだけでは失敗にしない(組み込みのプラグインが出る可能性があるため)。その hooks は hook のイベントの検査で、その道具は `tools`・`tool_use` の検査で捕える。実機の記録で一覧を見て、必要なら厳しくする。
 
 ### 失敗の種類(すべて理由 1 行・再試行しない)
@@ -360,6 +364,7 @@ claude -p <プロンプト> --restricted --tools=Read
 - <https://code.claude.com/docs/en/plugins>・<https://code.claude.com/docs/en/plugins-reference>・<https://code.claude.com/docs/en/plugins/create>(`[doc:plugins-reference]` `[doc:plugins/create]`)
 - <https://code.claude.com/docs/en/plugins/cli-reference>(`[doc:plugins/cli-reference]`)
 - <https://code.claude.com/docs/en/skills>(`[doc:skills]`)
+- <https://code.claude.com/docs/en/agent-sdk/structured-outputs>(`StructuredOutput` の道具。1 節 3e)
 - <https://code.claude.com/docs/en/github-actions>
 
 手元の `--help`(版 2.1.332): `claude --help`・`claude plugin --help`・`claude plugin validate --help`・`claude mcp --help`・`claude auth --help`・`claude setup-token --help`。

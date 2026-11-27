@@ -34,10 +34,12 @@ import pytest
 
 from advisory_runbook.runbook.claude import (
     DENIED_TOOLS,
+    STRUCTURED_OUTPUT_TOOL,
     ClaudeConfig,
     ClaudeError,
     ClaudeResult,
     default_json_schema,
+    evaluate_stream,
     run_claude,
 )
 
@@ -714,6 +716,67 @@ def test_a_tool_outside_the_given_set_fails_unless_it_is_added_on_purpose(
     assert (
         call(config=ClaudeConfig(extra_allowed_tools=("Extra",))).structured_output == GOOD_OUTPUT
     )
+
+
+# The tool Claude Code adds to return the answer when a JSON Schema is given. Official text:
+# https://code.claude.com/docs/en/agent-sdk/structured-outputs (section "Recognize the
+# StructuredOutput tool call"): the system init message lists it in the ``tools`` array and the
+# call is a ``tool_use`` block named ``StructuredOutput``.
+
+
+def test_the_structured_output_tool_is_accepted_with_a_json_schema(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    assert STRUCTURED_OUTPUT_TOOL == "StructuredOutput"
+    fake.install(
+        stream(
+            init_event(tools=["Read", "StructuredOutput"]),
+            tool_use_event("Read"),
+            tool_use_event("StructuredOutput"),
+            result_event(),
+        )
+    )
+    assert call().structured_output == GOOD_OUTPUT  # run_claude always hands over a schema
+    assert call(json_schema={"type": "object"}).structured_output == GOOD_OUTPUT
+
+
+def test_the_structured_output_tool_is_refused_without_a_json_schema() -> None:
+    lines = stream(
+        init_event(tools=["Read", "StructuredOutput"]),
+        tool_use_event("StructuredOutput"),
+        result_event(),
+    ).splitlines()
+    config = ClaudeConfig()
+    assert evaluate_stream(lines, config, json_schema_given=True) == GOOD_OUTPUT
+    for kwargs in ({}, {"json_schema_given": False}):
+        with pytest.raises(ClaudeError) as info:
+            evaluate_stream(lines, config, **kwargs)
+        assert "StructuredOutput" in info.value.reason
+    # one without it in init, only in tool_use, is refused too
+    only_use = stream(init_event(), tool_use_event("StructuredOutput"), result_event())
+    with pytest.raises(ClaudeError) as info:
+        evaluate_stream(only_use.splitlines(), config)
+    assert "StructuredOutput" in info.value.reason
+
+
+@pytest.mark.parametrize("name", ["StructuredOutputX", "structuredoutput", "StructuredOutput2"])
+def test_a_name_that_only_looks_like_the_structured_output_tool_is_refused(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, name: str
+) -> None:
+    fake.install(stream(init_event(tools=["Read", name]), result_event()))
+    assert name in fail_reason(call)
+    fake.install(stream(init_event(), tool_use_event(name), result_event()))
+    assert name in fail_reason(call)
+
+
+def test_the_structured_output_tool_does_not_widen_what_is_handed_to_claude(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    call()
+    argv = fake.only_call()["argv"]
+    assert "--tools=Read" in argv
+    assert not any("StructuredOutput" in a for a in argv if a.startswith("--tools"))
+    assert STRUCTURED_OUTPUT_TOOL not in DENIED_TOOLS
 
 
 def test_tool_use_of_an_allowed_tool_passes(

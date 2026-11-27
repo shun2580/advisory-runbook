@@ -19,7 +19,8 @@ Short version:
 * After the run, the record of the run is checked (``evaluate_stream``). If any of the checks
   fails, the result is **not** taken and the call fails:
 
-  - ``system/init``: ``tools`` is a subset of the tools that were allowed, ``mcp_servers`` is
+  - ``system/init``: ``tools`` is a subset of the tools that were allowed (plus
+    ``STRUCTURED_OUTPUT_TOOL`` when a JSON Schema is handed over, see below), ``mcp_servers`` is
     empty, our plugin is in ``plugins``, there is no ``plugin_errors``;
   - no ``tool_use`` of a tool that was not allowed, anywhere in the conversation;
   - no ``permission_denials`` and no ``permission_denied`` message (a trace of an attempt to
@@ -34,6 +35,28 @@ Short version:
 * Everything about the run (time, ``claude --version``, arguments, names of the environment
   variables, exit code, duration, every line of the stream) can be saved in a directory
   (``RunRecord.save``), also when the run failed.
+
+The tool that carries the answer
+--------------------------------
+With a JSON Schema, Claude Code adds one tool of its own to the session, ``StructuredOutput``,
+and the agent calls it to return its answer. Official text (Agent SDK, "Structured outputs",
+section "Recognize the StructuredOutput tool call",
+https://code.claude.com/docs/en/agent-sdk/structured-outputs, read 2026-11-27):
+
+    "your message stream carries a tool call named ``StructuredOutput`` that you never defined.
+    Claude Code adds this tool to the session, and the agent calls it to return its answer. The
+    system init message lists it in the ``tools`` array, and each call arrives as two blocks:
+    A ``tool_use`` block named ``StructuredOutput``, whose input is the object the agent
+    produced for your schema; A ``tool_result`` block reading ``Structured output provided
+    successfully``"
+
+So that one name is accepted in ``system/init`` ``tools`` and in ``tool_use``, **only when a
+JSON Schema was handed over** (``json_schema_given`` of ``evaluate_run`` / ``evaluate_stream``;
+``run_claude`` always hands one over). The name is matched exactly: ``StructuredOutputX`` or
+any other name is refused. It is **not** put in ``--tools`` and not in ``READ_ONLY_TOOLS``.
+That page describes the Agent SDK options ``outputFormat`` / ``output_format``; it does not say
+that the command line's ``--json-schema`` works the same way. A real run has to show it
+(``docs/claude-invocation.md`` section 8, row m).
 
 The shapes read here are the ones the official headless documentation describes (see
 ``docs/claude-invocation.md`` section 5). Where the documentation does not say, the check is
@@ -65,6 +88,12 @@ DEFAULT_PLUGIN_NAME: Final[str] = "advisory-runbook"
 
 #: Read-only built-in tools. ``ClaudeConfig.tools`` must be a subset of this set.
 READ_ONLY_TOOLS: Final[frozenset[str]] = frozenset({"Read", "Glob", "Grep"})
+#: The tool Claude Code adds to return the answer when a JSON Schema is given. Allowed in
+#: ``system/init`` ``tools`` and in ``tool_use`` only then, by this exact name (no prefix match).
+#: Source: https://code.claude.com/docs/en/agent-sdk/structured-outputs ("Claude Code adds this
+#: tool to the session ... The system init message lists it in the ``tools`` array"; "A
+#: ``tool_use`` block named ``StructuredOutput``").
+STRUCTURED_OUTPUT_TOOL: Final[str] = "StructuredOutput"
 #: Denied by name on top of ``--tools`` (a bare name removes the tool from the context).
 DENIED_TOOLS: Final[tuple[str, ...]] = (
     "Bash",
@@ -151,8 +180,8 @@ class ClaudeConfig:
     plugin_name: str = DEFAULT_PLUGIN_NAME
     #: Built-in tools handed to ``--tools``. Read-only ones only.
     tools: tuple[str, ...] = ("Read",)
-    #: Tools allowed to appear in ``system/init`` and in ``tool_use`` besides ``tools`` (for a
-    #: tool Claude Code itself adds for its own result channel, if a real run shows one).
+    #: Tools allowed to appear in ``system/init`` and in ``tool_use`` besides ``tools`` and
+    #: besides ``STRUCTURED_OUTPUT_TOOL`` (only for a name a real run has shown).
     extra_allowed_tools: tuple[str, ...] = ()
     #: More environment variable names to copy from the caller (names only; no values here).
     pass_env_names: tuple[str, ...] = ()
@@ -165,8 +194,12 @@ class ClaudeConfig:
     def references_dir(self, plugin_dir: Path) -> Path:
         return plugin_dir / "skills" / self.skill_name / "references"
 
-    def allowed_tools(self) -> frozenset[str]:
-        return frozenset(self.tools) | frozenset(self.extra_allowed_tools)
+    def allowed_tools(self, *, json_schema_given: bool = False) -> frozenset[str]:
+        """Names allowed in ``system/init`` and ``tool_use`` (``StructuredOutput``: schema only)."""
+        names = frozenset(self.tools) | frozenset(self.extra_allowed_tools)
+        if json_schema_given:
+            names |= {STRUCTURED_OUTPUT_TOOL}
+        return names
 
 
 @dataclass(frozen=True)
@@ -445,7 +478,7 @@ def run_claude(
 
     record = _execute(executable, args, env, workdir, config.timeout_seconds)
     try:
-        output = evaluate_run(record, config)
+        output = evaluate_run(record, config, json_schema_given=True)  # build_args always adds it
     except ClaudeError as exc:
         failed = replace(record, failure=exc.reason)
         if record_dir is not None:
@@ -460,16 +493,24 @@ def run_claude(
 # checking the run
 
 
-def evaluate_run(record: RunRecord, config: ClaudeConfig) -> dict[str, Any]:
-    """Accept or refuse a finished run. Returns the skill's object or raises ``ClaudeError``."""
+def evaluate_run(
+    record: RunRecord, config: ClaudeConfig, *, json_schema_given: bool = False
+) -> dict[str, Any]:
+    """Accept or refuse a finished run. Returns the skill's object or raises ``ClaudeError``.
+
+    ``json_schema_given``: a JSON Schema was handed to ``claude``; only then is the tool
+    ``StructuredOutput`` (added by Claude Code itself) accepted.
+    """
     if record.timed_out:
         raise ClaudeError(f"timed out after {config.timeout_seconds:g} seconds")
     if record.exit_code != 0:
         raise ClaudeError(f"claude exited with code {record.exit_code}")
-    return evaluate_stream(record.stream_lines(), config)
+    return evaluate_stream(record.stream_lines(), config, json_schema_given=json_schema_given)
 
 
-def evaluate_stream(lines: Iterable[str], config: ClaudeConfig) -> dict[str, Any]:
+def evaluate_stream(
+    lines: Iterable[str], config: ClaudeConfig, *, json_schema_given: bool = False
+) -> dict[str, Any]:
     """Check the ``stream-json`` lines and return ``structured_output`` of the last result."""
     events: list[dict[str, Any]] = []
     for number, line in enumerate(lines, start=1):
@@ -483,7 +524,7 @@ def evaluate_stream(lines: Iterable[str], config: ClaudeConfig) -> dict[str, Any
     if not events:
         raise ClaudeError("claude printed no output")
 
-    allowed = config.allowed_tools()
+    allowed = config.allowed_tools(json_schema_given=json_schema_given)
     inits = [e for e in events if _is_system(e, "init")]
     if not inits:
         raise ClaudeError("start record (system/init) is missing")
