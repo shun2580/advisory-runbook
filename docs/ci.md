@@ -256,7 +256,7 @@ Issue の作成: "`labels` … NOTE: Only users with push access can set labels 
 - `GITHUB_TOKEN` を付ければ 1,000 回/時間/リポジトリ(上)。
 
 **決め T0-14**: CI では php-src の GHSA の取得に `GITHUB_TOKEN` を付ける(`sources/php.py` の `github_token` 引数。`api.github.com` にだけ送る作りで、他のホストへは送らぬ)。付けて 401・403 が返ったら、**認証なしに黙って切り替えず**、製品の取得の失敗として知らせる(失敗用 Issue に載る)。理由: 失敗を隠さぬ側。ただし、他のリポジトリの公開分を、この repo の token で読めるかは公式の頁に無い(実機が要る)ので、初回の実行(`docs/first-run.md`)の PHP の取得の行で確かめる。
-**ここで見つけた事(持ち主へ)**: Apache の一覧の取得(`sources/apache.py` の `LISTING_URL` は `api.github.com`)には token を付ける口が無い。認証なしのまま(上の IP の枠)になる。1 回の実行に 1 回だけなので、直さずに進めてもよいが、同じ決めに揃えるなら `apache.py` にも `github_token` が要る。
+**済み(36b7850)**: `run-scheduled`・`run-manual` は環境変数 `GITHUB_TOKEN` を、php と Apache の取得だけに渡す(`run.py` の `GITHUB_TOKEN_PRODUCTS`。Apache の一覧の取得 `sources/apache.py` にも同じ `github_token` の口を足した)。token は `api.github.com` への呼び出しにだけ付き、`raw.githubusercontent.com` へは送らぬ。401・403 は認証なしにやり直さず、取得の失敗になる。Apache の一覧(`apache/httpd-site`)も他のリポジトリの公開分なので、この repo の token で読めるかは php と同じく実機で確かめる(R8)。
 
 ## 7. workflow を作る人への前提
 
@@ -278,7 +278,7 @@ Issue の作成: "`labels` … NOTE: Only users with push access can set labels 
 | R5 | `CLAUDE_CONFIG_DIR` に空のディレクトリを指して、`claude -p` が最後まで走る(3 節。`~/.claude.json` が置き場に従うかは頁に書かれていない) | 同上 |
 | R6 | `issues: write` と `contents: write` の `GITHUB_TOKEN` で、Issue の作成・編集・コメント・ラベルの作成と付与が通る。作った Issue にラベルが付く(「黙って捨てられる」条件に当たらない)(6 節) | 手動実行で作られた Issue のラベル。応答の `labels` の検査の行 |
 | R7 | 記録のブランチへの `git push`(`contents: write`)が通る。push が workflow を起こさない(6・7 節) | 初回の定期実行のログ・ブランチの中身 |
-| R8 | 他のリポジトリ(php-src)の公開 GHSA を、この repo の `GITHUB_TOKEN` を付けて取れる(6 節) | PHP の取得の行 |
+| R8 | 他のリポジトリ(php-src の公開 GHSA・`apache/httpd-site` の一覧)を、この repo の `GITHUB_TOKEN` を付けて取れる(6 節) | 初回の実行で `state.json` に `php` と `apache` がある・失敗の項目なし |
 | R9 | 本文・コメントの上限の字数(公式に記述なし)。大きな本文を本物に送らずに、分ける規則(60,000 バイト)が正しいことだけを見る(6 節) | (確かめない。上限に当たれば 422 が失敗として出る) |
 | R10 | コードブロック・インラインコードの中の `@名前`・`#番号`・`owner/repo#番号` が、自動リンク・メンションにならず、通知も飛ばない(5 節) | 手動実行で作られた Issue の描画 |
 | R11 | 短い hash(7 字など)の自動リンクが働くか(5 節。働かぬなら処理は不要・働くなら T0-9 のとおり囲む) | 同上 |
@@ -303,7 +303,7 @@ Issue の作成: "`labels` … NOTE: Only users with push access can set labels 
 | T0-11 | Issue の作成・更新の後、応答の `labels` を検査し、足りなければラベルを足し、それでも足りなければ失敗として知らせる |
 | T0-12 | 本文・コメントは 60,000 バイト以下に分ける(`docs/issue.md` と同じ)。422 は失敗として知らせる |
 | T0-13 | 書き込みの間は 1 秒以上あける。403・429 はその回の失敗(再試行しない) |
-| T0-14 | CI では php-src の GHSA に `GITHUB_TOKEN` を付ける。401・403 は認証なしに切り替えず製品の取得の失敗。Apache の一覧には token の口が無い(持ち主へ) |
+| T0-14 | CI では php-src の GHSA と Apache の一覧に `GITHUB_TOKEN` を付ける(済み: 36b7850)。401・403 は認証なしに切り替えず製品の取得の失敗 |
 
 ## 10. workflow(T6)
 

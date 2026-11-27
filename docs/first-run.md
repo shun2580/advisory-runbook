@@ -90,7 +90,7 @@ Actions →「scheduled」→「Run workflow」(既定のブランチ)→ 実行
 
 - コミットは 1 つ。作者は `github-actions[bot]`、題は `chore: update the processed record`。
 - ファイルは `state.json` と `failures.json` の 2 つだけ。
-- `state.json` の `products` に **`nginx`・`apache`・`php`・`node` の 4 つがすべて**あり、それぞれ `initialized_at`・`updated_at`・`releases`・`advisories` が入っている(`docs/state.md` 1 節)。**`php` があること**が、php-src の GHSA を GitHub から取れた印です(R8)。
+- `state.json` の `products` に **`nginx`・`apache`・`php`・`node` の 4 つがすべて**あり、それぞれ `initialized_at`・`updated_at`・`releases`・`advisories` が入っている(`docs/state.md` 1 節)。**`php` と `apache` があること**が、php-src の GHSA と Apache の一覧を、この repo の `GITHUB_TOKEN` を付けて GitHub から取れた印です(R8。どちらも他のリポジトリの公開分です)。
 - `failures.json` は `{"generation_failures": {}, "items": [], "schema_version": 1}`(整形されて 5 行)。
 - 既定のブランチ(main)には、新しいコミットが**無い**こと。
 - Issues に、ラベル `advisory-runbook` の Issue が **0 件**、Slack に投稿が **0 件**。
@@ -104,7 +104,7 @@ Actions →「scheduled」→「Run workflow」(既定のブランチ)→ 実行
 | 見えた物 | 意味 |
 | --- | --- |
 | `Install Claude Code` が `::error::` で止まる | 署名・SHA256・版のどれかが外れた。ログの `::error::` の字をそのまま集める(5) |
-| `failing_items` が 1 以上・赤・失敗用 Issue ができた | 取得の失敗(`fetch`)か認証の項目。失敗用 Issue の本文に、種類・製品・段・理由が 1 行ずつ出る。**`php` の取得が `401`・`403` なら**、token 付きの取得が通っていない(R8)ので、その行を集める |
+| `failing_items` が 1 以上・赤・失敗用 Issue ができた | 取得の失敗(`fetch`)か認証の項目。失敗用 Issue の本文に、種類・製品・段・理由が 1 行ずつ出る。**`php` または `apache` の取得が `401`・`403` なら**、token 付きの取得が通っていない(R8。認証なしにやり直す作りではないので、失敗として出る)ので、その行を集める |
 | `Push the record` が失敗 | 記録のブランチへの push が通っていない。`contents: write` の権限、リポジトリの Settings → Actions → General の「Workflow permissions」、ブランチの保護規則を見る。ログの行を集める(R7・R16) |
 | `Run` が赤で `run-scheduled exit code: 9` | GitHub の設定(`GITHUB_TOKEN`)か記録の読み込みの失敗。終了コードの意味は `docs/scheduled.md` 6 節 |
 
@@ -113,6 +113,8 @@ Actions →「scheduled」→「Run workflow」(既定のブランチ)→ 実行
 Actions →「manual」→「Run workflow」→ `product` = `nginx`、`version` = `1.30.3` → 実行。
 
 3 が合格するまでは、この手順に進まないでください(認証と記録の確認が先です)。
+
+**定期実行の直前・最中を避けて起動してください。** 手動実行と定期実行は同じ `concurrency` の組(`advisory-runbook`)で、走り中の物は止められませんが、**待てるのは 1 つだけ**で、後から来た物が先に待っていた物を取り消します。公式の文言: "Any existing `pending` job or workflow in the same concurrency group, if it exists, will be canceled and the new queued job or workflow will take its place."([公式: concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency))。つまり、定期実行が走っている間に手動実行を起こして待たせ、そこへ次の定期実行(cron)が来ると、待っていた手動実行が `cancelled` になります。cron は 6 時間おき(既定は UTC の 00:23・06:23・12:23・18:23)なので、その時刻の前後を避け、**Actions の画面で `manual` が `cancelled` になっていたら、起動し直してください**(取り消された回は Claude を呼んでいません)。
 
 ### 合格の目安(Actions のログ)
 
@@ -153,7 +155,7 @@ REST の呼び出しに使う API の版(`X-GitHub-Api-Version: 2026-03-10`)は�
 
 GitHub は、Issue の本文にある `@名前`・`#番号`・`GH-番号`・`owner/repo#番号`・コミットの hash を、自動でリンクやメンションにします。このツールは、Claude が書いた字と取得元の字のうち、コードの外にある物を、インラインコードで囲んで働かぬようにします。**囲みの中で本当に働かぬか**は、公式の頁に書かれておらず、本物で見るしかありません(`docs/ci.md` 5 節・R10・R11、`docs/issue.md` 11 節)。
 
-1. 4-1 の Issue の本文を、見た目と通知で調べる: 本文の中に、リンクや青いメンションになっている `@名前`・`#番号` が**無い**こと。あなた宛ての通知(ベル・メール)が**来ていない**こと。
+1. 4-1 の Issue の本文を、見た目と通知で調べる: 本文の中に、リンクや青いメンションになっている `@名前`・`#番号` が**無い**こと。あなた宛ての通知(ベル・メール)が**来ていない**こと。本文のソースで、`@`・`#` の直前に逃がしの `\` が残っていないこと、`&#64;`・`&commat;`・`&#35;`・`&num;` などの文字参照が(コードの外に)残っていないこと(道具は、これらを含む名・番号を、見えている字のままインラインコードで囲み直す。`docs/issue.md` 6 節・11 節の 3・6)。
 2. 実験: 本物の記録とは無関係の、使い捨てのリポジトリ(または同じリポジトリの使い捨ての Issue)に、次の本文を書いて保存し、見た目と通知を調べる。**`@` の後は自分のアカウント名、`#`・`GH-`・`owner/repo#` の番号は自分のリポジトリの Issue の番号を使う**(他人に通知を飛ばさないため。この表の字は自分の名前・番号に置き換える)。
 
 | 本文に書く物 | 見る事 |
@@ -164,6 +166,8 @@ GitHub は、Issue の本文にある `@名前`・`#番号`・`GH-番号`・`own
 | 7 字の 16 進(例 `a5c3785`)を、コードの外とコードの中に | コードの外ではリンクになるか(R11)。中ではならない |
 | コードの外の `&#64;あなたのアカウント名`・`&commat;あなたのアカウント名`・`&#35;1`・`&num;1`(文字参照) | 通知やリンクになるか(`docs/issue.md` 11 節の 6。どちらの結果でも、道具は文字参照も囲むので害は無い) |
 | コードの外の `\@あなたのアカウント名` | メンションが止まるか(道具は頼らない。参考) |
+| コードの外の `\#1` | リンクが止まるか(道具は頼らない。参考) |
+| `` Ask \`@あなたのアカウント名\` about it ``(バッククォートをバックスラッシュで逃がして名を挟んだ形) | コードにならず、メンション・通知として働くか(仕様の読みでは働く。道具は、こう書かれた名の前後を新しく囲み直す) |
 
 **判断**: コードの中で `@名前`・`#番号` がリンクや通知になったら、囲みでは足りません。その表の行と見た目を集めて報告してください(引用の置き方を直す対象です)。
 
@@ -245,7 +249,7 @@ GitHub は、Issue の本文にある `@名前`・`#番号`・`GH-番号`・`own
 | R5 空の `CLAUDE_CONFIG_DIR` で `claude -p` が最後まで走る | 4 | 同上 |
 | R6 `GITHUB_TOKEN`(`issues: write`・`contents: write`)で、Issue の作成・ラベルの作成と付与が通る。ラベルが付く | 4-1 | 作られた Issue にラベルが付いている |
 | R7・R16 記録のブランチへの `git push` が通る(token を HTTP の見出しで渡す形) | 3 | `pushed the record to advisory-runbook-state` とブランチの中身 |
-| R8 php-src の公開の GHSA を、この repo の `GITHUB_TOKEN` を付けて取れる | 3 | `state.json` に `php` がある・失敗の項目なし |
+| R8 php-src の公開の GHSA と Apache の一覧を、この repo の `GITHUB_TOKEN` を付けて取れる | 3 | `state.json` に `php` と `apache` がある・失敗の項目なし |
 | R9 本文・コメントの上限の字数 | 確かめない | 上限に当たれば 422 が失敗として出る |
 | R10 コード内の `@名前`・`#番号`・`owner/repo#番号` が働かず、通知が飛ばない | 4-4 | 通知が来ず、リンクにならない |
 | R11 短い hash の自動リンク | 4-4 | コードの外でリンクになるか(結果を記録) |

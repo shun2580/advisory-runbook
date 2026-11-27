@@ -78,7 +78,7 @@ GitHub Actions で動かします。リポジトリにこのツールを置き�
 
 `GITHUB_TOKEN` は Actions が自動で渡します(設定は要りません)。権限は workflow が `issues: write` と、記録のブランチへの push に要る `contents: write`(手動実行は `contents: read`)だけを明記しています。詳しくは [docs/ci.md](docs/ci.md) の 10 節。
 
-- **認証は 1 つだけ。** 2 つ以上あると、黙って API キーが勝って API の課金になるため、Claude を呼ばずに失敗(赤)にします。1 つも無いときも同じです(取得と検知は走り、失敗用 Issue に載ります)。
+- **認証は 1 つだけ。** `CLAUDE_CODE_OAUTH_TOKEN`・`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`(workflow は設定しません)のうち 2 つ以上があると、黙って優先順位の上の物が勝って API の課金になりうるため、Claude を呼ばずに失敗(赤)にします。1 つも無いときも同じです(取得と検知は走り、失敗用 Issue に載ります)。
 - Bedrock・Vertex・Foundry で認証する場合の変数は、既定では Claude の子のプロセスに渡しません。渡す名の指定(`runbook/claude.py` の `ClaudeConfig.pass_env_names`)はコードにありますが、コマンドラインと workflow にはまだ口がありません。使うなら workflow とコードの変更が要ります。
 - 値はログにも Issue にも通知にも出しません。
 
