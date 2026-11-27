@@ -37,13 +37,8 @@ def rules() -> RuleSet:
     return load_rules(RULES_DIR)
 
 
-def _urls(event: NewRelease | NewCve) -> set[str]:
-    advs = event.advisories if isinstance(event, NewRelease) else (event.advisory,)
-    return {u for a in advs for u in a.evidence_urls}
-
-
 def _valid(event: NewRelease | NewCve, entries: list[dict[str, Any]]) -> RunbookOutput:
-    result = validate_output(event, _urls(event), dump(document(*entries)))
+    result = validate_output(event, dump(document(*entries)))
     assert isinstance(result, Valid), str(result)
     return result.output
 
@@ -57,7 +52,7 @@ def _entries_for(
     for cve, texts in claude_input(event).texts.items():
         quote = " ".join(texts[0].split())[:50].strip()
         entry = cve_entry(cve, quote=quote)
-        entry["evidence_urls"] = [sorted(_urls(event))[0]]
+        entry["evidence_urls"] = [claude_input(event).urls[cve][0]]
         entry["commands"] = [
             {
                 "command": rules.products[event.product].commands[0],
@@ -438,7 +433,12 @@ def test_the_reason_a_cve_needs_review_is_escaped(rules: RuleSet) -> None:
 
 
 def test_evidence_urls_are_links_without_repeats_and_odd_ones_become_code(rules: RuleSet) -> None:
-    adv = advisory("CVE-2026-100001", text="Something bad happens.")
+    odd = "https://example.invalid/a>b"
+    plain = "https://example.invalid/advisory"
+    # both pages are the advisory's own: only the URLs handed in for a CVE may be cited for it
+    adv = advisory("CVE-2026-100001", text="Something bad happens.").model_copy(
+        update={"evidence_urls": (plain, odd)}
+    )
     event = NewRelease(
         product=Product.NGINX,
         release=release("1.2.4", advisories=(adv,)),
@@ -447,11 +447,9 @@ def test_evidence_urls_are_links_without_repeats_and_odd_ones_become_code(rules:
             series="1.2", support="supported", ends_on=None, days_until_end=None, ending_soon=False
         ),
     )
-    odd = "https://example.invalid/a>b"
-    plain = "https://example.invalid/advisory"
     entry = cve_entry("CVE-2026-100001")
     entry["evidence_urls"] = [plain, plain, odd]
-    result = validate_output(event, {plain, odd}, dump(document(entry)))
+    result = validate_output(event, dump(document(entry)))
     assert isinstance(result, Valid)
     text = build_runbook(event, (), rules, result.output, lang="en", generated_at=STAMP)
     block = text.split("#### Sources")[1].split("---")[0]
