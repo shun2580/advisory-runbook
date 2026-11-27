@@ -35,7 +35,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from advisory_runbook.events import EndingSeries, NewCve, NewRelease
-from advisory_runbook.models import Product
+from advisory_runbook.models import Advisory, Product
 from advisory_runbook.runbook.header import PRODUCT_NAMES, Lang, build_header
 from advisory_runbook.runbook.mdtext import code, fenced, inline, link_or_code
 from advisory_runbook.runbook.output import CveRunbook, RunbookOutput, Verdict, Where
@@ -75,6 +75,7 @@ class _Words:
     no_cves: str
     skipped_line: str  # {advisory} {reasons}
     skip_no_text: str
+    unreadable_callout: str  # the call-out of a CVE whose official text could not be obtained
     skip_no_cve: str
     skip_sep: str
     generated_at: str
@@ -106,9 +107,14 @@ _JA = _Words(
     criteria_none="示されなかった(要確認)",
     criterion_line="- {condition} → **{verdict}**",
     verdicts={"not_applicable": "対象外", "applicable": "該当", "needs_review": "要確認"},
-    no_cves="確認の対象にできる CVE が無かった(要確認)",
+    no_cves="確認できる CVE 番号が、このリリースの記録に無かった(要確認)",
     skipped_line="- {advisory}: {reasons}",
-    skip_no_text="公式の本文が無い",
+    skip_no_text="公式の本文が取れなかった",
+    unreadable_callout=(
+        "**要確認(公式の本文が取れなかった)**: "
+        "成立条件・確認項目・確認コマンド・判定基準は作っていません。"
+        "根拠のリンク先の原文を確認してください。"
+    ),
     skip_no_cve="CVE 番号が無い",
     skip_sep="・",
     generated_at="生成日時",
@@ -147,9 +153,14 @@ _EN = _Words(
         "applicable": "Applicable",
         "needs_review": "Needs review",
     },
-    no_cves="No CVE could be handed over for checking (needs review)",
+    no_cves="No CVE id was recorded for this release, so there is nothing to check (needs review)",
     skipped_line="- {advisory}: {reasons}",
-    skip_no_text="no official text",
+    skip_no_text="the official text could not be obtained",
+    unreadable_callout=(
+        "**Needs review (the official text could not be obtained)**: "
+        "no conditions, items to check, commands or criteria were made. "
+        "Check the original at the linked sources."
+    ),
     skip_no_cve="no CVE id",
     skip_sep=", ",
     generated_at="Generated at",
@@ -158,8 +169,8 @@ _EN = _Words(
 _WORDS: Final[dict[str, _Words]] = {"ja": _JA, "en": _EN}
 
 
-def _cve_order(event: NewRelease | NewCve, handed: frozenset[str]) -> list[str]:
-    """The CVEs the skill was given, in the order of the collected data.
+def _cve_order(event: NewRelease | NewCve) -> list[str]:
+    """Every CVE of the event, in the order of the collected data.
 
     The order is the advisories' order, and within an advisory its ``cve_ids`` order; a CVE
     carried by several advisories comes where it first appears.
@@ -168,14 +179,14 @@ def _cve_order(event: NewRelease | NewCve, handed: frozenset[str]) -> list[str]:
     seen: list[str] = []
     for adv in advisories:
         for cve in adv.cve_ids:
-            if cve in handed and cve not in seen:
+            if cve not in seen:
                 seen.append(cve)
     return seen
 
 
-def _advisory_ids(event: NewRelease | NewCve, cve: str) -> list[str]:
+def _advisories_of(event: NewRelease | NewCve, cve: str) -> list[Advisory]:
     advisories = event.advisories if isinstance(event, NewRelease) else (event.advisory,)
-    return [a.advisory_id for a in advisories if cve in a.cve_ids]
+    return [a for a in advisories if cve in a.cve_ids]
 
 
 # ---------------------------------------------------------------------------
@@ -275,7 +286,7 @@ def _cve_section(
     heading = f"### {cve.cve_id}"
     if cve.needs_review:
         heading += w.review_suffix
-    ids = ", ".join(code(i) for i in _advisory_ids(event, cve.cve_id))
+    ids = ", ".join(code(a.advisory_id) for a in _advisories_of(event, cve.cve_id))
     blocks = [heading, f"{w.advisory_label}: {ids}"]
     if cve.needs_review and cve.review_reason is not None:
         blocks.append(f"> {w.review_callout.format(reason=inline(cve.review_reason))}")
@@ -285,6 +296,24 @@ def _cve_section(
     blocks.extend(_criteria(cve, w))
     blocks.extend(_evidence(cve, w))
     return blocks
+
+
+def _unreadable_section(event: NewRelease | NewCve, cve_id: str, w: _Words) -> list[str]:
+    """A CVE the skill was not given (no official text): said, not dropped.
+
+    Nothing is made up for it: no condition, item, command or criterion. The reader gets the
+    advisories that carry it and the source URLs the collection step recorded.
+    """
+    carriers = _advisories_of(event, cve_id)
+    ids = ", ".join(code(a.advisory_id) for a in carriers)
+    urls = list(dict.fromkeys(u for a in carriers for u in a.evidence_urls))
+    return [
+        f"### {cve_id}{w.review_suffix}",
+        f"{w.advisory_label}: {ids}",
+        f"> {w.unreadable_callout}",
+        w.h_evidence,
+        "\n".join(f"- {link_or_code(u)}" for u in urls),
+    ]
 
 
 def _skipped_lines(skipped: Sequence[SkippedAdvisory], w: _Words) -> list[str]:
@@ -312,11 +341,14 @@ def _checks_section(
     if handed.skipped:
         blocks.append(w.h_skipped)
         blocks.append("\n".join(_skipped_lines(handed.skipped, w)))
-    order = _cve_order(event, handed.cve_ids)
+    order = _cve_order(event)
     if not order:
         blocks.append(w.no_cves)
     for cve_id in order:
-        blocks.extend(_cve_section(event, by_id[cve_id], rules, w))
+        if cve_id in by_id:
+            blocks.extend(_cve_section(event, by_id[cve_id], rules, w))
+        else:  # every advisory that carries it lacks an official text (see ``claude_input``)
+            blocks.extend(_unreadable_section(event, cve_id, w))
     return blocks
 
 

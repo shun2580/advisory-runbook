@@ -494,10 +494,13 @@ def test_advisories_that_could_not_be_handed_over_are_listed_as_needing_review(
     )
     if lang == "ja":
         heading = "### 確認の対象にできなかったアドバイザリ(要確認)"
-        lines = ["- `CVE-2026-100002`: 公式の本文が無い", "- `core-1`: CVE 番号が無い"]
+        lines = ["- `CVE-2026-100002`: 公式の本文が取れなかった", "- `core-1`: CVE 番号が無い"]
     else:
         heading = "### Advisories that could not be checked (to be verified)"
-        lines = ["- `CVE-2026-100002`: no official text", "- `core-1`: no CVE id"]
+        lines = [
+            "- `CVE-2026-100002`: the official text could not be obtained",
+            "- `core-1`: no CVE id",
+        ]
     assert heading in text
     block = text.split(heading)[1].split("\n### ")[0]
     for line in lines:
@@ -505,8 +508,94 @@ def test_advisories_that_could_not_be_handed_over_are_listed_as_needing_review(
     assert text.index(heading) < text.index("### CVE-2026-100001")
 
 
-def test_an_event_with_nothing_to_hand_over_says_so(rules: RuleSet) -> None:
-    adv = advisory("CVE-2026-100001", text=None, reasons=("the source gives no text",))
+@pytest.mark.parametrize("lang", ["ja", "en"])
+def test_a_cve_without_an_official_text_gets_its_own_review_section_and_nothing_made_up(
+    lang: str, rules: RuleSet
+) -> None:
+    advs = (
+        advisory("CVE-2026-100001", text="First text here."),
+        advisory("CVE-2026-100002", text=None, reasons=("the source gives no text",)),
+        advisory("CVE-2026-100003", text="Third text here."),
+    )
+    event = NewRelease(
+        product=Product.NGINX,
+        release=release("1.2.4", advisories=advs),
+        advisories=advs,
+        series=SeriesStatus(
+            series="1.2", support="supported", ends_on=None, days_until_end=None, ending_soon=False
+        ),
+    )
+    entries = [
+        cve_entry("CVE-2026-100001", quote="First text here."),
+        cve_entry("CVE-2026-100003", quote="Third text here."),
+    ]
+    text = build_runbook(
+        event,
+        (),
+        rules,
+        _valid(event, entries),
+        lang=lang,  # type: ignore[arg-type]
+        generated_at=STAMP,
+    )
+    flag, callout, parts = (
+        (
+            "(要確認)",
+            "**要確認(公式の本文が取れなかった)**",
+            ("成立条件", "確認項目", "確認コマンド"),
+        )
+        if lang == "ja"
+        else (
+            " (needs review)",
+            "**Needs review (the official text could not be obtained)**",
+            ("Conditions", "Items to check", "Commands"),
+        )
+    )
+    # in the order of the collected data: the middle CVE keeps its place
+    assert re.findall(r"^### (CVE-\d+-\d+)", text, flags=re.MULTILINE) == [
+        "CVE-2026-100001",
+        "CVE-2026-100002",
+        "CVE-2026-100003",
+    ]
+    section = text.split(f"### CVE-2026-100002{flag}\n")[1].split("\n### CVE-")[0]
+    assert f"> {callout}: " in section
+    assert "`CVE-2026-100002`" in section
+    assert "- <https://example.invalid/advisory>" in section
+    for part in parts:  # no condition, item or command is made up for it
+        assert f"#### {part}" not in section
+    assert "- [ ]" not in section and "```sh" not in section
+    # the two CVEs that were handed over are untouched
+    for ok in ("CVE-2026-100001", "CVE-2026-100003"):
+        assert re.search(rf"^### {ok}$", text, flags=re.MULTILINE)
+
+
+def test_a_cve_that_another_advisory_carries_with_a_text_is_checked_normally(
+    rules: RuleSet,
+) -> None:
+    no_text = advisory("node-vuln-1", cve_ids=("CVE-2026-100001",), text=None, reasons=("no text",))
+    with_text = advisory("node-vuln-2", cve_ids=("CVE-2026-100001",), text="Something bad happens.")
+    event = NewRelease(
+        product=Product.NODE,
+        release=release("22.1.2", product=Product.NODE, advisories=(no_text, with_text)),
+        advisories=(no_text, with_text),
+        series=SeriesStatus(
+            series="22", support="supported", ends_on=None, days_until_end=None, ending_soon=False
+        ),
+    )
+    text = build_runbook(
+        event,
+        (),
+        rules,
+        _valid(event, [cve_entry("CVE-2026-100001")]),
+        lang="en",
+        generated_at=STAMP,
+    )
+    assert re.search(r"^### CVE-2026-100001$", text, flags=re.MULTILINE)
+    assert "could not be obtained)**" not in text  # the CVE has a text: no review call-out
+    assert "- `node-vuln-1`: the official text could not be obtained" in text  # still listed
+
+
+def test_an_event_with_no_cve_id_at_all_says_so(rules: RuleSet) -> None:
+    adv = advisory("core-1", cve_ids=(), text="Some text.", reasons=("no CVE yet",))
     event = NewRelease(
         product=Product.NGINX,
         release=release("1.2.4", advisories=(adv,)),
@@ -516,8 +605,9 @@ def test_an_event_with_nothing_to_hand_over_says_so(rules: RuleSet) -> None:
         ),
     )
     text = build_runbook(event, (), rules, _valid(event, []), lang="en", generated_at=STAMP)
-    assert "No CVE could be handed over for checking (needs review)" in text
+    assert "No CVE id was recorded for this release, so there is nothing to check" in text
     assert "### CVE-" not in text
+    assert "- `core-1`: no CVE id" in text
 
 
 def test_cves_come_in_the_order_of_the_collected_data_not_of_the_output(rules: RuleSet) -> None:
