@@ -56,6 +56,13 @@ PRODUCTS = [NGINX, APACHE, PHP, NODE]
 URGENCY_WORDS = ("緊急", "優先", "urgent", "priority", "immediately", "至急")
 
 
+#: The tool under test is the one of *this* tree: ``PYTHONPATH`` puts this tree's ``src`` first
+#: (``-I`` would ignore it and read whatever is installed in the environment, which can be another
+#: copy of the code), and ``-P`` keeps the working folder off the import path.
+TREE_ENV = {"PYTHONPATH": str(REPO / "src")}
+TOOL_COMMAND = [sys.executable, "-P", "-m", "advisory_runbook"]
+
+
 def key(spec: tuple[Product, str]) -> str:
     return f"{spec[0].value} {spec[1]}"
 
@@ -127,16 +134,14 @@ class Harness:
             "CLAUDECODE": "1",
             "CLAUDE_PID": "4242",
             "ADVISORY_DECOY_SECRET": DECOY,
+            **TREE_ENV,
         }
         result_path = root / "result.json"
         out_dir = root / "out"
         record_dir = root / "records"
         proc = subprocess.run(
             [
-                sys.executable,
-                "-I",
-                "-m",
-                "advisory_runbook",
+                *TOOL_COMMAND,
                 "runbook",
                 "--report",
                 str(report_path),
@@ -755,3 +760,20 @@ def test_the_same_input_gives_exactly_the_same_markdown_when_the_time_is_fixed(
 def test_the_events_the_tests_use_are_the_ones_the_header_tests_use() -> None:
     event, _ = _real(Product.NGINX, "1.30.8")
     assert make_report(NGINX).events == (event,)
+
+
+def test_the_process_under_test_runs_the_code_of_this_tree(tmp_path: Path) -> None:
+    """The code that is tested and the code that is started must be the same copy."""
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), **TREE_ENV}
+    probe = subprocess.run(
+        [sys.executable, "-P", "-c", "import advisory_runbook as m; print(m.__file__)"],
+        env=env,
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert Path(probe.stdout.strip()).resolve().is_relative_to((REPO / "src").resolve())
+    import advisory_runbook
+
+    assert Path(advisory_runbook.__file__).resolve().is_relative_to((REPO / "src").resolve())
