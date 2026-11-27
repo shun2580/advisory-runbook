@@ -29,7 +29,7 @@
 | 1a | プラグインのスキルを読ませる正式な方法 | 確かめた | `--plugin-dir <path>`(このセッション限り)で読ませ、プロンプトに `/プラグイン名:スキル名 引数` を書く形が公式の仕組み |
 | 1b | その組(`-p` + `--plugin-dir` + 名前空間付きの呼び出し)が実際に動くか | **実機が要る** | 公式に、この組の例が無い。`--restricted` との併用で読み込まれるかも、文書に書かれていない。実機で `system/init` の `plugins`・`tools` と、スキルが展開されたかを見る |
 | 1c | 代わりの案 | 確かめた | (B) 作業フォルダの `.claude/skills/<名>/SKILL.md`、(C) SKILL.md の本文をプロンプトとして渡す。詳細は 3 節 |
-| 2a | 組み込みの道具を許可したものだけに絞る | 確かめた | `--tools "Read,Write"`(`""` で無し)。ただし MCP の道具には効かない `[doc要約]` |
+| 2a | 組み込みの道具を許可したものだけに絞る | 確かめた | `--tools "Read,Write"`(`""` で無し)。ただし MCP の道具には効かない `[doc:cli-reference]` |
 | 2b | シェル・ネットワークを使えなくする | 確かめた | `--disallowedTools` に裸の道具名(`Bash` `PowerShell` `WebFetch` `WebSearch`)を書くと、その道具は Claude の文脈から消える。deny は allow に勝つ |
 | 2c | MCP を使えなくする | 確かめた(一部**実機が要る**) | `--strict-mcp-config` + `--mcp-config` に空の設定、`--disallowedTools "mcp__*"`、環境変数 `ENABLE_CLAUDEAI_MCP_SERVERS=false` を重ねる。`--strict-mcp-config` が claude.ai の接続も外すかは文書に無い(実機で `system/init` の `mcp_servers` を見る) |
 | 2d | 許可が無い呼び出しの扱い | 確かめた | `--permission-mode dontAsk` と `--permission-prompts none` で、確認が要る呼び出しはすべて拒否される |
@@ -39,21 +39,22 @@
 | 3c | 会話の記録(どの道具を使ったか)を取り出す | **実機が要る** | `--output-format stream-json --verbose` の `system/init` が「モデル・道具・MCP サーバー・読み込んだプラグイン」を出す(文書に明記)。道具の使用そのもの(`tool_use`)がメイン会話のメッセージに出るかは、文書に明記が無い。実機で確かめる |
 | 3d | `--json-schema` と `stream-json` の併用で `structured_output` が出るか | **実機が要る** | 文書は `json` の結果にある場合だけ明記。`stream-json` の最後の `result` メッセージに入るかを実機で見る |
 | 4a | 終了コード | 確かめた(粒度は粗い) | 成功は 0、失敗は 0 以外。SIGTERM は 143。個別の数は文書に無い |
-| 4b | 全体の時間の上限の引数 | **方法が無い** | `claude` に実行時間の上限の引数は無い。呼ぶ側で切る。間接の上限は `--max-turns`・`--max-budget-usd` |
-| 4c | 上限に達したときの結果の種類 | **実機が要る** | 文書に、`--max-turns` 超過時の結果の種類(例 `error_max_turns`)の記載が無い。実機で意図的に小さな値を渡して確かめる(本物の実行が増えるので、最初の実機確認の枠で行うかを決める) |
+| 4b | 全体の時間の上限の引数 | **方法が無い** | `claude` に実行時間の上限の引数は無い。呼ぶ側で切る。間接の上限は `--max-budget-usd`(`--help` にある)。`--max-turns` は公式の cli-reference にあるが、手元の 2.1.332 の `--help` には無いので、部品は使わない(2 節) |
+| 4c | 上限に達したときの結果の種類 | **実機が要る** | 文書に、`--max-turns` 超過時の結果の種類(例 `error_max_turns`)の記載が無い。部品は `--max-turns` を使わぬので、この項は今の部品には効かない(使うことにした場合の確認事項。本物の実行が増える) |
 | 5 | CI の認証の環境変数(名前のみ) | 確かめた | `CLAUDE_CODE_OAUTH_TOKEN`・`ANTHROPIC_API_KEY` ほか。優先順位は 5 節 |
 | 6a | 手元の利用者の設定が入り込むか | 確かめた(一部**実機が要る**) | 既定では入り込む(公式の文言あり)。防ぎ方は 6 節。防いだ結果は実機で `system/init` を見て確かめる |
+| 6c | hooks が走るか | 確かめた事と**実機が要る**事に分ける | 確かめた: `--restricted` は user・project・local の設定ファイルを無視する `[help]`。実機に回す: インストール済みのプラグイン(この開発機には `~/.claude/plugins/` がある)の hooks が止まるかは文書に無い。`--include-hook-events` を付け、`hook_started` などが 1 つも出ぬことを見る(8 節 k) |
 | 6b | `--bare` で防げるか | 確かめた | **使えない**。`--bare` はサブスクリプションのログインも `CLAUDE_CODE_OAUTH_TOKEN` も読まず、API キー(または `apiKeyHelper`)だけで認証する |
 | 7 | 入れ子(Claude Code の中から `claude` を呼ぶ) | 確かめた(一部**実機が要る**) | 親は子の環境に `CLAUDECODE=1` などを残す。入れ子を拒むという記述は無い。環境を絞って呼ぶ(7 節) |
 
 ## 2. 使う引数の組(案)
 
-以下は「公式に書かれた引数を組み合わせた案」で、**組み合わせた状態での動作は未確認**(上の表の「実機が要る」項目)。実装は、この組を前提にしつつ、最初の実機確認で `system/init` の内容を検査する形にする。
+以下は「公式に書かれた引数を組み合わせた案」で、**組み合わせた状態での動作は未確認**(上の表の「実機が要る」項目)。実装は、この組を前提にしつつ、最初の実機確認で `system/init` の内容を検査する形にする。実際に部品が組む引数と渡す環境変数は 10 節。
 
 ```bash
 # 空の一時フォルダに入力ファイルだけを置き、その中で実行する
 env -i PATH="$PATH" HOME="$HOME" <認証の環境変数(名前のみ。5 節)> \
-    ENABLE_CLAUDEAI_MCP_SERVERS=false \
+    ENABLE_CLAUDEAI_MCP_SERVERS=false CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 \
 claude -p "<プロンプト>" \
   --restricted \
   --tools "Read" \
@@ -62,11 +63,12 @@ claude -p "<プロンプト>" \
   --permission-mode dontAsk \
   --permission-prompts none \
   --no-session-persistence \
-  --max-turns <N> \
-  --output-format stream-json --verbose \
+  --output-format stream-json --verbose --include-hook-events \
   --json-schema '<スキーマ>' \
   --plugin-dir <プラグインのルート>
 ```
+
+`--max-turns` は、公式の cli-reference にはあるが、手元の 2.1.332 の `--help` に**無い**。`--help` に出ない引数を CLI が受けるかは分からず、受けなければ本物の 1 回が実行の前に引数の誤りで落ちる。そのため部品は `--max-turns` を使わない(時間切れは呼ぶ側で切る)。`claude --max-turns 1 --version` は `--version` が先に返るので、受け付けるかの決め手にならなかった。
 
 | 引数 | 何を保証するか(出典) |
 | --- | --- |
@@ -76,11 +78,12 @@ claude -p "<プロンプト>" \
 | `--allowedTools` | **使わない**。許可なしで実行してよい道具の指定にすぎず、道具を減らさない。公式が「絞るには `--tools` を使う」と書く `[doc:cli-reference]` |
 | `--disallowedTools` | 裸の道具名は、その道具を Claude の文脈から外す。`Bash(rm *)` のような範囲指定は、道具を残して一致した呼び出しだけを拒む `[doc:cli-reference]`。規則の評価は deny → ask → allow の順で、allow は deny の例外にならない `[doc:permissions]` |
 | `--strict-mcp-config` + `--mcp-config` | `--mcp-config` で渡した MCP サーバーだけを使い、他の MCP の設定を無視する `[help]`。空の設定でゼロ個になるか、claude.ai の接続を含めて外れるかは文書に無い(実機) |
-| `ENABLE_CLAUDEAI_MCP_SERVERS=false` | 「claude.ai の MCP サーバーの取得を止める」環境変数 `[doc:env-vars]`。設定項目 `disableClaudeAiConnectors` も同じ働き `[doc:settings-reference]` |
+| `ENABLE_CLAUDEAI_MCP_SERVERS=false` | 「claude.ai の MCP サーバーの取得を止める」環境変数 `[doc:mcp]`。設定項目 `disableClaudeAiConnectors` も同じ働き `[doc:settings-reference]`。ただし mcp の頁は、どちらも「Claude Code が自分で取得する接続(最初の行)」にだけ効くとも書く。この環境変数だけで claude.ai の接続がすべて外れるとは言えぬので、`system/init` の `mcp_servers` が空であることを必ず見る(8 節 d) |
 | `--permission-mode dontAsk` | 確認が要る呼び出しをすべて自動で拒否する。`permissions.allow` で許可済みの呼び出しと、作業フォルダ内の読み取りは動く `[doc:permissions]`。`bypassPermissions` は使わない |
 | `--permission-prompts none` | 確認に答える者がいないとき、確認を拒否として扱う(版 2.1.259 以降)`[doc:headless]` |
 | `--no-session-persistence` | セッションをディスクに残さない(`-p` のみ)`[help]` |
-| `--max-turns <N>` | 対話の往復の数に上限を付ける(`-p` のみ。既定は無制限)`[doc:cli-reference]` |
+| `--max-turns <N>` | 対話の往復の数に上限を付ける(`-p` のみ。既定は無制限)`[doc:cli-reference]`。**手元の 2.1.332 の `--help` に無い**ので、部品は使わない(上の段落) |
+| `--include-hook-events` | `stream-json` のとき、hooks の生き死にのイベントをすべて出す `[help]`。hooks が 1 つも走らなかったことを呼ぶ側が確かめる材料(8 節 k) |
 | `--output-format stream-json --verbose` | 逐次の JSON を出す。公式の例はすべて `--verbose` と併用している。`--output-format` の値は `text` / `json` / `stream-json` `[help]` |
 | `--json-schema` | 作業が済んだあとに、スキーマに合う検証済みの JSON を返す(`-p` のみ)。結果の `structured_output` に入る。合わなかったときは `structured_output` が無い `[doc:headless]` |
 | `--plugin-dir` | ディレクトリか `.zip` からプラグインを、このセッション限りで読み込む `[help]`。読み込みの失敗は `system/init` の `plugin_errors` に出る `[doc:headless]` |
@@ -115,7 +118,7 @@ claude -p "<プロンプト>" \
   ```
 - 名前空間: プラグインのスキルは `/プラグイン名:スキル名` として読み込まれる `[doc:skills]`。
 - `-p` からの呼び出し: 「ユーザーが呼び出すスキルとカスタムコマンドは動く。プロンプトの文字列に `/スキル名` を書くと、実行前に展開される」`[doc:headless]`。複数のスキルを 1 行に並べても、最初の 1 つだけが読み込まれる `[doc:skills]`。
-- マニフェストの検査: `claude plugin validate <path>`(`--strict` で警告も失敗にする。`--json` あり)`[help]`。終了コードは 0 が合格・1 が失敗・2 が検査中の想定外の誤り `[doc要約]`。プラグインを作る段で使える。モデルを呼ばない。
+- マニフェストの検査: `claude plugin validate <path>`(`--strict` で警告も失敗にする。`--json` あり)`[help]`。終了コードは 0 が合格・1 が失敗・2 が検査中の想定外の誤り `[doc:plugins/cli-reference]`。プラグインを作る段で使える。モデルを呼ばない。
 
 ### 実機が要る点
 
@@ -207,7 +210,7 @@ claude -p "<プロンプト>" \
 | 入り込むもの | 防ぐ引数・設定(出典) |
 | --- | --- |
 | ユーザー・プロジェクト・ローカルの設定ファイル(hooks・許可規則・プラグイン) | `--restricted`(設定ファイルを無視。管理設定と `--settings` は効く)`[help]`。`--setting-sources` で読み込み元を絞る手もある(`user` `project` `local` のコンマ区切り)`[help]` |
-| hooks | `--restricted` に含まれる。設定 `disableAllHooks` もある(管理 hooks は消せない)`[doc:hooks]` |
+| hooks | **確かめた事**: `--restricted` は user・project・local の設定ファイルを無視する `[help]`。設定 `disableAllHooks` もある(管理 hooks は消せない)`[doc:hooks]`。**実機に回す事**: インストール済みのプラグインの hooks が止まるかは、help にも文書にも書かれていない(この開発機には `~/.claude/plugins/` がある)。hooks は道具の制限の外でコマンドを走らせうるので、`--include-hook-events` を付け、hook のイベントが 1 つでも出たら結果を採らず失敗にする(8 節 k、10 節) |
 | CLAUDE.md・自動メモリ | `--restricted` が CLAUDE.md を無視するとは、`--help` に明記されていない(設定ファイルを無視する、とだけある)。自動メモリは環境変数 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` で切れる `[doc:env-vars]`。`--no-session-persistence` も併せる。**実機で `system/init` と出力を見る** |
 | MCP(ユーザー・プロジェクト) | `--strict-mcp-config` + 空の `--mcp-config`、`--disallowedTools "mcp__*"` |
 | claude.ai の接続 | `ENABLE_CLAUDEAI_MCP_SERVERS=false`(環境変数)。設定 `disableClaudeAiConnectors` |
@@ -240,11 +243,13 @@ claude -p "<プロンプト>" \
 | d | MCP サーバー(ユーザーの `memory`・claude.ai の接続)が 0 個 | `system/init` の `mcp_servers` |
 | e | `--json-schema` と `stream-json` の併用で `structured_output` が出る(3d) | 最後の `result` メッセージ |
 | f | 道具の使用が `assistant` / `user` のメッセージに出て、一覧にできる(3c) | メッセージの `tool_use` / `tool_result` |
-| g | ユーザーの CLAUDE.md・自動メモリ・個人のスキルが入り込まない(6 節) | `system/init` と出力 |
+| g | ユーザーの CLAUDE.md・自動メモリ・個人のスキル・**インストール済みのプラグイン**(`~/.claude/plugins/`)が入り込まない(6 節) | `system/init` の `plugins`(自分のプラグインだけか)・`skills` と出力 |
 | h | 親の環境変数の有無で挙動が変わらない(7 節) | 同じ引数で `env -i` の有無を比べる(実行が増えるため、実施するかは別に決める) |
 | i | 上限(`--max-turns` など)に達したときの `result` の種類・終了コード(4c) | 意図的に小さな値を渡した実行(実行が増える) |
+| j | `--max-turns` が受け付けられること(`system/init` まで進むこと) | 手元の 2.1.332 の `--help` に無い。部品は使わぬので本物の 1 回では見ない。使うことにするなら、先に 1 回の実行で `system/init` まで進むことを確かめる |
+| k | hooks が 1 つも走らない | `--include-hook-events` を付け、`hook_started`・`hook_progress`・`hook_response` などの hook のイベントが 1 つも出ないこと |
 
-c・d・f は、許していない道具の使用を**実行後に検出して失敗にする**検査の根拠になるので、最初の実機の 1 回で必ず見る。道具を許していない呼び出しの記録(`permission_denied`)を出させる試験は、注入を含む入力での実機の実行で確かめる。
+c・d・f・k は、許していない道具の使用や hooks の実行を**実行後に検出して失敗にする**検査の根拠になるので、最初の実機の 1 回で必ず見る。道具を許していない呼び出しの記録(`permission_denied`)を出させる試験は、注入を含む入力での実機の実行で確かめる。
 
 ## 9. 運用者の判断が要る点
 
@@ -254,6 +259,84 @@ c・d・f は、許していない道具の使用を**実行後に検出して�
 2. **`--bare` を使えない**ため、ユーザーの設定の混入を断つ手段は `--restricted` を主とした重ね掛けになる。確実さは実機の `system/init` の検査で担保する(検査に落ちたら実行結果を採らない)。
 3. **認証**: 手元は ANTHROPIC_API_KEY が無い状態のサブスクリプション。CI は `CLAUDE_CODE_OAUTH_TOKEN` などをシークレットに入れる(仕様どおり)。API キーを使う利用者は課金が API になる点を README で注意する。
 4. **時間切れ**は呼ぶ側で切る(`claude` に上限の引数が無いため)。
+
+### 運用者の決め(作る段で確定した)
+
+- **案 A**(プラグイン + `--plugin-dir`)で作る。起動の記録(`system/init`)の検査に外れたら、結果を採らず失敗にする。読み込まれぬまま黙って進むことは無い。案 B・C に切り替えるのは、最初の実機の記録を見てからにする。
+- **`--bare` は使えない**(OAuth を読まず、サブスクリプションのログインで動かせない)。
+- **`--max-turns` は使わない**(手元の `--help` に無い引数で本物の 1 回を落とさぬため。時間切れは呼ぶ側で切る)。
+
+## 10. 部品 `runbook/claude.py` の作り
+
+`claude -p` を呼ぶのは、この部品だけ。入力は「入力のファイルを置いた空の作業フォルダの路」「プロンプトの文字列」「プラグインの路」「設定(`ClaudeConfig`)」。出力は、検査に通った `structured_output` の辞書と、走らせた記録(`RunRecord`)。失敗は `ClaudeError`(理由が 1 行。`claude` を走らせたあとなら記録も付く)。
+
+### 組む引数
+
+2 節の組のとおり(`--max-turns` は無し)。リスト・路を取る引数は、プロンプトを値として飲み込ませぬよう `--名前=値`(値は 1 つ)で書く。
+
+```text
+claude -p <プロンプト> --restricted --tools=Read
+  --disallowedTools=Bash,PowerShell,WebFetch,WebSearch,Write,Edit,mcp__*
+  --strict-mcp-config --mcp-config={"mcpServers":{}}
+  --permission-mode=dontAsk --permission-prompts=none --no-session-persistence
+  --output-format=stream-json --verbose --include-hook-events
+  --json-schema=<出力の JSON Schema> --plugin-dir=<プラグインの路>
+```
+
+- `--tools` は読むだけの道具(`Read`・`Glob`・`Grep`)の部分集合に限る。`Write`・`Edit` を含む設定は、呼ばずに失敗にする。
+- `--disallowedTools` は 2 節の 5 つに、`Write`・`Edit` を足した(書かせぬので、道具が出ても拒否する重ね掛け)。
+- 上の引数が 1 つでも組めなければ(欠けていれば)、`claude` を走らせずに失敗にする。プロンプトが空、または `-` で始まる場合も走らせない。
+- 作業フォルダに `.claude`・`.mcp.json`・`CLAUDE.md`・`CLAUDE.local.md` があれば、走らせずに失敗にする(プロジェクトの設定が入り込むため)。作業フォルダの親は調べない(一時フォルダの下に作る前提)。
+
+### 渡す環境変数(名前のみ。値はログにも記録にも出さない)
+
+子には呼ぶ側の環境を継がせず、次だけを渡す。
+
+| 名前 | 渡し方 |
+| --- | --- |
+| `PATH`・`HOME` | 必須。無ければ走らせずに失敗 |
+| `CLAUDE_CODE_OAUTH_TOKEN`・`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CONFIG_DIR` | 呼ぶ側に設定があるときだけ(ログインの方法。5 節) |
+| `ENABLE_CLAUDEAI_MCP_SERVERS=false`・`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` | 常に付ける |
+| `ClaudeConfig.pass_env_names` で呼ぶ側が名指ししたもの | 設定があるときだけ。ただし上の 2 つの固定の名前・`CLAUDECODE`・`CLAUDE_CODE_CHILD_SESSION`・`CLAUDE_PID` は渡せない(失敗) |
+
+- Bedrock・Vertex・Foundry で通す場合の変数は、既定では渡さない。必要な利用者は `pass_env_names` に名前を足す。
+- 手元で `ANTHROPIC_API_KEY` が設定されていると、サブスクリプションではなく API の課金になる(5 節)。部品は設定があれば渡すので、記録の `env_names` に名前が出る。
+
+### 結果の受け方(1 通り)
+
+結果は `stream-json` の**最後の `result` メッセージの `structured_output`** だけから取る。
+
+- ファイルには書かせない(`Write` も `Edit` も許さない)。
+- `structured_output` が無い・オブジェクトでない場合は失敗。`result` の文字列から JSON を拾い直す、別の欄を探す、などの逃げ道は作らない。
+- `result` が `is_error: true`、または `subtype` が `success` でないときも失敗。
+
+### 起動の記録の検査(外れたら結果を採らず失敗)
+
+| 見るところ | 外れとする場合 |
+| --- | --- |
+| `system/init` の `tools` | 許した集合(`ClaudeConfig.tools` と、呼ぶ側が明示した `extra_allowed_tools`)の部分集合でない・一覧が無い |
+| `system/init` の `mcp_servers` | 空でない・欄が無い |
+| `system/init` の `plugins` | 自分のプラグイン(名前が一致、または `名前@…`)が無い |
+| `system/init` の `plugin_errors` | 空でない |
+| 会話の `tool_use`(`assistant`・`user`・`stream_event` のどれでも、サブの会話も含む) | 許していない道具が 1 つでもある |
+| `permission_denials`(最後の `result`)・`permission_denied` メッセージ | 1 つでもある |
+| hook のイベント(`hook_started`・`hook_progress`・`hook_response` など。`type` か `subtype` が `hook_` で始まる) | 1 つでもある |
+
+- `system/init` が複数あれば、すべてを検査する。
+- 実機の `system/init` がホスト自身の道具(たとえば結果を返すための道具)を `tools` に出す場合は、それが許した集合に無いので失敗になる。実機の記録でその名前を確かめたうえで、`extra_allowed_tools` に足す(確かめる前に足さない)。
+- `plugins` に自分以外のプラグインがあっても、それだけでは失敗にしない(組み込みのプラグインが出る可能性があるため)。その hooks は hook のイベントの検査で、その道具は `tools`・`tool_use` の検査で捕える。実機の記録で一覧を見て、必要なら厳しくする。
+
+### 失敗の種類(すべて理由 1 行・再試行しない)
+
+時間切れ(呼ぶ側で切る。既定 900 秒、`ClaudeConfig.timeout_seconds` で変える。切るときは SIGTERM、5 秒待って SIGKILL。子のプロセスの組ごと)・終了コードが 0 でない・JSON でない出力(何行目か)・出力が空・`result` が無い・`structured_output` が無い・検査に外れた。
+
+### 走らせた記録
+
+`RunRecord.save(ディレクトリ, 名前)` が、成功でも失敗でも次を書く。
+
+- `<名前>.json`: 日時・`claude --version`(`--version` だけは別に 1 回呼ぶ。取れなければ `unknown (…)` と書き、失敗にはしない)・作業フォルダ・引数(プロンプトを含む)・環境変数の名前・終了コード(時間切れは `null`)・時間切れか・所要秒・失敗の理由・stream の行数。
+- `<名前>.stream.jsonl`: 標準出力の全行。
+- `<名前>.stderr.txt`: 標準エラー出力。
 
 ## 出典
 
@@ -270,6 +353,7 @@ c・d・f は、許していない道具の使用を**実行後に検出して�
 - <https://code.claude.com/docs/en/memory>(`[doc:memory]`)
 - <https://code.claude.com/docs/en/hooks>(`[doc:hooks]`)
 - <https://code.claude.com/docs/en/plugins>・<https://code.claude.com/docs/en/plugins-reference>・<https://code.claude.com/docs/en/plugins/create>(`[doc:plugins-reference]` `[doc:plugins/create]`)
+- <https://code.claude.com/docs/en/plugins/cli-reference>(`[doc:plugins/cli-reference]`)
 - <https://code.claude.com/docs/en/skills>(`[doc:skills]`)
 - <https://code.claude.com/docs/en/github-actions>
 
