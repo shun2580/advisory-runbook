@@ -7,12 +7,14 @@ other products keep going. Nothing is ever filled in silently.
 
 from __future__ import annotations
 
+from typing import ClassVar, Literal
+
 
 class SourceError(Exception):
     """Base class: this product could not be collected."""
 
     #: "fetch" or "parse"; copied into ``ProductFailure.stage``.
-    stage = "fetch"
+    stage: ClassVar[Literal["fetch", "parse", "internal"]] = "fetch"
 
 
 class FetchError(SourceError):
@@ -25,3 +27,9 @@ class ParseError(SourceError):
     """The data arrived but a required field is missing or the shape is not as expected."""
 
     stage = "parse"
+
+
+class SourceUnavailable(SourceError):
+    """There is no usable source module for the product (not installed / wrong shape)."""
+
+    stage = "internal"
