@@ -25,6 +25,11 @@ What counts as a reference (the safe side: a doubtful case is put in a code span
 Backslash escapes the text already has (``\\_``) are removed inside the span, because a span shows
 its content as it is.
 
+A backslash right before a name (``\\@kept``) is dropped when it only escapes the ``@`` or ``#``,
+and doubled otherwise, so that it does not escape the backtick that opens the span. A character
+reference that is shown as ``@`` or ``#`` (``&#64;``, ``&#x40;``, ``&commat;``, ``&#35;``,
+``&#x23;``, ``&num;``) counts as that character, and the span shows the character itself.
+
 A backtick that a backslash escapes (``\\```) is a plain character, not the start of a code span
 (GitHub Flavored Markdown spec, "Backslash escapes", example 310: ``\\`not code` `` is not code).
 So in ``Ask \\`@kept\\` about it`` the name is outside code and is put in a code span, and the
@@ -45,6 +50,14 @@ _URL_RE = re.compile(r"<[A-Za-z][A-Za-z0-9+.-]*:[^<>\s]*>|https?://[^\s<>]+")
 # A backslash escape, except that of a backtick: that one belongs to the text around, not to a name
 _ESCAPED = r"\\[^`]"
 _ESC = rf"(?:{_ESCAPED}|[A-Za-z0-9_\-])"
+# A character reference that is shown as ``@`` or ``#`` (decimal, hexadecimal with any number of
+# leading zeros, and the names). GitHub's pages do not say whether a mention or a link is made
+# from what the page shows or from the Markdown text, so these count as ``@`` and ``#`` (the safe
+# side; the page shows the same character inside the span).
+_AT_REF = r"(?:&#0*64;|&#[xX]0*40;|&commat;)"
+_HASH_REF = r"(?:&#0*35;|&#[xX]0*23;|&num;)"
+_AT = rf"(?:@|{_AT_REF})"
+_HASH = rf"(?:#|{_HASH_REF})"
 _HEX_RUN = r"(?<![A-Za-z0-9])[0-9a-fA-F]{7,40}(?![A-Za-z0-9])"
 # Every repetition is bounded, so that a long run of letters cannot make the search slow.
 _REF_RE = re.compile(
@@ -52,23 +65,27 @@ _REF_RE = re.compile(
         [
             # a mention, or an e-mail address (which GitHub does not turn into a mention, but
             # which is kept whole in a span)
-            rf"(?:(?:[A-Za-z0-9._%+\-]|{_ESCAPED}){{0,64}}@{_ESC}{{1,100}}(?:[./]{_ESC}{{1,100}}){{0,4}})",
+            rf"(?:(?:[A-Za-z0-9._%+\-]|{_ESCAPED}){{0,64}}{_AT}{_ESC}{{1,100}}(?:[./]{_ESC}{{1,100}}){{0,4}})",
             # owner/repo#123
-            r"(?<![A-Za-z0-9_])[A-Za-z0-9][A-Za-z0-9_.\-]{0,100}/[A-Za-z0-9_.\-]{1,100}#\d+",
+            rf"(?<![A-Za-z0-9_])[A-Za-z0-9][A-Za-z0-9_.\-]{{0,100}}/[A-Za-z0-9_.\-]{{1,100}}{_HASH}\d+",
             # #123 and GH-123
-            r"(?<![A-Za-z0-9_&])(?:#|(?i:GH-))\d+",
+            rf"(?<![A-Za-z0-9_&])(?:{_HASH}|(?i:GH-))\d+",
             # a run that may be a commit hash (checked in ``_wrap``)
             _HEX_RUN,
         ]
     )
 )
 _UNESCAPE_RE = re.compile(r"\\([!-/:-@\[-`{-~])")
+_AT_REF_RE = re.compile(_AT_REF)
+_HASH_REF_RE = re.compile(_HASH_REF)
 _BACKTICKS_RE = re.compile(r"`+")
 _HEX_ONLY_RE = re.compile(r"[0-9a-fA-F]+")
 
 
 def _span(text: str) -> str:
     body = _UNESCAPE_RE.sub(r"\1", text)
+    # inside a span a character reference is not decoded: write the character the page showed
+    body = _HASH_REF_RE.sub("#", _AT_REF_RE.sub("@", body))
     longest = max((len(run) for run in _BACKTICKS_RE.findall(body)), default=0)
     fence = "`" * (longest + 1)
     pad = " " if body.startswith("`") or body.endswith("`") else ""
@@ -84,15 +101,38 @@ def _wrap(match: re.Match[str]) -> str:
     return _span(text)
 
 
+def _put_in_spans(text: str) -> str:
+    """``text`` (no code span, no URL in it) with every reference in a code span.
+
+    A backslash right before a span would escape its opening backtick and leave the name outside
+    code (``\\@kept`` -> ``\\`@kept```). With an odd number of backslashes before a reference:
+    one that escapes ``@``, ``#`` or ``&`` is dropped (the page showed the bare character, and
+    shows it in the span now); before any other character it is a plain backslash, and is kept by
+    doubling it.
+    """
+    out: list[str] = []
+    last = 0
+    for match in _REF_RE.finditer(text):
+        wrapped = _wrap(match)
+        before = text[last : match.start()]
+        if wrapped != match.group(0) and before.endswith("\\") and _escaped(text, match.start()):
+            before = before[:-1] if match.group(0)[0] in "@#&" else before + "\\"
+        out.append(before)
+        out.append(wrapped)
+        last = match.end()
+    out.append(text[last:])
+    return "".join(out)
+
+
 def _neutralize_text(text: str) -> str:
     """A run of text with no code span in it."""
     out: list[str] = []
     pos = 0
     for url in _URL_RE.finditer(text):
-        out.append(_REF_RE.sub(_wrap, text[pos : url.start()]))
+        out.append(_put_in_spans(text[pos : url.start()]))
         out.append(url.group(0))
         pos = url.end()
-    out.append(_REF_RE.sub(_wrap, text[pos:]))
+    out.append(_put_in_spans(text[pos:]))
     return "".join(out)
 
 

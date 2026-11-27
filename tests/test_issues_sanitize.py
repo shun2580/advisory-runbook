@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import re
 
 import pytest
@@ -67,7 +68,8 @@ def outside_code_by_the_spec(text: str) -> str:
 
 
 def live_by_the_spec(text: str) -> list[str]:
-    plain = re.sub(r"https?://\S+", "", outside_code_by_the_spec(text))
+    # the page shows a character reference as the character, so it is decoded before the scan
+    plain = html.unescape(re.sub(r"https?://\S+", "", outside_code_by_the_spec(text)))
     return re.findall(r"@[A-Za-z0-9]|#\d|GH-\d|\b[0-9a-f]{7,40}\b", plain, flags=re.I)
 
 
@@ -210,10 +212,59 @@ def test_nothing_live_is_left_outside_code(text: str) -> None:
     assert live_refs(neutralize(text)) == []
 
 
+def test_a_backslash_before_a_name_does_not_escape_the_backtick_of_its_span() -> None:
+    # \@ and \# only show the character; the backslash before the span would escape its backtick
+    assert neutralize(r"see \@kept now") == "see `@kept` now"
+    assert neutralize(r"see \#12 now") == "see `#12` now"
+    # before another character it is a plain backslash: it is kept, doubled
+    assert neutralize(r"see \GH-12") == "see \\\\`GH-12`"
+    assert neutralize(r"a \owner/repo#8") == "a \\\\`owner/repo#8`"
+    # an even number of backslashes: the backslash is escaped, the name is not
+    assert neutralize(r"\\@kept") == r"`\@kept`"
+    # three: one backslash shown, then the one that escapes
+    assert neutralize(r"\\\@kept") == "\\\\`\\@kept`"
+    for text in (r"\@kept", r"\#12", r"\GH-12", r"\\@kept", r"\\\@kept", r"\abcdef1"):
+        assert live_by_the_spec(neutralize(text)) == [], text
+        assert neutralize(neutralize(text)) == neutralize(text), text
+
+
+@pytest.mark.parametrize(
+    ("text", "span"),
+    [
+        ("&#64;kept", "`@kept`"),
+        ("&#x40;b", "`@b`"),
+        ("&#X40;b", "`@b`"),
+        ("&#0064;kept", "`@kept`"),
+        ("&commat;kept", "`@kept`"),
+        ("&#35;12", "`#12`"),
+        ("&#x23;12", "`#12`"),
+        ("&num;5", "`#5`"),
+        ("owner/repo&#35;8", "`owner/repo#8`"),
+        ("a&#64;b.com", "`a@b.com`"),
+        (r"\&#64;kept", "`@kept`"),
+    ],
+)
+def test_a_character_reference_that_shows_at_or_hash_counts_as_that_character(
+    text: str, span: str
+) -> None:
+    """GitHub's pages do not say whether a mention or a link is made from what the page shows or
+    from the Markdown text; on the safe side both are put in a span (it shows the character)."""
+    assert neutralize(text) == span
+    assert live_by_the_spec(text) != []  # the page would show @ or # outside code
+    assert live_by_the_spec(neutralize(text)) == []
+    assert neutralize(neutralize(text)) == neutralize(text)
+
+
+def test_other_character_references_are_left_alone() -> None:
+    for text in ("&#123; entity", "&#35; alone", "&#64 no semicolon", "a &lt; b"):
+        assert neutralize(text) == text
+
+
 @pytest.mark.parametrize(
     "text",
     [
         r"Ask \`@kept\` about \`#9\`.",
+        r"see \@kept and \#12 and &#64;loose and &commat;x and &num;3",
         r"Plain @loose and \`#10\` and `@ok` and \\`@x`",
         "a ` b @x ` c #4 `` d @y",
         "``code``@user and `a`#9 and @m`b`",
