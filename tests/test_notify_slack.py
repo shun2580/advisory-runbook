@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -47,7 +48,7 @@ def test_other_script_text_is_escaped_too() -> None:
         cves=(("CVE-2026-0001", "hi>gh"),),
         issue_url="https://github.com/o/r/issues/1?a=1&b=2",
     )
-    text = build_text(notice, "en")
+    text = build_text(notice)
     assert "a&lt;b 1&amp;2" in text
     assert "hi&gt;gh 1" in text
     assert "https://github.com/o/r/issues/1?a=1&amp;b=2" in text
@@ -63,13 +64,13 @@ def test_text_carries_what_is_needed() -> None:
         ),
         needs_review=True,
     )
-    en = build_text(notice, "en")
+    en = build_text(notice)
     assert "Product: nginx 1.30.3" in en
     assert "CVEs: 4 (critical 1, high 2, no severity published 1)" in en
     assert "Needs review: yes" in en
     assert f"Issue: {ISSUE_URL}" in en
     assert "nginx 1.30.3 security release" in en
-    ja = build_text(notice, "ja")
+    ja = build_text(replace(notice, lang="ja"))
     assert "製品: nginx 1.30.3" in ja
     assert "CVE: 4 件(critical 1・high 2・深刻度の記載なし 1)" in ja
     assert "要確認: あり" in ja
@@ -77,7 +78,7 @@ def test_text_carries_what_is_needed() -> None:
 
 
 def test_needs_review_no_and_zero_cves() -> None:
-    text = build_text(make_notice(cves=(), needs_review=False), "en")
+    text = build_text(make_notice(cves=(), needs_review=False, lang="en"))
     assert "CVEs: 0" in text
     assert "Needs review: no" in text
 
@@ -97,14 +98,14 @@ def test_nothing_but_a_text_field_is_sent_and_it_is_short() -> None:
 
 
 def test_a_title_with_newlines_stays_one_line() -> None:
-    text = build_text(make_notice(title="one\ntwo\r\nthree"), "en")
+    text = build_text(make_notice(title="one\ntwo\r\nthree", lang="en"))
     assert text.splitlines()[1] == "one two three"
 
 
 def test_a_message_that_is_too_long_is_refused_not_cut() -> None:
     notice = make_notice(issue_url="https://github.com/o/r/issues/1?" + "a" * MAX_TEXT_CHARS)
     with pytest.raises(NotifyError, match="longer than"):
-        build_text(notice, "en")
+        build_text(notice)
 
 
 @pytest.mark.parametrize("kind", ["failure_issue", "failure_renotify"])
@@ -112,7 +113,7 @@ def test_failure_notices_have_no_cve_or_review_lines(kind: NoticeKind) -> None:
     notice = make_notice(
         kind=kind, event_key=None, product=None, version=None, title="2 items failing", cves=()
     )
-    text = build_text(notice, "en")
+    text = build_text(notice)
     assert "CVE" not in text
     assert "Needs review" not in text
     assert "Product" not in text
@@ -128,7 +129,7 @@ def test_each_kind_has_its_own_header_in_both_languages() -> None:
         "failure_renotify",
     ]
     for lang in ("ja", "en"):
-        headers = {build_text(make_notice(kind=k), lang).splitlines()[0] for k in kinds}
+        headers = {build_text(make_notice(kind=k, lang=lang)).splitlines()[0] for k in kinds}
         assert len(headers) == 4
         assert all(h.startswith("[advisory-runbook] ") for h in headers)
 
@@ -146,7 +147,7 @@ def test_severity_breakdown_orders_known_words_then_others_then_none() -> None:
 
 def test_the_text_states_no_urgency() -> None:
     # The script reports the source's severity words and counts; it never adds its own judgment.
-    text = build_text(make_notice(cves=(("CVE-2026-0001", "critical"),)), "en").lower()
+    text = build_text(make_notice(cves=(("CVE-2026-0001", "critical"),), lang="en")).lower()
     for word in ("urgent", "immediately", "asap", "priority"):
         assert word not in text
 

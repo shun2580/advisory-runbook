@@ -31,17 +31,16 @@ __all__ = [
 def notifiers_from_env(
     environ: Mapping[str, str],
     *,
-    lang: Lang = "ja",
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
 ) -> list[Notifier]:
     """The destinations whose secret is set, in a fixed order (Slack, then generic).
 
     An empty list is normal (nothing is sent, and that is not a failure): the e-mail from
     GitHub's own Issue notification still arrives. A value that is empty or only spaces counts
-    as not set. ``lang`` only changes the wording of the Slack text.
+    as not set. The wording of the Slack text follows ``Notice.lang``.
     """
     found: list[Notifier] = []
-    slack_part = slack.from_env(environ, lang=lang, timeout=timeout)
+    slack_part = slack.from_env(environ, timeout=timeout)
     if slack_part is not None:
         found.append(slack_part)
     generic_part = webhook.from_env(environ, timeout=timeout)

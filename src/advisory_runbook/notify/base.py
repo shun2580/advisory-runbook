@@ -54,6 +54,8 @@ class Notice:
     needs_review: bool
     issue_url: str
     generated_at: AwareDatetime
+    #: The language of the Slack wording (the title arrives already written in it).
+    lang: Lang
 
     def __post_init__(self) -> None:
         if self.generated_at.tzinfo is None:

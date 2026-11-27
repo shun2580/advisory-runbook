@@ -48,15 +48,17 @@ def test_sending_through_the_list_reaches_each_destination() -> None:
     assert SIGNATURE_HEADER.lower() in generic.headers
 
 
-def test_language_only_changes_the_slack_wording() -> None:
-    env = {"SLACK_WEBHOOK_URL": "https://x.test/a"}
-    [en] = notifiers_from_env(env, lang="en")
-    assert isinstance(en, SlackNotifier)
+def test_the_notice_language_picks_the_slack_wording() -> None:
+    [only] = notifiers_from_env({"SLACK_WEBHOOK_URL": "https://x.test/a"})
+    assert isinstance(only, SlackNotifier)
     with FakeWebhook() as hook:
-        [ja] = notifiers_from_env({"SLACK_WEBHOOK_URL": hook.url("/s")}, lang="ja")
-        ja.send(make_notice())
-        [req] = hook.requests_to("/s")
-    assert "製品" in req.json()["text"]
+        [slack] = notifiers_from_env({"SLACK_WEBHOOK_URL": hook.url("/s")})
+        slack.send(make_notice(lang="ja"))
+        slack.send(make_notice(lang="en"))
+        ja, en = hook.requests_to("/s")
+    assert "製品" in ja.json()["text"]
+    assert "Product" in en.json()["text"]
+    assert "製品" not in en.json()["text"]
 
 
 def test_repr_does_not_show_the_url_or_the_key() -> None:

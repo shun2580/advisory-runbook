@@ -11,7 +11,7 @@ that calls these parts; this page describes the parts.
 ```python
 from advisory_runbook.notify import Notice, NotifyError, Notifier, notifiers_from_env
 
-notifiers = notifiers_from_env(os.environ, lang="ja")   # [] when no destination is set up
+notifiers = notifiers_from_env(os.environ)   # [] when no destination is set up
 for notifier in notifiers:
     try:
         notifier.send(notice)          # one request, no retry
@@ -23,13 +23,14 @@ for notifier in notifiers:
   `failure_issue` | `failure_renotify`), `event_key`, `product`, `version` (for `new_cve` and
   `advisory_update`, their subject), `title` (one line, made by the script), `cves`
   (`(CVE id, the source's own severity word or None)`), `needs_review`, `issue_url`,
-  `generated_at` (timezone-aware; a naive value raises `ValueError`).
+  `generated_at` (timezone-aware; a naive value raises `ValueError`), `lang` (`"ja"` | `"en"`).
 - `Notifier`: `name` (`"slack"` | `"generic"`) and `send(notice)`.
-- `notifiers_from_env(environ, *, lang="ja", timeout=10.0)`: Slack first, then generic, each only
+- `notifiers_from_env(environ, *, timeout=10.0)`: Slack first, then generic, each only
   if its URL is set. A value that is empty or only spaces counts as not set.
-- `lang` (`"ja"` | `"en"`) changes only the wording of the Slack text. The generic JSON has no
-  prose and does not depend on it. The title comes in already written (by whoever builds the
-  `Notice`), so it is in the language they chose.
+- `Notice.lang` changes only the wording of the Slack text. The generic JSON has no prose and
+  does not depend on it. `title` comes in already written (by whoever builds the `Notice`, in
+  the same language); this part only escapes it and puts it in the message. A notifier keeps no
+  language of its own, so one run can send notices in either language.
 
 ## 2. Rules that hold for every destination
 
@@ -72,7 +73,7 @@ workspace: send a title containing `@here` and `<!channel>` and see that nobody 
 used, not Block Kit: the message is five short lines, there is nothing to lay out, and the text
 field is the one field every Slack client and notification shows.
 
-Example (`lang="en"`, kind `issue_created`):
+Example (`Notice.lang = "en"`, kind `issue_created`):
 
 ```text
 [advisory-runbook] A runbook issue was created
