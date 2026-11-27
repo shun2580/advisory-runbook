@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "mode": "release",
+  "generated_at": "2026-11-27T01:30:00Z",
+  "today": "2026-11-27",
+  "exit_code": 0,
+  "state_written": false,
+  "products": {
+    "nginx": {
+      "status": "ok",
+      "initialized": false,
+      "events": 1,
+      "recorded_releases": null,
+      "recorded_advisories": null,
+      "failure_stage": null,
+      "failure_reason": null
+    }
+  },
+  "events": [
+    {
+      "kind": "new_release",
+      "product": "nginx",
+      "release": {
+        "product": "nginx",
+        "version": "1.30.3",
+        "series": "1.30",
+        "released_on": "2026-06-17",
+        "has_security_fix": true,
+        "advisory_ids": [
+          "CVE-2026-42055",
+          "CVE-2026-48142"
+        ],
+        "cve_ids": [
+          "CVE-2026-42055",
+          "CVE-2026-48142"
+        ],
+        "evidence_urls": [
+          "https://raw.githubusercontent.com/nginx/nginx/stable-1.30/docs/xml/nginx/changes.xml"
+        ],
+        "retrieved_at": "2026-11-27T01:30:00Z",
+        "needs_review": false,
+        "review_reasons": []
+      },
+      "advisories": [
+        {
+          "product": "nginx",
+          "advisory_id": "CVE-2026-42055",
+          "cve_ids": [
+            "CVE-2026-42055"
+          ],
+          "severity": null,
+          "affected_versions": [
+            "1.13.10-1.31.1"
+          ],
+          "fixed_versions": [
+            "1.31.2",
+            "1.30.3"
+          ],
+          "no_fix_stated": false,
+          "title": "Buffer overflow in the ngx_http_proxy_v2_module and ngx_http_grpc_module",
+          "workaround": null,
+          "evidence_text": "a heap memory buffer overflow might occur in a worker process when using a configuration with \"ignore_invalid_headers off;\" and \"large_client_header_buffers\" with large configured values when proxying a specially crafted request to HTTP/2 or gRPC backend, allowing an attacker to cause worker process memory corruption or segmentation fault in a worker process (CVE-2026-42055). Thanks to Mufeed VH of Winfunc Research.",
+          "evidence_urls": [
+            "https://nginx.org/en/security_advisories.html",
+            "https://my.f5.com/manage/s/article/K000161584",
+            "https://raw.githubusercontent.com/nginx/nginx/master/docs/xml/nginx/changes.xml"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        },
+        {
+          "product": "nginx",
+          "advisory_id": "CVE-2026-48142",
+          "cve_ids": [
+            "CVE-2026-48142"
+          ],
+          "severity": null,
+          "affected_versions": [
+            "0.3.50-1.31.1"
+          ],
+          "fixed_versions": [
+            "1.31.2",
+            "1.30.3"
+          ],
+          "no_fix_stated": false,
+          "title": "Buffer overread in the ngx_http_charset_module",
+          "workaround": null,
+          "evidence_text": "a heap memory buffer overread might occur in a worker process while handling a specially sent response with decoding from UTF-8 via the \"charset_map\" directive, allowing an attacker to cause a limited disclosure of worker proccess memory or segmentation fault in a worker process (CVE-2026-48142). Thanks to Han Yan of Xiaomi and p4p3r of CYBERONE.",
+          "evidence_urls": [
+            "https://nginx.org/en/security_advisories.html",
+            "https://my.f5.com/manage/s/article/K000161585",
+            "https://raw.githubusercontent.com/nginx/nginx/master/docs/xml/nginx/changes.xml"
+          ],
+          "needs_review": false,
+          "review_reasons": []
+        }
+      ],
+      "series": {
+        "series": "1.30",
+        "support": "supported",
+        "ends_on": null,
+        "days_until_end": null,
+        "ending_soon": false
+      },
+      "review_note": null
+    }
+  ],
+  "ending_series": [],
+  "notes": []
+}
