@@ -105,3 +105,13 @@
 | `validate.validate_for_input(claude_input, urls, raw)` | 上と同じ。`claude_input` を作り済みのとき用 |
 | `rules.load_rules(dir)` | ルール集を読む。形が崩れていれば `RulesError` |
 | `RuleSet.unverified(product, commands)` | 一覧に無いコマンドを返す(目印を付ける対象) |
+
+## 5. スキルに渡す JSON Schema(`--json-schema`)
+
+`output.output_json_schema()` が、`RunbookOutput` のモデルから 1 つの文字列(詰めた JSON・鍵は昇順)を作る。モデルから作るので、欄名・固定語・必須の欄がモデルとずれることは無い。
+
+- どのオブジェクトにも `"additionalProperties": false`(モデルが知らぬ欄を許さぬのと同じ)と、`required`(全欄)が付く。`where`・`verdict` は `enum`。`needs_review` は `boolean`、`review_reason` は文字列か `null`、`evidence_urls` は 1 件以上(`minItems: 1`)、空白だけの文字列は不可(`minLength: 1`・`pattern: \S`)。
+- 深刻度・影響バージョン・修正バージョンの欄は Schema にも無い。
+- `$ref` は展開してあり(`$defs` なし)、説明文(`title`・`description`)は付けない。
+- Schema は答えの形を絞るだけで、**検証(§2)の代わりにはならない**。スクリプトは Schema が効いたことを信じず、返ってきた物をすべて検証する。`cve_id` の形(`CVE-YYYY-NNNN…`)・`command` が 1 行であること・引用の照合など、Schema に出ぬ規則は検証だけが見る。
+

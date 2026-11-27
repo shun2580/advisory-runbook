@@ -21,7 +21,8 @@ the skill used in Japanese or in English.
 
 from __future__ import annotations
 
-from typing import Annotated, Final, Literal
+import json
+from typing import Annotated, Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -118,3 +119,51 @@ class RunbookOutput(_Model):
     """The whole document: one entry per CVE that was handed in."""
 
     cves: tuple[CveRunbook, ...]
+
+
+def _inline_refs(node: Any, defs: dict[str, Any]) -> Any:
+    """Replace every ``{"$ref": "#/$defs/X"}`` by the definition it names (no recursion here)."""
+    if isinstance(node, dict):
+        ref = node.get("$ref")
+        if isinstance(ref, str):
+            name = ref.rsplit("/", 1)[-1]
+            return _inline_refs(defs[name], defs)
+        return {k: _inline_refs(v, defs) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_inline_refs(v, defs) for v in node]
+    return node
+
+
+def _bare(node: Any) -> Any:
+    """Drop ``title`` and ``description`` from every schema node (they are prose for readers of
+    the Python models, not part of the shape). Property *names* are left alone."""
+    if isinstance(node, dict):
+        out: dict[str, Any] = {}
+        for key, value in node.items():
+            if key in ("title", "description"):
+                continue
+            if key == "properties" and isinstance(value, dict):
+                out[key] = {name: _bare(sub) for name, sub in value.items()}
+            else:
+                out[key] = _bare(value)
+        return out
+    if isinstance(node, list):
+        return [_bare(v) for v in node]
+    return node
+
+
+def output_json_schema() -> str:
+    """The JSON Schema of ``RunbookOutput`` as one compact string (for ``--json-schema``).
+
+    It is made from the models, so it cannot drift from them: every object has
+    ``"additionalProperties": false`` (the models forbid unknown fields), the required fields
+    are listed, ``where`` and ``verdict`` are enumerations, and the non-blank / at-least-one
+    constraints are kept. ``$ref`` is expanded in place so the schema is one self-contained
+    object; the prose (``title``, ``description``) is left out. Keys are sorted and the text is
+    compact: the same models give the same string. The schema only shapes the answer;
+    ``validate`` still checks everything (the schema is not trusted to have been applied).
+    """
+    schema = RunbookOutput.model_json_schema(mode="validation")
+    defs: dict[str, Any] = schema.pop("$defs", {})
+    flat = _bare(_inline_refs(schema, defs))
+    return json.dumps(flat, ensure_ascii=False, sort_keys=True, separators=(",", ":"))

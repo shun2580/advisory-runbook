@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 from collections.abc import Callable
 from typing import Any
 
@@ -13,6 +14,7 @@ from advisory_runbook.runbook.output import (
     VERDICT_VALUES,
     WHERE_VALUES,
     RunbookOutput,
+    output_json_schema,
 )
 from tests.output_samples import cve_entry, document, dump
 
@@ -219,3 +221,95 @@ def test_the_good_sample_is_not_changed_by_the_helpers() -> None:
 def test_text_that_is_not_the_document_is_refused(text: str) -> None:
     with pytest.raises(ValidationError):
         RunbookOutput.model_validate_json(text)
+
+
+# ---------------------------------------------------------------------------
+# the JSON Schema handed to ``--json-schema``
+# ---------------------------------------------------------------------------
+
+
+def _schema() -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads(output_json_schema())
+    return loaded
+
+
+def _objects(node: Any) -> list[dict[str, Any]]:
+    """Every schema node that describes an object, however deep."""
+    found: list[dict[str, Any]] = []
+    if isinstance(node, dict):
+        if node.get("type") == "object":
+            found.append(node)
+        for value in node.values():
+            found.extend(_objects(value))
+    elif isinstance(node, list):
+        for value in node:
+            found.extend(_objects(value))
+    return found
+
+
+def test_the_schema_is_one_self_contained_json_object() -> None:
+    text = output_json_schema()
+    assert json.loads(text)["type"] == "object"
+    assert "$ref" not in text
+    assert "$defs" not in text
+    assert "\n" not in text
+    assert output_json_schema() == text  # the same models give the same string
+
+
+def test_every_object_in_the_schema_refuses_unknown_fields() -> None:
+    objects = _objects(_schema())
+    assert len(objects) == 6  # document, cve, check_items, condition, command, criterion
+    assert all(o["additionalProperties"] is False for o in objects)
+
+
+def test_the_schema_names_exactly_the_fields_of_the_models() -> None:
+    schema = _schema()
+    assert set(schema["properties"]) == {"cves"}
+    assert schema["required"] == ["cves"]
+    cve = schema["properties"]["cves"]["items"]
+    assert set(cve["properties"]) == set(cve["required"])
+    assert set(cve["properties"]) == {
+        "cve_id",
+        "conditions",
+        "needs_review",
+        "review_reason",
+        "check_items",
+        "commands",
+        "criteria",
+        "evidence_urls",
+    }
+    assert set(cve["properties"]["check_items"]["properties"]) == {"codebase", "runtime"}
+    assert set(cve["properties"]["conditions"]["items"]["properties"]) == {"quote", "summary"}
+    command = cve["properties"]["commands"]["items"]
+    assert set(command["properties"]) == {"command", "purpose", "where"}
+    assert set(cve["properties"]["criteria"]["items"]["properties"]) == {"condition", "verdict"}
+
+
+def test_the_schema_has_no_field_for_severity_or_versions() -> None:
+    text = output_json_schema()
+    for word in ("severity", "affected", "fixed", "version", "urgency", "priority"):
+        assert word not in text
+
+
+def test_the_schema_carries_the_fixed_words_and_the_limits_of_the_models() -> None:
+    cve = _schema()["properties"]["cves"]["items"]
+    command = cve["properties"]["commands"]["items"]["properties"]
+    criterion = cve["properties"]["criteria"]["items"]["properties"]
+    assert tuple(command["where"]["enum"]) == WHERE_VALUES
+    assert tuple(criterion["verdict"]["enum"]) == VERDICT_VALUES
+    assert cve["properties"]["needs_review"]["type"] == "boolean"
+    assert cve["properties"]["evidence_urls"]["minItems"] == 1
+    assert cve["properties"]["conditions"]["items"]["properties"]["quote"]["minLength"] == 1
+    reason = cve["properties"]["review_reason"]["anyOf"]
+    assert {"type": "null"} in reason
+
+
+def test_a_good_document_has_only_the_fields_the_schema_lists() -> None:
+    schema = _schema()
+    cve_schema = schema["properties"]["cves"]["items"]
+    entry = cve_entry()
+    assert set(entry) == set(cve_schema["properties"])
+    assert set(entry["check_items"]) == set(cve_schema["properties"]["check_items"]["properties"])
+    for field in ("conditions", "commands", "criteria"):
+        item_schema = cve_schema["properties"][field]["items"]
+        assert set(entry[field][0]) == set(item_schema["properties"])
