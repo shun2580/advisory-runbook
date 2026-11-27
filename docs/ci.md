@@ -1,0 +1,315 @@
+# CI(GitHub Actions)の実物の確かめ
+
+GitHub Actions で定期実行・手動実行を動かすために、Claude Code の入れ方・認証・GitHub の REST API・Slack の Incoming Webhook・自動リンクを、**公式の頁の原文**で確かめた記録。**ここに書いた事は、公式の頁に書かれていたものだけ**で、推測では足していない。公式に書かれていない事は「公式に記述なし」と書き、判定は「実機が要る」にした。
+
+- 確かめた日時: 2026-11-27 16:23〜16:30(JST)
+- 本物の `claude -p` は一度も走らせていない。GitHub の API(`api.github.com`)・Slack・Webhook には一度も送っていない(読んだのは公式の文書の頁と、Claude Code の配布元の署名つきの一覧だけ)。
+- 頁の字は**すべて原文**で読んだ(要約を経た所は無い)。`docs/claude-invocation.md` の `[doc要約]` に当たる印は、この文書には無い。
+- 公式の文書に無い事は、ブログ・Q&A サイトなどの二次情報を根拠にしていない(本文の上限の字数で、二次情報が 65,536 と言っていることだけは 3 節に書いたが、根拠には使っていない)。
+
+## 出典の読み方
+
+| 記号 | 意味 |
+| --- | --- |
+| `[doc:頁名]` | `code.claude.com/docs/en/<頁名>.md`(公式の文書の Markdown 原本)の文言どおり |
+| `[gh-docs:路]` | `docs.github.com` の頁の原本(公式リポジトリ `github/docs` の `content/<路>.md` または `data/reusables/…`)の文言どおり。`{% … %}` は文書の生成用の記法 |
+| `[gh-page:路]` | `docs.github.com/en/<路>` の描画された頁を、手元で HTML から字だけにした物。REST の各口の頁はこの形でしか読めない(原本は生成物) |
+| `[slack:路]` | `docs.slack.dev/<路>` の描画された頁を、同じく字だけにした物 |
+| `[script]` | 公式の配布元 `https://claude.ai/install.sh` の中身を**読んだ**(走らせてはいない)。文書の頁の文言ではない |
+| `[手元]` | この開発機で実際に実行して確かめた(読むだけの実行。Claude は呼んでいない) |
+
+判定は次の 3 つ。
+
+- **確かめた**: 公式の頁(または `[手元]`)で確かめた
+- **実機が要る**: 本物の GitHub・本物の `claude` を動かさねば確かめられぬ。末尾の「実機が要る項目の一覧」に載せ、`docs/first-run.md` の手順で確かめる
+- **方法が無い**: 公式の方法が無い
+
+## 1. 判定の表
+
+| # | 項目 | 判定 | 結論(1 行) |
+| --- | --- | --- | --- |
+| 1a | CI の Linux に Claude Code を入れる正式な方法 | 確かめた | ネイティブのインストーラー `curl -fsSL https://claude.ai/install.sh \| bash`(Linux 向けに文書にある)。npm 版(`@anthropic-ai/claude-code`・Node.js 22 以上)と apt・dnf・apk もある。GitHub Actions 用の公式 action `anthropics/claude-code-action` もあるが、使わない(2 節) |
+| 1b | 版を 2.1.332 に固定できるか | 確かめた(入れた結果は**実機が要る**) | インストーラーに版を渡せる: `curl -fsSL https://claude.ai/install.sh \| bash -s 2.1.332`。入ったあとの `claude --version` は渡した版そのままを出すと文書にある。2.1.332 の署名つき一覧(manifest)が配布元にあることを `[手元]` で確かめた |
+| 1c | 自動更新で版が動くか | 確かめた | ネイティブ版は既定で裏で自動更新する。`DISABLE_UPDATES=1` で更新の全経路を止められる(`DISABLE_AUTOUPDATER=1` は背景の更新だけ)。**ただし `claude.py` が子に渡す環境には、今この 2 つが入らない**(2 節の決め T0-2) |
+| 1d | 入れた実体の改ざん検査 | 確かめた | 版ごとの manifest に各プラットフォームの SHA256 があり、manifest は Anthropic の GPG 鍵で署名される。手順は文書にあり、`[手元]` で 2.1.332 の署名が通ることを確かめた(2 節) |
+| 2a | `CLAUDE_CODE_OAUTH_TOKEN` で CI の認証ができるか | 確かめた(`claude.py` を通した動作は**実機が要る**) | 「CI やスクリプト向け」と文書にある。`claude setup-token` で作る 1 年のトークン。サブスクリプション(Pro/Max/Ultra/Team/Enterprise)が要る |
+| 2b | `ANTHROPIC_API_KEY` で CI の認証ができるか | 確かめた(同上) | `-p` では「あれば常に使われる」。API の課金になる |
+| 2c | `runbook/claude.py` が 2 つのどちらでも子に渡すか | 確かめた(コードを読んだ) | 渡す。両方とも空でなければ**両方**渡し、その場合は API キーが勝つ(下の優先順位)。部品は、空の値は渡さない |
+| 2d | Bedrock・Vertex・Foundry | 確かめた | 認証の優先順位の最上位。環境変数 `CLAUDE_CODE_USE_BEDROCK` などで選ぶ。`claude.py` は既定では渡さず `pass_env_names` で渡す作りのまま(README へ) |
+| 3a | CI の `HOME` に利用者の設定が無い前提でよいか | **方法が無い**(公式に記述なし) | GitHub のホステッドランナーが「毎回まっさらな環境」と書いた公式の頁を、調べた範囲で見つけられなかった。前提にしない(3 節の決め T0-4) |
+| 3b | `CLAUDE_CONFIG_DIR` で空の置き場を指す | 確かめた(効き方は**実機が要る**) | 「設定・セッション履歴・プラグインはこの下に保存される」と文書にある。CI の認証は環境変数のトークンなので、置き場が空でも認証は失われない(文書) |
+| 3c | 起動の記録の検査(`docs/claude-invocation.md` 10 節)が CI でも同じに効くか | 確かめた(コードを読んだ) | 検査は `claude` の出力の `system/init` などを読むだけで、環境(`HOME`・`CLAUDE_CONFIG_DIR`)に依らない。CI でも同じに効く |
+| 4a | Issue の作成・本文の編集・コメント・ラベル・一覧・閉じる、の各口 | 確かめた | 3 節の表。すべて `Issues` の write(読む口は read)で足りる |
+| 4b | `GITHUB_TOKEN` に要る権限 | 確かめた(`git push` の分は**実機が要る**) | Issue・コメント・ラベルの口は `issues: write` だけ。ほかの権限は要らない(`metadata: read` は常に付く)。記録のブランチへの `git push` に `contents: write` で足りるかは、REST ではないので文書で確かめられぬ |
+| 4c | 本文の上限(65,536 字) | **方法が無い**(公式に記述なし) | 公式の頁(Issue・コメントの口・書式の頁)に上限の字数の記述が無い。65,536 は二次情報でしか見ておらず、確かめられていない。実機が要る |
+| 4d | ラベルを付ける・Issue を作る時の権限の落とし穴 | 確かめた | Issue の作成・更新で、`labels` は「push 権限のある者だけが付けられ、無ければ**黙って捨てられる**」と文書にある(3 節) |
+| 5 | Slack の Incoming Webhook | 確かめた | 4 節 |
+| 6a | `#番号`・`GH-番号`・`owner/repo#番号`・URL・コミットの hash の自動リンク | 確かめた | 5 節の表 |
+| 6b | `@名前` のメンション | 確かめた | 通知が飛ぶ。**本文の編集で足した場合も通知が飛ぶ**(5 節) |
+| 6c | コードブロック・インラインコードの中では自動リンク・メンションが働かぬか | **方法が無い**(公式に記述なし)→ 実機が要る | 公式の頁は「バッククォートの中の字は整形されない」としか書かず、自動リンク・メンションが働かぬとは書いていない(5 節) |
+| 7a | php-src の GHSA を #01 で手元から取れたか | 確かめた | 取れた(認証なし・HTTP 200・83 件・1 頁・838 KB・`Link` ヘッダ無し)。`docs/sources.md` 1-2 節 |
+| 7b | 未認証の回数制限と `GITHUB_TOKEN` の差 | 確かめた | 認証なし 60 回/時間(IP 単位)、`GITHUB_TOKEN` 1,000 回/時間/リポジトリ(6 節) |
+| 7c | 他のリポジトリ(php-src)の公開分を、この repo の `GITHUB_TOKEN` で読めるか | 実機が要る | 公式の頁は「公開分だけなら認証も権限も要らない」とだけ書く。別のリポジトリへ向けて、このリポジトリの token を付けた時の応答は書かれていない(6 節) |
+
+## 2. Claude Code を CI に入れる(項目 1)
+
+### 公式の方法(確かめた)
+
+- **ネイティブのインストーラー**(推奨の経路)`[doc:setup]`:
+
+  ```bash
+  curl -fsSL https://claude.ai/install.sh | bash
+  ```
+
+  版を指定する形も、同じ頁の「Install a specific version」にある `[doc:setup]`:
+
+  ```bash
+  curl -fsSL https://claude.ai/install.sh | bash -s 2.1.89
+  ```
+
+  同頁の字: "To confirm which version installed, run `claude --version`: the command prints the exact version you passed, such as `2.1.89 (Claude Code)`."
+- **npm**: `npm install -g @anthropic-ai/claude-code@latest`。Node.js 22 以上が要る(古い Node は `EBADENGINE` の警告で続行する)。同じネイティブのバイナリが入る `[doc:setup]`。版を固定する書き方(`@<版>`)は頁に書かれていない(例は `@latest` のみ。npm 一般の書き方としては成り立つが、公式の頁の文言ではない)。
+- **Linux のパッケージマネージャー**(apt・dnf・apk)は、チャネル(`stable` と `latest`)ごとのリポジトリで、版の固定は文書に無い `[doc:setup]`。
+- **GitHub Actions の公式 action** `anthropics/claude-code-action`: 頁の入力の表(「most commonly used inputs」)に、Claude Code の版を指す入力は無い(全入力は別リポジトリの `docs/usage.md` で、そこは読んでいない)`[doc:github-actions]`。この action は `@claude` のメンションや PR のレビューを動かす物で、`claude -p` の引数と環境を呼ぶ側が 1 つずつ決める本ツールの作り(`docs/claude-invocation.md` 10 節)とは合わない。**使わず、CLI を直接入れる**。
+
+### 版の固定(確かめた事と、実機が要る事)
+
+`[script]` `install.sh` を読んだ結果(文書の頁には無い事。走らせてはいない):
+
+- 引数は `stable`・`latest`・`X.Y.Z(-接尾辞)` の形だけを受け、ほかは使い方を出して終わる。
+- 引数が版でも、まず**最新の版のバイナリ**を取って(`.../claude-code-releases/latest`)SHA256 を照らし、その `claude install <版>` を実行して、指定の版を入れる(「最新の installer が最も新しいので」とコメントにある)。
+- 配布元は `https://downloads.claude.ai/claude-code-releases`。
+
+`[手元]` 確かめたこと(2026-11-27 16:24、読むだけ):
+
+- `https://downloads.claude.ai/claude-code-releases/2.1.332/manifest.json` と `manifest.json.sig` が HTTP 200 で取れる。manifest の `version` は `2.1.332`、`buildDate` は `2026-11-24T21:00:12Z`、プラットフォームは `linux-x64`・`linux-arm64`・`linux-x64-musl`・`linux-arm64-musl`・`darwin-*`・`win32-*`。
+- `linux-x64` の `checksum`(SHA256)は `a2df1f41bb00250992926420d0063f89b127cb81abdd284dbefb80c50ff1d026`、`size` は 402325736。
+- 配布元の公開鍵(`https://downloads.claude.ai/keys/claude-code.asc`)を、使い捨ての `GNUPGHOME` に取り込み、フィンガープリントが文書の `31DD DE24 DDFA B679 F42D  7BD2 BAA9 29FF 1A7E CACE` と一致することを見た。manifest の署名は `Good signature from "Anthropic Claude Code Release Signing <security@anthropic.com>"`(署名の日時 2026-11-25 06:25 JST)。文書にある「`WARNING: This key is not certified with a trusted signature!`」も同じに出た(文書が「想定どおり」と書く警告)。
+- 取った時点の `latest` は `2.1.332`、`stable` は `2.1.326`。
+
+署名の検査の手順は `[doc:setup]` の「Binary integrity and code signing」。文書の字: "Each release publishes a `manifest.json` containing SHA256 checksums for every platform binary. The manifest is signed with an Anthropic GPG key, so verifying the signature on the manifest transitively verifies every binary it lists." 入れたバイナリの検査は、同頁の字 "To verify an installed native binary instead, run the command against `~/.local/share/claude/versions/VERSION`" のとおり、`~/.local/share/claude/versions/2.1.332` の SHA256 と manifest の `platforms.linux-x64.checksum` を比べる。
+
+**実機が要る**: ホステッドランナー(ubuntu)で上の入れ方をして、(1)`claude --version` が `2.1.332 (Claude Code)` になること、(2)`~/.local/share/claude/versions/2.1.332` の SHA256 が上の `checksum` と一致すること、(3)ランナーの `PATH` に `~/.local/bin` を足さねば `claude` が見つからぬこと(文書: ランチャーは `~/.local/bin/claude`)。
+
+### 自動更新(確かめた)
+
+- ネイティブの入れ方は、既定で裏で更新する `[doc:setup]`。更新を止める環境変数は `DISABLE_AUTOUPDATER`(背景の更新だけ。手動の `claude update`・`claude install` は動く)と `DISABLE_UPDATES`("block all updates including manual `claude update` and `claude install`")`[doc:env-vars]`。設定ファイルの `env` に書く形も文書にあるが、`--restricted` は user・project・local の設定ファイルを無視する(`docs/claude-invocation.md` 2 節)ので、設定ファイルでは止められない。
+- 環境変数は、`claude.py` が子に渡す環境の名前の集合(`PATH`・`HOME`・ログインの 4 つ・固定の 2 つ・`pass_env_names`)に**入っていない**。CLI の引数にも `pass_env_names` を渡す口が無い(`src/advisory_runbook/runbook/claude.py`・`cli.py` を読んだ)。つまり、ジョブの環境に `DISABLE_UPDATES=1` を書いても、子の `claude` には届かない。
+
+### 決め(正確さを落とさぬ側)
+
+- **T0-1(入れ方)**: ジョブで `curl -fsSL https://claude.ai/install.sh | bash -s 2.1.332` を使う(文書にある経路)。版は workflow の 1 か所(環境変数 `CLAUDE_CODE_VERSION`)に書く。インストーラーの本文は版ではなく流動する(最新を指す)ので、**入れた後に必ず検査する**: `claude --version` が `2.1.332 (Claude Code)` でなければ、Claude を呼ばず失敗にする。可能なら続けて、`~/.local/share/claude/versions/2.1.332` の SHA256 を、署名を確かめた manifest の `linux-x64` の値と比べる(署名の手順は上)。インストーラーを使わず、配布元から直接バイナリを取る方法は、URL の形が文書の頁に無い(`[script]` の読みだけ)ので採らない。npm 版も、版の固定の書き方が頁に無いので採らない。
+- **T0-2(更新を止める)**: 版が実行中に動かぬよう、子の `claude` に `DISABLE_UPDATES=1`(インストール後)が届く必要がある。今は届かぬので、**`claude.py` の `FIXED_ENV` に足す(または `pass_env_names` を渡す口を作る)必要がある**。`claude.py` は別の持ち主の物なので、ここでは直さず、報告に書く。直るまでの代わり: 走らせた記録(`RunRecord`)の `claude --version` が毎回 2.1.332 であることを、ジョブの最後に検査する(版がずれていたら失敗)。
+
+## 3. CI の認証と設定の置き場(項目 2・3)
+
+### 公式の記述(確かめた)
+
+認証の優先順位 `[doc:authentication]`(番号は文書のまま。上が勝つ):
+
+1. クラウド経由(`CLAUDE_CODE_USE_BEDROCK`・`CLAUDE_CODE_USE_VERTEX`・`CLAUDE_CODE_USE_FOUNDRY`)
+2. `ANTHROPIC_AUTH_TOKEN`
+3. `ANTHROPIC_API_KEY`: "In non-interactive mode (`-p`), the key is always used when present."
+4. `apiKeyHelper` の出力
+5. `CLAUDE_CODE_OAUTH_TOKEN`: "A long-lived OAuth token generated by `claude setup-token`. Use this for CI pipelines and scripts where browser login isn't available."
+6. Anthropic のプロファイル・連携の認証
+7. `/login` のサブスクリプションの OAuth
+
+- `claude setup-token`: "generate a one-year OAuth token"。トークンは端末に表示されるだけで保存されない。サブスクリプション(Pro・Max・Ultra・Team・Enterprise)が要る。"It can only make model requests, so it can't establish Remote Control sessions or fetch claude.ai connectors. MCP servers you configure locally still work." `[doc:authentication]`
+- `ANTHROPIC_API_KEY` が環境にあると、サブスクリプションではなくこのキーの課金になる `[doc:env-vars]`。
+- `--bare` は `CLAUDE_CODE_OAUTH_TOKEN` を読まぬ `[doc:authentication]`。本ツールは `--bare` を使わない(`docs/claude-invocation.md` 5 節)。
+- GitHub Actions の公式の頁(`[doc:github-actions]`)も、シークレットを `ANTHROPIC_API_KEY`(Claude Console のキー)か `CLAUDE_CODE_OAUTH_TOKEN`(`claude setup-token` で作る)の名で置く形を示す。同頁: "an OAuth token is tied to the subscription of the person who ran `claude setup-token`"(複数のリポジトリで共有するなら API キーを勧める)。
+- `CLAUDE_CONFIG_DIR`: "Override the configuration directory (default: `~/.claude`). All settings, session history, and plugins are stored under this path." `[doc:env-vars]`。認証の資格情報も、この置き場の下の `.credentials.json` に置かれる `[doc:authentication]`(環境変数のトークンを使う CI では使われない)。
+
+### `claude.py` の読み(確かめた)
+
+`src/advisory_runbook/runbook/claude.py` の `build_env`: `PATH`・`HOME` は必須(無ければ走らせず失敗)。`CLAUDE_CODE_OAUTH_TOKEN`・`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CONFIG_DIR` は、**空でない値で設定されているときだけ**子に渡す。Actions の `env: X: ${{ secrets.X }}` は、シークレットが無ければ空文字になるので、渡されない(空の値は無視される)。よって、片方だけを設定した CI では、設定した方だけが子に届く。両方設定すると両方が届き、優先順位で API キーが勝つ。
+
+### 決め(正確さを落とさぬ側)
+
+- **T0-3(認証)**: `CLAUDE_CODE_OAUTH_TOKEN` と `ANTHROPIC_API_KEY` は、**どちらか 1 つだけ**設定されている前提とする(仕様どおり)。**両方が設定されていたら、Claude を呼ばず失敗にする**(理由: 黙って API キーが勝ち、利用者がサブスクリプションのつもりでいても API の課金になるため)。メッセージはシークレットの**名前**だけで、値を出さない。`ANTHROPIC_AUTH_TOKEN` は workflow で設定しない。両方とも無いときは、`scheduled.py` の `LOGIN_SECRETS` の検査のとおり、Claude を呼ばず失敗にする(取得と検知は走らせる)。
+- **T0-4(設定の置き場)**: ジョブで `CLAUDE_CONFIG_DIR` に、**そのジョブのために作った空のディレクトリ**(`$RUNNER_TEMP` の下・利用者だけが読み書きできる権限)を指す。`HOME` は変えない(`claude.py` が必須とし、ネイティブのランチャーは `~/.local/bin` にある)。ホステッドランナーの `HOME` が空である前提には頼らない(公式の頁に無い)。トークンは環境変数で渡すので、置き場が空でも認証は失われない(上の文書)。この置き場は、記録(`--record-dir`)の置き場とは別にする。
+- **T0-5(起動の記録の検査)**: `docs/claude-invocation.md` 10 節の検査(`tools`・`mcp_servers`・`plugins`・`plugin_errors`・`tool_use`・`permission_denials`・hook のイベント)は、CI でも**そのまま**効かせる(緩めない)。CI の追加の利点: トークンでは claude.ai の接続が取得されない(上の文書)ので、`mcp_servers` は空になりやすい。ただし空になることの確認は、`claude.py` の検査が毎回する。
+
+## 4. Slack の Incoming Webhook(項目 5)
+
+出典: <https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks>・<https://docs.slack.dev/messaging/formatting-message-text>・<https://docs.slack.dev/apis/web-api/rate-limits>・<https://docs.slack.dev/reference/methods/chat.postMessage>・<https://docs.slack.dev/reference/block-kit/blocks/section-block>(すべて `[slack]`。2026-11-27 16:26〜16:27)。
+
+| 事 | 公式の文言 | 判定 |
+| --- | --- | --- |
+| 送る形 | `POST https://hooks.slack.com/services/T…/B…/…`・`Content-type: application/json`・本文 `{"text": "Hello, world."}` で足りる。Block Kit(`blocks`)は同じ本文に `text` と並べて足せる | 確かめた |
+| 成功 | "in most cases you'll receive a "HTTP 200" response with a plain text `ok`" | 確かめた |
+| エスケープ | "Slack uses `&`, `<`, and `>` as control characters for special parsing in text objects, so they must be converted to HTML entities": `&` → `&amp;`、`<` → `&lt;`、`>` → `&gt;`。"You shouldn't encode the entire piece of text, as only the specific characters shown above will be decoded for display in Slack." | 確かめた(表の実体は描画された頁の元の HTML で確かめた) |
+| 自動の解析 | 上位の `text` は、`link_names` を渡さなければ自動の解析(`@here`・`#channel` のメンション化)は**既定で無効**。通常の URL はリンクになる(`parse: none` で止められる)。`@everyone` のような字が通知になる危険の例が頁にある | 確かめた |
+| 失敗の応答 | "Incoming webhooks return more expressive errors than our Web API, including more relevant HTTP status codes (like "HTTP 400 Bad Request", "HTTP 403 Forbidden", and "HTTP 404 Not Found")." 名前: `action_prohibited`・`channel_is_archived`・`invalid_payload`("the message text is not properly escaped. The request should not be retried without correction")・`invalid_token`・`no_active_hooks`・`no_service`・`no_service_id`・`no_team`・`no_text`・`posting_to_general_channel_denied`・`team_disabled`・`too_many_attachments`・`user_not_found`・`channel_not_found` | 確かめた(どの名がどのステータスかの対応は頁に無い) |
+| 回数制限 | incoming webhooks は 1 回/秒("Short bursts >1 allowed")。超えると HTTP 429 と `Retry-After`(秒) | 確かめた |
+| 長さ | `chat.postMessage` の頁: `text` は 4,000 字以下を勧め、40,000 字を超えると切られる(`message_truncated`)。section ブロックの `text` は最大 3,000 字。**Incoming Webhook の頁自体には長さの記述が無い** | 確かめた(webhook に同じ値が当たるかは頁に無い) |
+| `text` が無い時 | `no_text`: "the `text` attribute was missing from the payload" | 確かめた。`blocks` だけの本文が通るかは頁に書かれていない |
+| メッセージの削除 | "Incoming webhooks do not allow you to delete a message after it's been posted." | 確かめた |
+| URL は秘密 | "Your webhook URL contains a secret. Don't share it online, including via public version control repositories. Slack actively searches out and revokes leaked secrets." | 確かめた |
+
+### 決め(正確さを落とさぬ側)
+
+- **T0-6(送る形)**: 本文は `{"text": "…"}` の**上位の `text` だけ**(Block Kit は使わない)。`blocks` だけの本文が通るかが頁に無く、`text` が無いと `no_text` で失敗するため。長さは 4,000 字以下に収める(長い要約は切って Issue の URL を残す)。`link_names`・`parse` は渡さない(渡さなければ、メンション化は既定で無効)。
+- **T0-7(エスケープ)**: 題・製品名・版・深刻度の字・URL など、**外から来た字はすべて** `&`(最初に)→ `&amp;`、`<` → `&lt;`、`>` → `&gt;` に置き換えて `text` に入れる。全体を符号化しない。`<` を置き換えるので、`<!channel>`・`<@U…>` などの特別な記法は働かぬ。
+- **T0-8(失敗)**: HTTP 200 で本文が `ok` のときだけ成功。それ以外(4xx・5xx・429・200 でも `ok` 以外・接続の失敗・時間切れ)は失敗として知らせる(`NotifyError`)。理由は 1 行(ステータスと、返ってきた応答の名前だけ。URL は入れない)。再試行はしない(仕様)。429 の `Retry-After` に従って待つことはしない(失敗として次回の再通知の仕組みに任せる)。応答の本文は 1 行目の短い字だけを載せ、URL・秘密を含みうる字を載せない。
+
+## 5. GitHub の自動リンク・メンション(項目 6)
+
+出典: <https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/autolinked-references-and-urls>(`[gh-docs:get-started/writing-on-github/working-with-advanced-formatting/autolinked-references-and-urls]`)・<https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax>(`[gh-docs:…/basic-writing-and-formatting-syntax]`)。2026-11-27 16:25。
+
+### 自動リンク(確かめた)
+
+頁の字: "Within conversations on GitHub, references to issues and pull requests are automatically converted to shortened links." / "Autolinked references are not created in wikis or files in a repository."(Issue の本文・コメントは「conversations」)。
+
+| 書いた字 | 働き(公式の表) |
+| --- | --- |
+| Issue または PR の URL | 短いリンク `#26` になる |
+| `#26` | Issue または PR へのリンク |
+| `GH-26` | 同上 |
+| `jlord/sheetsee.js#26`(`owner/repo#番号`) | 他のリポジトリの Issue または PR へのリンク |
+| コミットの URL | 短い hash のリンク |
+| SHA(例は 40 字) | コミットへのリンク |
+| `jlord@a5c3785…`(`user@SHA`)・`jlord/sheetsee.js@a5c3785…`(`owner/repo@SHA`) | コミットへのリンク |
+| ラベルの URL(同じリポジトリのみ) | ラベルとして表示 |
+
+- **他のリポジトリを指す参照は、相手の Issue に逆向きのリンク(backlink)を作る**: "By default, references generate a backlink. For example, manually linking to an issue in a pull request will automatically generate another link from the issue back to the pull request."(`redirect.github.com` に替えれば避けられる、と同頁にある。URL についての記述)。Claude が書いた字に `owner/repo#5` があれば、他者のリポジトリの Issue に、このツールの Issue への逆リンクが付く可能性がある。
+- 短い hash(7 字など)も SHA として扱われるかは、頁に書かれていない(表の例はすべて 40 字)。**実機が要る**。
+
+### メンション(確かめた)
+
+頁の字: "You can mention a person or team on GitHub by typing @ plus their username or team name. This will trigger a notification and bring their attention to the conversation. **People will also receive a notification if you edit a comment to mention their username or team name.**" / "A person will only be notified about a mention if the person has read access to the repository and, if the repository is owned by an organization, the person is a member of the organization."
+
+- 公開リポジトリでは、読む権限は誰にでもあるので、`@名前` は実在の利用者に通知を飛ばしうる。
+- **編集でも通知が飛ぶ**: Issue の本文を書き換える(失敗用 Issue の本文の更新・分けた本文の足し直し)ときも、メンションが残っていれば通知が飛ぶ。
+
+### コードの中(公式に記述なし)
+
+頁の字は "You can call out code or a command within a sentence with single backticks. The text within the backticks will not be formatted." と、トリプルバッククォートでコードのブロックにする説明だけで、**コードの中で `@名前`・`#番号`・`GH-番号`・`owner/repo#番号` が働かぬとは書いていない**。コードブロックの頁(`creating-and-highlighting-code-blocks`)にも、メンション・自動リンクの記述は無い。バックスラッシュのエスケープも、頁では「Markdown の整形の字」についてだけで(例は `\*`)、`\@`・`\#` が自動リンク・メンションを止めるとは書いていない。
+
+→ **判定: 実機が要る**(本物の GitHub の Issue で、コード内の `#番号`・`@名前` の描画と通知を見る。通知を飛ばさぬよう、自分のアカウント名と自分のリポジトリの番号で試す)。
+
+### 決め(正確さを落とさぬ側)
+
+- **T0-9(本文に入れる前の処理)**: コードブロック・インラインコードの**外**にある `@名前`・`#番号`・`GH-番号`・`owner/repo#番号`・短い hash らしい字(7〜40 字の 16 進)は、働かぬ形にする。働かぬ形は「インラインコードで囲む」(公式が「整形されない」と書く唯一の形)。コードの中にある字は変えない(引用の照合のため。#02 の決め)。コードの中で働かぬかは公式に無いので、`docs/first-run.md` の手動実行で、本物の Issue の描画を見て確かめる(実機が要る)。働いていたら、その時点で引用の置き方を直す(#04)。
+- **T0-10**: 失敗用 Issue の本文を書き換えるとき(編集でも通知が飛ぶ)も、同じ処理を通す。Issue の本文に入れる外から来た字(取得元の題・Claude の文)は、すべて 1 か所の関数を通す。
+
+## 6. GitHub REST API と `GITHUB_TOKEN`(項目 4・7)
+
+出典(`[gh-page]` は REST の頁): <https://docs.github.com/en/rest/issues/issues>・<https://docs.github.com/en/rest/issues/comments>・<https://docs.github.com/en/rest/issues/labels>・<https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps>・<https://docs.github.com/en/rest/security-advisories/repository-advisories>・<https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api>・<https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api>・`[gh-docs:actions/concepts/security/github_token]`・`[gh-docs:actions/tutorials/authenticate-with-github_token]`・`[gh-docs:actions/reference/workflows-and-actions/workflow-syntax]`(permissions の節)・`[gh-docs:actions/reference/workflows-and-actions/events-that-trigger-workflows]`。取得は 2026-11-27 16:24〜16:29。
+
+### 各口と要る権限(確かめた)
+
+「Fine-grained access tokens for …」の欄の字による。`GITHUB_TOKEN` は GitHub App のインストールの access token(IAT)で、各口の頁の対象に "GitHub App installation access tokens" がある(`[gh-docs:actions/concepts/security/github_token]`: "The `GITHUB_TOKEN` secret is a GitHub App installation access token.")。
+
+| やりたい事 | 口 | 要る権限(頁の字) | 備考(頁の字) |
+| --- | --- | --- | --- |
+| Issue の作成 | `POST /repos/{owner}/{repo}/issues` | "Issues" repository permissions (write) | 応答 201。本文のほか `title`(必須)・`labels` など。"Creating content too quickly using this endpoint may result in secondary rate limiting."・"This endpoint triggers notifications."・Issue が無効なら 410。422 は "Validation failed, or the endpoint has been spammed." |
+| Issue の本文の編集・閉じる | `PATCH /repos/{owner}/{repo}/issues/{issue_number}` | "Issues" write **または** "Pull requests" write | `body`・`state`(`open`/`closed`)・`state_reason`・`labels`(置き換え)。応答 200 |
+| Issue の一覧 | `GET /repos/{owner}/{repo}/issues` | "Issues" read(公開リポジトリは認証も不要) | `state`(`open`(既定)・`closed`・`all`)・`labels`("A list of comma separated label names")・`per_page`(最大 100・既定 30)・`page`・`sort`・`direction`・`since`。"Only open issues will be listed."は `state` 既定の説明。**PR も返る**("You can identify pull requests by the `pull_request` key") |
+| コメントの一覧 | `GET /repos/{owner}/{repo}/issues/{issue_number}/comments` | "Issues" read または "Pull requests" read | `per_page`(最大 100)・`page` |
+| コメントの作成 | `POST /repos/{owner}/{repo}/issues/{issue_number}/comments` | "Issues" write または "Pull requests" write | `body`(必須)。通知が飛ぶ。作りすぎると二次の制限 |
+| ラベルの一覧 | `GET /repos/{owner}/{repo}/labels` | "Issues" read または "Pull requests" read | `per_page`(最大 100) |
+| ラベルの作成 | `POST /repos/{owner}/{repo}/labels` | "Issues" write または "Pull requests" write | `name`(必須)・`color`(`#` 抜きの 16 進)・`description`(100 字以下)。既にあれば 422(頁に書かれた 422 の理由は "Validation failed, or the endpoint has been spammed.") |
+| ラベルを足す | `POST /repos/{owner}/{repo}/issues/{issue_number}/labels` | "Issues" write または "Pull requests" write | `labels`("The labels to add to the issue's existing labels") |
+| コメントの編集 | `PATCH /repos/{owner}/{repo}/issues/comments/{comment_id}` | "Issues" write ほか(頁の対応表では「複数の権限、または別の権限でもよい」) | 本ツールは使わぬ見込み(コメントは足すだけ) |
+
+- `permissions-required-for-github-apps` の頁の対応表でも、上の書き込みの口はすべて「Issues」の write に載っている(`POST /repos/{owner}/{repo}/issues`・`PATCH …/issues/{issue_number}`・`POST …/issues/{issue_number}/comments`・`POST …/labels`・`POST …/issues/{issue_number}/labels`)。読む口(`GET …/issues`・`GET …/labels`)は「Issues」の read。
+- **`issues: write` だけで足りる**。`contents: write` は REST の Issue の口には要らない。記録のブランチへの `git push` に使う(下の「実機が要る」)。`pull-requests`・`metadata` を足す必要も、頁の対応表からは見当たらない(`metadata: read` は `GET /repos/{owner}/{repo}` などで必要だが、`GITHUB_TOKEN` には常に付く。この点は頁に明記が無いが、本ツールは Issue の口しか使わぬ)。
+- **write が read を含むか**は、頁に明記が無い(`permissions` の値は `read|write|none`)。ただし公開リポジトリの読み取りは権限なしで通る。非公開のリポジトリで読む口が通るかは、初回の実行で見る(実機が要る)。
+- `permissions` に 1 つでも書くと、書かなかった権限はすべて `none` になる `[gh-docs:actions/reference/workflows-and-actions/workflow-syntax]`("If you specify the access for any of these permissions, all of those that are not specified are set to `none`.")。workflow の既定の権限に頼らず、要る物だけを書く(`issues: write`・`contents: write`)。
+- 組織・リポジトリの設定で `GITHUB_TOKEN` の既定の権限を絞れるが、workflow の `permissions` が最終的に調整する(同頁)。
+
+### ラベルが黙って捨てられる(確かめた・要注意)
+
+Issue の作成: "`labels` … NOTE: Only users with push access can set labels for new issues. Labels are silently dropped otherwise." 更新でも同じ("Without push access to the repository, label changes are silently dropped.")。`GITHUB_TOKEN` が「push 権限」を持つとみなされるか(`issues: write` と `contents: write` を付けたときに)は、頁に書かれていない(実機が要る)。
+
+**決め T0-11**: Issue を作った(更新した)後、**応答の `labels` が望んだ物をすべて含むか**を調べる。足りなければ `POST …/issues/{n}/labels`(Issues write だけで通ると頁にある)で足し、それでも足りなければ失敗として知らせる(黙ってラベル無しの Issue を成功とはしない)。ラベルが無ければ作る(`GET …/labels` → `POST …/labels`)。
+
+### 本文の上限(公式に記述なし)
+
+調べた範囲(Issue・コメント・ラベルの各口の頁、OpenAPI の記述 `github/rest-api-description`、Issue を作る手順の頁)に、本文・コメントの**字数の上限の記述は無い**(`65536`・`65,536` を含む記述の検索で 0 件)。ラベルの `description`(100 字以下)・題(`docs/issue.md` が 256 字とする)以外は書かれていない。65,536 という値は二次情報(コミュニティの議論など)にしか見えず、**確かめられていない**(文字数かバイト数かも不明)。
+
+→ **判定: 実機が要る**。**決め T0-12**: 1 つの本文・コメントは 60,000 バイト(UTF-8)以下に分ける(`docs/issue.md` 7 節の決めと同じ。二次情報の値に届かず、字数でもバイトでも超えない側)。上限に当たって 422 が返れば、失敗として知らせる(黙って切らない)。本物の上限は `docs/first-run.md` では確かめない(大きな本文を本物に送らない)。
+
+### 一覧で照らす(確かめた事)
+
+- ラベルで絞って `state=all` で一覧すれば、閉じた Issue も入る(`state` の取りうる値に `all`)。**検索の API は使わぬ**(仕様のとおり)。`labels` に複数を書いたときの結合(AND か OR か)は頁に書かれていない。本ツールは `advisory-runbook` の 1 つだけで絞る。
+- 頁が増えたら `Link` ヘッダで続きを取る(`per_page` 最大 100)`[gh-docs:rest/using-the-rest-api/best-practices-for-using-the-rest-api]` 系の頁。一覧は PR も返すので `pull_request` の欄があるものは除く。
+
+### 回数の制限(確かめた)
+
+`[gh-docs:data/reusables/rest-api/…]`(`rate-limits-for-the-rest-api` の頁が取り込む部品)の字:
+
+- 認証なし: "The primary rate limit for unauthenticated requests is 60 requests per hour." 認証なしは "associated with the originating IP address, not with the user or application"。
+- `GITHUB_TOKEN`: "The rate limit for `GITHUB_TOKEN` is 1,000 requests per hour per repository."
+- 二次の制限: 同時 100 件まで・"no more than 80 content-generating requests per minute and no more than 500 content-generating requests per hour"(コンテンツを作る口。口によってはもっと低い)・REST の POST・PATCH・PUT・DELETE は 1 件 5 点(1 エンドポイントに 900 点/分)。"These secondary rate limits are subject to change without notice."
+- `[gh-page:rest/using-the-rest-api/best-practices-for-using-the-rest-api]`: "If you are making a large number of `POST`, `PATCH`, `PUT`, or `DELETE` requests, wait at least one second between each request."・二次の制限は 403 または 429(`retry-after` があれば、その秒数のあいだ再試行しない)。
+
+**決め T0-13**: 書き込み(Issue・コメント・ラベルの作成・編集)の間は少なくとも 1 秒あける。403・429 は(`retry-after` を守る再試行をせず)その回の失敗として知らせる(仕様: 再試行しない。二重の作成は印で防ぐので、次回の実行で続きから進む)。
+
+### php-src の GHSA の取得(項目 7)
+
+- #01 の実物(`docs/sources.md` 1-2 節): `GET https://api.github.com/repos/php/php-src/security-advisories?per_page=100&sort=published&direction=desc` を**認証なし**で取り、HTTP 200・83 件・1 頁(`Link` ヘッダ無し)・838 KB(2026-11-27T10:10:42)。100 件を超えれば `Link: rel="next"` で続きを取る(`sources/php.py` は次の頁が `api.github.com` でなければ失敗にする)。
+- 公式の頁(`List repository security advisories`)の字: "This endpoint can be used without authentication or the aforementioned permissions if only public resources are requested." 付けるなら "Repository security advisories" repository permissions (read) の token だが、`GITHUB_TOKEN` に指定できる権限の一覧(`permissions` の値)に、この権限は無い(`security-events` は別の物)。したがって workflow の `permissions` では足せず、公開分の取得は上の「認証も権限も要らない」に頼る。
+- 回数: 認証なしは 60 回/時間(IP 単位)。本ツールの 1 回の実行は GHSA を 1〜数回(100 件ごとに 1 回)・Apache の一覧を 1 回呼ぶ。6 時間おきなら 1 日に数回なので、**回数だけなら認証なしでも足りる**。ただし認証なしの枠は IP 単位で、ホステッドランナーの IP を他の利用者と分け合うかは、調べた公式の頁に書かれていない(`docs/sources.md` 3 節の「共有する」は推測)。分け合うなら他者の呼び出しで枯れうる。
+- `GITHUB_TOKEN` を付ければ 1,000 回/時間/リポジトリ(上)。
+
+**決め T0-14**: CI では php-src の GHSA の取得に `GITHUB_TOKEN` を付ける(`sources/php.py` の `github_token` 引数。`api.github.com` にだけ送る作りで、他のホストへは送らぬ)。付けて 401・403 が返ったら、**認証なしに黙って切り替えず**、製品の取得の失敗として知らせる(失敗用 Issue に載る)。理由: 失敗を隠さぬ側。ただし、他のリポジトリの公開分を、この repo の token で読めるかは公式の頁に無い(実機が要る)ので、初回の実行(`docs/first-run.md`)の PHP の取得の行で確かめる。
+**ここで見つけた事(持ち主へ)**: Apache の一覧の取得(`sources/apache.py` の `LISTING_URL` は `api.github.com`)には token を付ける口が無い。認証なしのまま(上の IP の枠)になる。1 回の実行に 1 回だけなので、直さずに進めてもよいが、同じ決めに揃えるなら `apache.py` にも `github_token` が要る。
+
+## 7. workflow を作る人への前提
+
+公式の頁で確かめた、workflow の挙動(workflow を作るとき、ここを土台にする)。
+
+- **`schedule`**: `[gh-docs:actions/reference/workflows-and-actions/events-that-trigger-workflows]`: "Scheduled workflows will only run on the default branch."・"In a public repository, scheduled workflows are automatically disabled when no repository activity has occurred in 60 days."(「repository activity」に記録のブランチへの commit が入るかは書かれていない。実機が要る)・cron の `@daily` などの別名は使えない(頁に注記あり)。開始の遅れに関する注記もあるが、その部品(`schedule-delay`)の中身は読んでいない。定期実行の通知は「cron の行を最後に変えた利用者」に送られる。
+- **`workflow_dispatch`**: Run workflow のボタンは、workflow のファイルが**デフォルトブランチ**にあるとき出る。入力は `type: choice`(選択肢)・`boolean`・文字などを宣言できる(同頁)。
+- **`GITHUB_TOKEN` による push は、新しい workflow の実行を起こさない**("events triggered by the `GITHUB_TOKEN` will not create a new workflow run"。例外は `workflow_dispatch`・`repository_dispatch`)。記録のブランチへの push が workflow を再起動することは無い。
+- **`permissions`**: 上の 6 節。
+
+## 8. 実機が要る項目の一覧(`docs/first-run.md` の手順に回す物)
+
+| # | 何を確かめるか | 何を見るか(Actions のログ・本物の画面) |
+| --- | --- | --- |
+| R1 | ホステッドランナーに `curl -fsSL https://claude.ai/install.sh \| bash -s 2.1.332` で入り、`claude --version` が `2.1.332 (Claude Code)` になる(2 節) | 入れた直後の検査の行 |
+| R2 | `~/.local/share/claude/versions/2.1.332` の SHA256 が署名を確かめた manifest の `linux-x64` の値(`a2df1f41…d026`)と一致する(2 節) | 検査の行 |
+| R3 | `PATH` に `~/.local/bin` を足せば `claude` が見つかる(2 節) | 検査の行 |
+| R4 | `CLAUDE_CODE_OAUTH_TOKEN`(または `ANTHROPIC_API_KEY`)だけで、`claude.py` が組む引数(`--restricted` と `--plugin-dir` など)の `claude -p` が認証できる。公式の頁にこの組の例は無い(3 節) | 手動実行の記録(`--record-dir`)の `system/init` と終了コード・認証の失敗が出ていないこと |
+| R5 | `CLAUDE_CONFIG_DIR` に空のディレクトリを指して、`claude -p` が最後まで走る(3 節。`~/.claude.json` が置き場に従うかは頁に書かれていない) | 同上 |
+| R6 | `issues: write` と `contents: write` の `GITHUB_TOKEN` で、Issue の作成・編集・コメント・ラベルの作成と付与が通る。作った Issue にラベルが付く(「黙って捨てられる」条件に当たらない)(6 節) | 手動実行で作られた Issue のラベル。応答の `labels` の検査の行 |
+| R7 | 記録のブランチへの `git push`(`contents: write`)が通る。push が workflow を起こさない(6・7 節) | 初回の定期実行のログ・ブランチの中身 |
+| R8 | 他のリポジトリ(php-src)の公開 GHSA を、この repo の `GITHUB_TOKEN` を付けて取れる(6 節) | PHP の取得の行 |
+| R9 | 本文・コメントの上限の字数(公式に記述なし)。大きな本文を本物に送らずに、分ける規則(60,000 バイト)が正しいことだけを見る(6 節) | (確かめない。上限に当たれば 422 が失敗として出る) |
+| R10 | コードブロック・インラインコードの中の `@名前`・`#番号`・`owner/repo#番号` が、自動リンク・メンションにならず、通知も飛ばない(5 節) | 手動実行で作られた Issue の描画 |
+| R11 | 短い hash(7 字など)の自動リンクが働くか(5 節。働かぬなら処理は不要・働くなら T0-9 のとおり囲む) | 同上 |
+| R12 | public リポジトリで、記録のブランチへの commit が「repository activity」として定期実行の無効化(60 日)を止めるか(7 節) | 60 日後でなければ確かめられぬ。README に「無効化されたら Actions の画面で有効にする」と書く |
+| R13 | Slack の Webhook に、4 節の形で送ると `ok` が返り、`&` `<` `>` を含む題が字どおり表示される | Slack の画面・手動実行の通知の行 |
+| R14 | `write` が `read` を含むか(非公開リポジトリで一覧が通る)(6 節) | 初回の実行の一覧の行 |
+
+## 9. 決めたこと(この文書で、字の足りなかった所。正確さを落とさぬ側)
+
+| # | 決め |
+| --- | --- |
+| T0-1 | Claude Code は文書にある `install.sh \| bash -s 2.1.332` で入れ、入れた後に `claude --version` を検査して外れたら Claude を呼ばず失敗。公式 action・npm・直接のバイナリ取得は採らぬ |
+| T0-2 | 更新を止める `DISABLE_UPDATES=1` は、今の `claude.py` では子に届かぬ。`FIXED_ENV` に足すか `pass_env_names` の口が要る(持ち主へ)。直るまでは記録の `claude --version` をジョブの最後で検査 |
+| T0-3 | 認証のシークレットは 1 つだけ。両方あれば Claude を呼ばず失敗(名前だけ出し、値は出さぬ)。`ANTHROPIC_AUTH_TOKEN` は設定しない |
+| T0-4 | `CLAUDE_CONFIG_DIR` はジョブごとの空のディレクトリ(`$RUNNER_TEMP` の下)。`HOME` は変えず、空である前提に頼らぬ |
+| T0-5 | 起動の記録の検査は CI でも緩めず、そのまま効かせる |
+| T0-6 | Slack は上位の `text` だけ(Block Kit は使わぬ)・4,000 字以下・`link_names`/`parse` は渡さぬ |
+| T0-7 | 外から来た字はすべて `&` `<` `>` をエスケープ(`&` を最初に)して `text` へ |
+| T0-8 | HTTP 200 かつ本文 `ok` だけが成功。ほかは失敗として知らせ(ステータスと応答の名前だけ・URL は出さぬ)、再試行・`Retry-After` 待ちはしない |
+| T0-9 | コードの外の `@名前`・`#番号`・`GH-番号`・`owner/repo#番号`・hash らしい字はインラインコードで囲む。コードの中は変えず、働かぬかは実機で確かめる |
+| T0-10 | 失敗用 Issue の本文の書き換え(編集でも通知が飛ぶ)も同じ処理を通す。外から来た字は 1 か所の関数を通す |
+| T0-11 | Issue の作成・更新の後、応答の `labels` を検査し、足りなければラベルを足し、それでも足りなければ失敗として知らせる |
+| T0-12 | 本文・コメントは 60,000 バイト以下に分ける(`docs/issue.md` と同じ)。422 は失敗として知らせる |
+| T0-13 | 書き込みの間は 1 秒以上あける。403・429 はその回の失敗(再試行しない) |
+| T0-14 | CI では php-src の GHSA に `GITHUB_TOKEN` を付ける。401・403 は認証なしに切り替えず製品の取得の失敗。Apache の一覧には token の口が無い(持ち主へ) |
+
+## 出典
+
+公式の文書(2026-11-27 に取得):
+
+- Claude Code: <https://code.claude.com/docs/en/setup>・<https://code.claude.com/docs/en/authentication>・<https://code.claude.com/docs/en/env-vars>・<https://code.claude.com/docs/en/github-actions>・<https://code.claude.com/docs/en/headless>
+- Claude Code の配布元(読むだけ): <https://claude.ai/install.sh>・<https://downloads.claude.ai/claude-code-releases/2.1.332/manifest.json>・同 `manifest.json.sig`・<https://downloads.claude.ai/keys/claude-code.asc>
+- GitHub: <https://docs.github.com/en/rest/issues/issues>・<https://docs.github.com/en/rest/issues/comments>・<https://docs.github.com/en/rest/issues/labels>・<https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps>・<https://docs.github.com/en/rest/security-advisories/repository-advisories>・<https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api>・<https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api>・<https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/autolinked-references-and-urls>・<https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax>・<https://docs.github.com/en/actions/concepts/security/github_token>・<https://docs.github.com/en/actions/tutorials/authenticate-with-github_token>・<https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax>・<https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows>
+- Slack: <https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks>・<https://docs.slack.dev/messaging/formatting-message-text>・<https://docs.slack.dev/apis/web-api/rate-limits>・<https://docs.slack.dev/reference/methods/chat.postMessage>・<https://docs.slack.dev/reference/block-kit/blocks/section-block>
