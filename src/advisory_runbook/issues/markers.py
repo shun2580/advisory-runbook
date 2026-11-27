@@ -5,8 +5,7 @@ A mark is an HTML comment on a line of its own::
     <!-- advisory-runbook:event_key=nginx:release:1.30.3 -->
     <!-- advisory-runbook:advisory=nginx:CVE-2026-100001 -->
     <!-- advisory-runbook:update=nginx:CVE-2026-100001:<content hash> -->
-    <!-- advisory-runbook:parts=3 -->
-    <!-- advisory-runbook:continuation=<event key>:2/3 -->
+    <!-- advisory-runbook:part=<event key>:1/3 -->
 
 They are how a later run finds what an earlier run made, so that nothing is made twice:
 
@@ -15,7 +14,8 @@ They are how a later run finds what an earlier run made, so that nothing is made
   that advisory is posted on the issue that carries this mark;
 * ``update``: one update already posted (in the body of an update-only issue, or at the head of
   an update comment); the content hash tells one update of an advisory from the next;
-* ``parts`` / ``continuation``: a text that did not fit in one body and continues in comments.
+* ``part``: a text that did not fit in one body and continues in comments; every part (the body
+  and each comment) carries ``part=<value>:<number>/<total>``, so a missing part can be told.
 
 Only the **leading block** of a body (the marks at the very top, before anything else) or the
 first line of a comment is read. A text further down (a quotation from an official text that
@@ -74,23 +74,26 @@ def update_mark(product: str, advisory_id: str, content_hash: str) -> str:
     return mark("update", update_value(product, advisory_id, content_hash))
 
 
-def parts_mark(parts: int) -> str:
-    return mark("parts", str(parts))
+def part_mark(value: str, number: int, total: int) -> str:
+    """The mark of part ``number`` of ``total`` of a text that went on in comments. ``value`` is
+    the event key (an issue) or the ``update`` value (a comment of an update)."""
+    return mark("part", f"{value}:{number}/{total}")
 
 
-def continuation_mark(value: str, number: int, parts: int) -> str:
-    return mark("continuation", f"{value}:{number}/{parts}")
+_PART_RE = re.compile(r"^(.+):(\d+)/(\d+)$")
 
 
 @dataclass(frozen=True)
 class Marks:
-    """The marks found at the head of a text, values still encoded."""
+    """The marks found at the head of a text, values still encoded.
+
+    ``parts`` are the ``part`` marks as ``(value, number, total)``.
+    """
 
     event_key: str | None = None
     advisories: frozenset[str] = field(default_factory=frozenset)
     updates: frozenset[str] = field(default_factory=frozenset)
-    continuations: frozenset[str] = field(default_factory=frozenset)
-    parts: int = 1
+    parts: frozenset[tuple[str, int, int]] = field(default_factory=frozenset)
 
 
 def read_marks(text: str) -> Marks:
@@ -101,32 +104,29 @@ def read_marks(text: str) -> Marks:
         if m is None:
             break
         found.setdefault(m.group(1), []).append(m.group(2))
-    parts = 1
-    for raw in found.get("parts", []):
-        if raw.isdigit() and int(raw) > 1:
-            parts = int(raw)
+    parts: set[tuple[str, int, int]] = set()
+    for raw in found.get("part", []):
+        pm = _PART_RE.match(raw)
+        if pm is not None and 1 <= int(pm.group(2)) <= int(pm.group(3)):
+            parts.add((pm.group(1), int(pm.group(2)), int(pm.group(3))))
     return Marks(
         event_key=found["event_key"][0] if "event_key" in found else None,
         advisories=frozenset(found.get("advisory", [])),
         updates=frozenset(found.get("update", [])),
-        continuations=frozenset(found.get("continuation", [])),
-        parts=parts,
+        parts=frozenset(parts),
     )
 
 
-def has_all(marks: Marks, continuation_value: str, parts: int) -> bool:
-    """Whether ``marks`` (of every comment of an issue put together by the caller) hold the
-    continuation marks ``2..parts`` of ``continuation_value``."""
-    want = {encode(f"{continuation_value}:{n}/{parts}") for n in range(2, parts + 1)}
-    return want <= marks.continuations
-
-
-def merge(items: Iterable[Marks]) -> Marks:
-    """All the continuation marks of several texts as one ``Marks``."""
-    conts: set[str] = set()
-    for m in items:
-        conts |= m.continuations
-    return Marks(continuations=frozenset(conts))
+def part_state(want: str, marks: Iterable[Marks]) -> tuple[int, frozenset[int]] | None:
+    """How many parts a text has and which of them were seen, from the marks of its body and
+    comments put together. ``want`` is the encoded value of its part marks. ``None`` when no part
+    mark of it was seen: the text was not cut. When marks disagree on the total, the largest
+    total counts (the safe side: more parts are then missing)."""
+    seen = [(n, total) for m in marks for v, n, total in m.parts if v == want]
+    if not seen:
+        return None
+    total = max(t for _, t in seen)
+    return total, frozenset(n for n, t in seen if t == total)
 
 
 def strip_marks(text: str) -> str:

@@ -7,11 +7,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from advisory_runbook.github.api import GitHubError
 
 from advisory_runbook.events import AdvisoryUpdate, FieldChange, NewCve, NewRelease
-from advisory_runbook.issues import PublishResult, markers, publish_events
-from advisory_runbook.issues.layout import title_of
+from advisory_runbook.github.api import GitHubError
+from advisory_runbook.issues import IssueIndex, PublishResult, markers, publish_events
+from advisory_runbook.issues.layout import issue_title
 from advisory_runbook.models import Severity
 from advisory_runbook.runbook.pipeline import Lang, RunbookResult
 from tests.factories import advisory
@@ -92,26 +92,28 @@ def test_the_title_and_the_body_are_english_for_lang_en(tmp_path: Path) -> None:
 
 def test_titles_of_the_three_kinds_and_their_counts() -> None:
     two = release_event(advisory(CVE_A, text=TEXT_A), advisory(CVE_B, text=TEXT_B))
-    assert title_of(two, "en") == "[advisory-runbook] nginx 1.2.4 security release (2 CVEs)"
-    assert title_of(two, "ja") == "[advisory-runbook] nginx 1.2.4 セキュリティリリース(CVE 2 件)"
+    assert issue_title(two, "en") == "[advisory-runbook] nginx 1.2.4 security release (2 CVEs)"
+    assert issue_title(two, "ja") == "[advisory-runbook] nginx 1.2.4 セキュリティリリース(CVE 2 件)"
     cve = cve_event(advisory(CVE_A, text=TEXT_A))
-    assert title_of(cve, "en") == (
+    assert issue_title(cve, "en") == (
         f"[advisory-runbook] nginx new CVE on an existing release: {CVE_A} (1 CVE)"
     )
-    assert title_of(cve, "ja") == (
+    assert issue_title(cve, "ja") == (
         f"[advisory-runbook] nginx 既存リリースに付いた新しい CVE: {CVE_A}(CVE 1 件)"
     )
-    assert title_of(update_event(), "en") == f"[advisory-runbook] nginx advisory {CVE_A} updated"
-    assert title_of(update_event(), "ja") == f"[advisory-runbook] nginx アドバイザリ {CVE_A} の更新"
+    assert issue_title(update_event(), "en") == f"[advisory-runbook] nginx advisory {CVE_A} updated"
+    assert (
+        issue_title(update_event(), "ja") == f"[advisory-runbook] nginx アドバイザリ {CVE_A} の更新"
+    )
     long_id = advisory("X" * 400 + "-1", cve_ids=(), reasons=("no cve",), text=TEXT_A)
-    assert len(title_of(update_event(long_id), "en")) <= 200
+    assert len(issue_title(update_event(long_id), "en")) <= 200
 
 
 def test_the_title_says_nothing_about_urgency() -> None:
     event = release_event(advisory(CVE_A, text=TEXT_A))
     langs: tuple[Lang, Lang] = ("ja", "en")
     for lang in langs:
-        title = title_of(event, lang).lower()
+        title = issue_title(event, lang).lower()
         for word in ("urgent", "critical", "priority", "緊急", "至急", "優先"):
             assert word not in title
 
@@ -276,7 +278,7 @@ def test_a_failed_event_is_made_the_next_time(tmp_path: Path) -> None:
     assert len(api.issues) == 1
 
 
-def test_a_failed_runbook_is_not_attempted_and_nothing_is_called_for_it(tmp_path: Path) -> None:
+def test_a_failed_runbook_with_no_issue_made_earlier_is_not_attempted(tmp_path: Path) -> None:
     api = MemoryGitHub()
     out = _published(tmp_path, api, _release("1.2.4"), answer=fails(RuntimeError("boom")))
     item = out.results[0]
@@ -288,7 +290,140 @@ def test_a_failed_runbook_is_not_attempted_and_nothing_is_called_for_it(tmp_path
         None,
         None,
     )
-    assert api.calls == []
+    # the list was read to look for it; nothing was written
+    assert api.names() == ["list_issues"]
+
+
+def test_a_failed_runbook_is_done_when_an_issue_was_made_for_it_earlier(tmp_path: Path) -> None:
+    api = MemoryGitHub()
+    _published(tmp_path / "1", api, _release("1.2.4"))
+    out = _published(tmp_path / "2", api, _release("1.2.4"), answer=fails(RuntimeError("boom")))
+    item = out.results[0]
+    assert (item.status, item.action, item.issue_number) == ("success", "already_exists", 1)
+    assert api.count("create_issue") == 1
+
+
+def test_an_event_with_no_entry_in_the_runbook_result_is_looked_up_all_the_same(
+    tmp_path: Path,
+) -> None:
+    api = MemoryGitHub()
+    manual = _release("1.2.4")
+    other = _release("1.2.5", cve=CVE_B, text=TEXT_B)
+    _published(tmp_path / "1", api, manual)  # made by hand, say: a manual run
+    report, result, _ = build(tmp_path / "2", manual, other)
+    only_other = RunbookResult(lang="ja", exit_code=0, results=(result.results[1],))
+    out = publish_events(report, only_other, api=api, lang="ja")
+    assert [(r.event_key, r.status, r.action) for r in out.results] == [
+        ("nginx:release:1.2.4", "success", "already_exists"),
+        ("nginx:release:1.2.5", "success", "created"),
+    ]
+    assert out.results[0].issue_number == 1
+    nothing = RunbookResult(lang="ja", exit_code=0, results=())
+    third = publish_events(report, nothing, api=api, lang="ja")
+    assert [r.status for r in third.results] == ["success", "success"]
+    assert [r.action for r in third.results] == ["already_exists", "already_exists"]
+    assert api.count("create_issue") == 2
+
+
+def test_a_new_cve_is_done_when_an_issue_already_carries_its_advisory(tmp_path: Path) -> None:
+    api = MemoryGitHub()
+    number = api.seed(
+        f"<!-- advisory-runbook:event_key={KEY_A} -->\n"
+        f"<!-- advisory-runbook:advisory=nginx:{CVE_A} -->\n\nrelease issue"
+    )
+    out = _published(tmp_path, api, cve_event(advisory(CVE_A, text=TEXT_A)))
+    item = out.results[0]
+    assert (item.kind, item.status, item.action, item.issue_number) == (
+        "new_cve",
+        "success",
+        "already_exists",
+        number,
+    )
+    assert api.count("create_issue") == 0
+
+
+def test_a_new_release_is_not_taken_for_done_by_the_mark_of_one_of_its_advisories(
+    tmp_path: Path,
+) -> None:
+    """Only a ``new_cve`` also counts the advisory mark; a release is told by its own mark."""
+    api = MemoryGitHub()
+    api.seed(
+        "<!-- advisory-runbook:event_key=nginx:release:1.2.3 -->\n"
+        f"<!-- advisory-runbook:advisory=nginx:{CVE_A} -->\n\nother release"
+    )
+    out = _published(tmp_path, api, _release("1.2.4"))
+    assert out.results[0].action == "created"
+
+
+def test_an_update_whose_note_failed_is_done_when_it_was_posted_earlier(tmp_path: Path) -> None:
+    api = MemoryGitHub()
+    _published(tmp_path / "0", api, _release())
+    _published(tmp_path / "1", api, _update())
+    report, result, _ = build(tmp_path / "2", _update())
+    failed = result.results[0].model_copy(
+        update={"status": "failed", "markdown_path": None, "stage": "render", "reason": "x"}
+    )
+    out = publish_events(
+        report, RunbookResult(lang="ja", exit_code=4, results=(failed,)), api=api, lang="ja"
+    )
+    assert (out.results[0].status, out.results[0].action) == ("success", "comment_exists")
+    other = _update(severity=Severity.LOW)
+    report2, result2, _ = build(tmp_path / "3", other)
+    failed2 = result2.results[0].model_copy(
+        update={"status": "failed", "markdown_path": None, "stage": "render", "reason": "x"}
+    )
+    out2 = publish_events(
+        report2, RunbookResult(lang="ja", exit_code=4, results=(failed2,)), api=api, lang="ja"
+    )
+    assert out2.results[0].status == "not_attempted"
+    assert api.count("create_comment") == 1
+
+
+def test_an_update_issue_of_the_update_alone_is_found_for_a_failed_note(tmp_path: Path) -> None:
+    api = MemoryGitHub()
+    _published(tmp_path / "1", api, _update())
+    out = publish_events(
+        build(tmp_path / "2", _update())[0],
+        RunbookResult(lang="ja", exit_code=0, results=()),
+        api=api,
+        lang="ja",
+    )
+    assert (out.results[0].status, out.results[0].action) == ("success", "update_issue_exists")
+
+
+def test_the_issue_index_reads_the_list_once_and_answers_with_the_issue(tmp_path: Path) -> None:
+    api = MemoryGitHub()
+    _published(tmp_path / "1", api, _release("1.2.4"))
+    index = IssueIndex(MemoryGitHub())  # a different api: nothing is there
+    assert index.find_existing(_release("1.2.4")) is None
+    shared = IssueIndex(api)
+    api.calls.clear()
+    found = shared.find_existing(_release("1.2.4"))
+    assert found is not None and found.number == 1
+    assert shared.find_existing(_release("1.2.9")) is None
+    assert shared.find_existing(cve_event(advisory(CVE_A, text=TEXT_A))) is not None
+    assert api.count("list_issues") == 1  # read once, however many questions
+
+
+def test_a_shared_index_is_used_by_publish_events_without_reading_the_list_again(
+    tmp_path: Path,
+) -> None:
+    api = MemoryGitHub()
+    index = IssueIndex(api)
+    assert index.find_existing(_release("1.2.4")) is None
+    report, result, _ = build(tmp_path, _release("1.2.4"))
+    out = publish_events(report, result, api=api, lang="ja", index=index)
+    assert out.results[0].action == "created"
+    assert api.count("list_issues") == 1
+    assert index.find_existing(_release("1.2.4")) is not None  # the new issue is in the list
+
+
+def test_the_title_of_an_issue_is_public() -> None:
+    from advisory_runbook.issues import issue_title
+
+    assert (
+        issue_title(_release(), "en") == "[advisory-runbook] nginx 1.2.4 security release (1 CVE)"
+    )
 
 
 def test_no_event_means_no_call(tmp_path: Path) -> None:
@@ -313,16 +448,14 @@ def test_a_runbook_file_that_cannot_be_read_fails_that_event(tmp_path: Path) -> 
 def test_a_result_that_does_not_belong_to_the_report_is_refused(tmp_path: Path) -> None:
     api = MemoryGitHub()
     report, result, _ = build(tmp_path, _release("1.2.4"))
-    other_report, _, _ = build(
-        tmp_path / "b", _release("1.2.4"), _release("1.2.5", cve=CVE_B, text=TEXT_B)
-    )
+    other, _, _ = build(tmp_path / "b", _release("1.2.5", cve=CVE_B, text=TEXT_B))
+    with pytest.raises(ValueError):  # an entry for an event that is not in the report
+        publish_events(other, result, api=api, lang="ja")
+    wrong_kind = result.results[0].model_copy(update={"kind": "new_cve"})
     with pytest.raises(ValueError):
-        publish_events(other_report, result, api=api, lang="ja")
-    swapped = RunbookResult(
-        lang="ja", exit_code=0, results=(result.results[0].model_copy(update={"index": 3}),)
-    )
-    with pytest.raises(ValueError):
-        publish_events(report, swapped, api=api, lang="ja")
+        publish_events(
+            report, RunbookResult(lang="ja", exit_code=0, results=(wrong_kind,)), api=api, lang="ja"
+        )
     assert api.calls == []
 
 

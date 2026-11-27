@@ -81,8 +81,10 @@ def _one_line(text: str) -> str:
     return " ".join(text.split())
 
 
-def title_of(event: NewRelease | NewCve | AdvisoryUpdate, lang: Lang) -> str:
-    """The issue title for ``event`` in ``lang`` (one line, at most ``MAX_TITLE_CHARS``)."""
+def issue_title(event: NewRelease | NewCve | AdvisoryUpdate, lang: Lang) -> str:
+    """The issue title for ``event`` in ``lang`` (one line, at most ``MAX_TITLE_CHARS``).
+
+    Public: a notice about the issue uses the same text as its title."""
     w = _WORDS[lang]
     product = PRODUCT_NAMES[event.product]
     if isinstance(event, AdvisoryUpdate):
