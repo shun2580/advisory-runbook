@@ -215,6 +215,11 @@ def test_a_good_output_builds_a_runbook_for_every_product(
     assert text.count("```sh\necho not-in-the-rule-set\n```") == len(handed.cve_ids)
     assert "- [ ] " in text
     assert not any(w in text.lower() for w in URGENCY_WORDS)
+    # the record of the run is saved for a good run too
+    saved = json.loads((run.record_dir / f"{stems(spec)}.json").read_text(encoding="utf-8"))
+    assert saved["failure"] is None and saved["exit_code"] == 0 and saved["timed_out"] is False
+    assert saved["claude_version"] == "9.9.9 (Claude Code, fake)"
+    assert saved["stream_line_count"] > 0
     # the date line is the last thing
     assert re.search(r"\n---\n\n(生成日時|Generated at): `\d{4}-\d{2}-\d{2}T[\d:]+Z`\n$", text)
 
