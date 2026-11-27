@@ -24,7 +24,6 @@ command line. ``run-manual`` reads and writes neither ``state.json`` nor ``failu
 from __future__ import annotations
 
 import argparse
-import importlib
 import os
 import sys
 from collections.abc import Mapping, Sequence
@@ -40,6 +39,7 @@ from advisory_runbook.commit import (
 )
 from advisory_runbook.events import EXIT_STATE_ERROR, EXIT_USAGE, Report
 from advisory_runbook.github.api import GitHubApi, GitHubError
+from advisory_runbook.github.client import RestClient
 from advisory_runbook.http import HttpClient, UrllibClient
 from advisory_runbook.models import Product
 from advisory_runbook.notify import Notifier, notifiers_from_env
@@ -261,9 +261,7 @@ def _commit_state(args: argparse.Namespace) -> int:
 
 def _default_api(environ: Mapping[str, str]) -> GitHubApi:
     """The real GitHub client (``GITHUB_TOKEN``, ``GITHUB_REPOSITORY``, ``GITHUB_API_URL``)."""
-    client = importlib.import_module("advisory_runbook.github.client")
-    api: GitHubApi = client.RestClient.from_env(environ)
-    return api
+    return RestClient.from_env(environ)
 
 
 def _run_chain(
