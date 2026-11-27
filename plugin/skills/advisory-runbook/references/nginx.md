@@ -85,7 +85,7 @@ nginx を OS(ディストリビューション)のパッケージで入れてい
 
 ## distro.en
 
-If nginx was installed from an OS (distribution) package, the distribution may take in only the fix without raising the version number (a backport). In that case the version printed by `nginx -v` can be older than the fixed version and still be fixed; conversely, the version number alone cannot tell you whether it is fixed. Check the distribution's security tracker for the status of the CVE (the fixed package version).
+If nginx was installed from an OS (distribution) package, the distribution may take in only the fix without raising the version number (a backport). In that case the version printed by `nginx -v` can be older than the fixed version and still be fixed. So the version number alone cannot tell you whether it is fixed. Check the distribution's security tracker for the status of the CVE (the fixed package version).
 
 - Debian: <https://security-tracker.debian.org/tracker/source-package/nginx>
 - Ubuntu: <https://ubuntu.com/security/cves>

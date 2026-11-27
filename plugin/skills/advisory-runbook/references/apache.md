@@ -98,7 +98,7 @@ Apache httpd を OS(ディストリビューション)のパッケージで入�
 
 ## distro.en
 
-If Apache httpd was installed from an OS (distribution) package, the distribution may take in only the fix without raising the version number (a backport). In that case the version printed by `apachectl -v` can be older than the fixed version and still be fixed; conversely, the version number alone cannot tell you whether it is fixed. Check the distribution's security tracker for the status of the CVE (the fixed package version).
+If Apache httpd was installed from an OS (distribution) package, the distribution may take in only the fix without raising the version number (a backport). In that case the version printed by `apachectl -v` can be older than the fixed version and still be fixed. So the version number alone cannot tell you whether it is fixed. Check the distribution's security tracker for the status of the CVE (the fixed package version).
 
 - Debian (package name `apache2`): <https://security-tracker.debian.org/tracker/source-package/apache2>
 - Ubuntu: <https://ubuntu.com/security/cves>
