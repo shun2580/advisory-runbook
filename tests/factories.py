@@ -29,6 +29,7 @@ def advisory(
     fixed: tuple[str, ...] = ("1.2.4",),
     text: str | None = "Something bad happens.",
     reasons: tuple[str, ...] = (),
+    no_fix_stated: bool = False,
 ) -> Advisory:
     if cve_ids is None:
         cve_ids = (advisory_id,) if advisory_id.startswith("CVE-") else ()
@@ -39,6 +40,7 @@ def advisory(
         severity=severity,
         affected_versions=affected,
         fixed_versions=fixed,
+        no_fix_stated=no_fix_stated,
         evidence_text=text,
         evidence_urls=(URL,),
         needs_review=bool(reasons),

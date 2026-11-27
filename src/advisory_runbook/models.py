@@ -124,9 +124,17 @@ class Advisory(_Model):
       (``1.21.4-1.31.9``, ``>= 8.3.0, < 8.3.37``, ``22.x || 24.x``); at least one.
       They are text for the human runbook; the tool does not interpret them.
     * ``fixed_versions``: release versions (``N.N.N``) the source says fix this.
-      Empty = the source names no fix (nginx ``good="none"``, GHSA ``patched_versions``
-      null). The parser must normalise stray spaces / commas / trailing dots so each
-      entry is a clean ``N.N.N``; an entry it cannot clean is a ``ParseError``.
+      The parser must normalise stray spaces / commas / trailing dots so each entry is
+      a clean ``N.N.N``; an entry it cannot clean is a ``ParseError``.
+      Empty has **two different meanings**, told apart by ``no_fix_stated``:
+
+      - ``no_fix_stated=True``: the source says outright that no fixed version exists
+        (nginx ``good="none"``, php-src's word ``None``). There is no release to act
+        on, so the tool records the advisory and does not report it.
+      - ``no_fix_stated=False`` (default): no fixed version could be read (an Apache
+        timeline text, a null or odd ``patched_versions``). That is *unknown*, not
+        "none": ``review_reasons`` must say what was unreadable, and the tool reports
+        the advisory so that a maintainer looks at it.
     * ``evidence_text``: the source's own words on the vulnerability / the conditions.
       ``None`` is allowed only with a review reason (nginx: CVE not in changes.xml).
     """
@@ -137,6 +145,7 @@ class Advisory(_Model):
     severity: Severity | None
     affected_versions: Annotated[tuple[NonEmptyStr, ...], Field(min_length=1)]
     fixed_versions: tuple[str, ...]
+    no_fix_stated: bool = False
     evidence_text: str | None
     evidence_urls: Annotated[tuple[str, ...], Field(min_length=1)]
     needs_review: bool
@@ -177,17 +186,20 @@ class Advisory(_Model):
             raise ValueError("evidence_text is blank: use None with a review reason")
         if not self.cve_ids and not self.needs_review:
             raise ValueError("no CVE id: review_reasons must say why")
+        if self.no_fix_stated and self.fixed_versions:
+            raise ValueError("no_fix_stated is true but fixed_versions is not empty")
         return self
 
     def _hash_payload(self) -> dict[str, Any]:
         return {
-            "v": 1,
+            "v": 2,
             "product": self.product.value,
             "advisory_id": self.advisory_id,
             "cve_ids": sorted(self.cve_ids),
             "severity": self.severity.value if self.severity else None,
             "affected_versions": list(self.affected_versions),
             "fixed_versions": sorted(self.fixed_versions),
+            "no_fix_stated": self.no_fix_stated,
             "evidence_text": self.evidence_text,
             "evidence_urls": sorted(self.evidence_urls),
             "review_reasons": sorted(self.review_reasons),

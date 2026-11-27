@@ -53,6 +53,17 @@ def test_advisory_hash_changes_on_any_real_update(change: dict[str, object]) -> 
     assert advisory().content_hash() != advisory(**change).content_hash()  # type: ignore[arg-type]
 
 
+def test_no_fix_stated_is_part_of_the_hash() -> None:
+    stated = advisory(fixed=(), no_fix_stated=True, reasons=("see the notes",))
+    unread = advisory(fixed=(), no_fix_stated=False, reasons=("see the notes",))
+    assert stated.content_hash() != unread.content_hash()
+
+
+def test_no_fix_stated_cannot_come_with_a_fixed_version() -> None:
+    with pytest.raises(ValidationError, match="no_fix_stated"):
+        advisory(fixed=("1.2.4",), no_fix_stated=True)
+
+
 def test_advisory_requires_a_reason_when_text_is_missing() -> None:
     with pytest.raises(ValidationError, match="review_reasons must say why"):
         advisory(text=None)
