@@ -605,8 +605,8 @@ def run_manual(
     now: datetime,
 ) -> int:
     """One manual run for a named release. Neither ``state.json`` nor ``failures.json`` is read
-    or written. Returns ``EXIT_OK`` or ``EXIT_FAILED`` (``EXIT_NOT_STARTED`` when the working
-    folder cannot be written)."""
+    or written. Returns ``EXIT_OK`` or ``EXIT_FAILED`` (always ``EXIT_FAILED`` when the login
+    secrets are set wrongly; ``EXIT_NOT_STARTED`` when the working folder cannot be written)."""
     try:
         out_dir.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
@@ -634,6 +634,11 @@ def run_manual(
         return EXIT_NOT_STARTED
 
     problem = login_problem(environ)
+    if problem is not None:
+        # A wrong login setup is a failure on its own, also when every Issue is found already:
+        # whoever tries a manual run must see it red, not hidden behind a green exit.
+        problems += 1
+        _log(f"run-manual: {problem}")
     blocked = (
         {
             event_key(e): Skip(stage="claude", reason=problem)

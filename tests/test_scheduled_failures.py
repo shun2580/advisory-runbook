@@ -214,6 +214,15 @@ def test_the_auth_token_counts_as_a_login_secret_and_is_named_without_its_value(
     assert world.failures().items == () and len(world.claude.calls) == 1
 
 
+def test_a_wrong_login_setup_is_red_also_when_the_issue_is_found_already(world: World) -> None:
+    world.scheduled()
+    world.serve(nginx_new=True)
+    world.seed_event_issue(NGINX_KEY)  # found by the check before Claude: nothing else fails
+    assert world.scheduled(environ=BOTH) == EXIT_FAILED
+    assert world.claude.calls == []
+    assert [i.kind for i in world.failures().items] == ["auth"]
+
+
 def test_two_login_secrets_still_let_an_update_through(world: World) -> None:
     world.scheduled()
     world.serve(nginx_severity=Severity.CRITICAL)

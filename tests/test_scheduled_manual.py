@@ -139,14 +139,22 @@ def test_two_login_secrets_fail_a_manual_run_before_the_skill(world: World) -> N
     both = {"CLAUDE_CODE_OAUTH_TOKEN": "tok-1", "ANTHROPIC_API_KEY": "key-2"}
     assert world.manual(environ=both) == EXIT_FAILED
     assert world.claude.calls == [] and world.runbook_issues() == []
-    world.seed_event_issue(NGINX_KEY)  # an Issue that is there is still found
-    assert world.manual(environ=both) == EXIT_OK
-    assert world.claude.calls == []
+    world.seed_event_issue(NGINX_KEY)  # an Issue that is there is still found ...
+    assert world.manual(environ=both) == EXIT_FAILED  # ... but the wrong setup is not hidden
+    assert world.claude.calls == [] and world.runbook_issues() == [1]
 
 
-def test_without_a_login_secret_an_existing_issue_is_still_found(world: World) -> None:
+def test_without_a_login_secret_an_existing_issue_is_found_but_the_run_is_still_red(
+    world: World,
+) -> None:
     world.seed_event_issue(NGINX_KEY)
-    assert world.manual(environ={}) == EXIT_OK
+    assert world.manual(environ={}) == EXIT_FAILED
+    assert world.claude.calls == [] and world.runbook_issues() == [1]
+
+
+def test_a_right_login_setup_and_an_existing_issue_is_a_green_manual_run(world: World) -> None:
+    world.seed_event_issue(NGINX_KEY)
+    assert world.manual() == EXIT_OK
     assert world.claude.calls == [] and world.runbook_issues() == [1]
 
 

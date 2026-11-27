@@ -120,14 +120,14 @@ run-manual --product php --version 8.4.28 --out-dir out/
 
 - **照らしは Claude を呼ぶ前に必ず行う。** 印の Issue が見つかったイベント(手動実行が作った・Issue を作った後に落ちた次の回・人が印を入れて作った)は、Claude を呼ばず、通知も送らず、成功として記録を進め、生成の失敗の数を消す。分けた本文で続きのコメントが欠けた Issue は `publish_events` が「足せぬ」と失敗にするので、照らしでは済まず、手順書を作って欠けを足す。
 - **要人手のイベントは Claude を呼ばぬ**が、照らしは通る(手動実行の Issue が見つかれば解ける)。項目は毎回載り続け(`attempted=False`)、数は増えぬ。`new_cve` の要人手は、人が Issue を作り印を入れれば次の定期実行が解く(`docs/state.md` §8.4)。
-- **認証のシークレットが 2 つ以上空でない回**: `CLAUDE_CODE_OAUTH_TOKEN`・`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN` のうち 2 つ以上あると、API キー(または認証トークン)が勝ち、気づかぬまま別の経路の課金になる(`docs/ci.md`・`docs/claude-invocation.md` §5)。そこで 0 個の回と同じく、Claude を呼ばず、取得と検知は走り、`auth` の項目に設定のある名前だけを載せる(理由は「2 つ以上ある。1 つだけ設定せよ」)。生成の失敗の数は増やさず、`advisory_update` は通す。`run-manual` も同じ(照らしで見つかる Issue は見つかる)。
+- **認証のシークレットが 2 つ以上空でない回**: `CLAUDE_CODE_OAUTH_TOKEN`・`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN` のうち 2 つ以上あると、API キー(または認証トークン)が勝ち、気づかぬまま別の経路の課金になる(`docs/ci.md`・`docs/claude-invocation.md` §5)。そこで 0 個の回と同じく、Claude を呼ばず、取得と検知は走り、`auth` の項目に設定のある名前だけを載せる(理由は「2 つ以上ある。1 つだけ設定せよ」)。生成の失敗の数は増やさず、`advisory_update` は通す。`run-manual` も同じ(照らしで見つかる Issue は見つかる)。**ただし終了コードは、どちらの口も常に 8**(Issue が既にあって他に失敗が無くても、設定の誤りを緑で隠さぬため。`run-scheduled` は `auth` の項目が毎回載るので 8、`run-manual` は設定の誤りそのものを失敗に数える。記録が保存できなかった回の 10 と、起動前の 9 だけが優先する)。
 - **認証のシークレットが無い回**: 取得と検知は走り、`advisory_update`(Claude を使わぬ)は Issue・コメントまで進む。`new_release` / `new_cve` は Claude を呼ばず(`attempted=False`・生成の失敗の数は増えぬ)、`auth` の項目を載せる。Claude を呼ぶかどうかは、手順書を作る前には `prepare_input` の結果(渡せる CVE があるか)を見ぬと分からぬので、`new_release` / `new_cve` は一律に止める。
 - **Issue の一覧が読めぬ回**(`list_issues` が `GitHubError`): 何も作らぬ(確かめずに作ると二重になりうる)。全イベントを `issue` の失敗として載せ、記録は旧いまま。
 - **通知**: Issue を作った(`created`・`update_issue_created`)ときは `issue_created`、更新のコメントを書いた(`commented`)ときは `update_commented`。`already_exists` などでは送らぬ。更新だけの Issue(`update_issue_created`)も「Issue を作った」ので `issue_created` で送る。通知の失敗は成否に入れず(記録は進む)、`publish.json` の `notifications` と `notify` の項目に載せる。再試行はしない。
 - **失敗用 Issue の通知(`failure_issue`・`failure_renotify`)は、失敗用 Issue を書いた後に送る**ので、その失敗は `update_failures` の後に分かる。そこで `add_late_failures` が、同じ回の `failures.json` に `notify` の項目として足す(続けた回数は前回の記録を引き継ぐ。この回にもう載っている項目は足さぬ)。失敗用 Issue の本文には次の回に出る(本文の書き換えは次回でよい)。
 - **失敗用 Issue を書けなかった回**(`sync_failure_issue` が失敗): `issue` の項目(段 `failure_issue`)を同じ回の記録に足す。指す URL が無いので、再通知は送らず、その項目の `renotified` を偽に戻して次の回に試す。
 - **`notify` の項目は、その送り先へ後で 1 度でも送れるまで消えぬ**(`docs/state.md` §8.3)。通知が 1 度失敗した後、イベントが無く何も送らぬ期間が続くと、その項目と失敗用 Issue、赤い終了が続く。送り先が直ったことを確かめる手段が「次の送信の成功」しか無いための帰結。
-- **手動実行**: 取得に失敗した・版が取得元に無い・手順書が失敗した・Issue が失敗した・通知が失敗した・認証が 0 個か 2 個で作れなかった、のどれかがあれば終了コード 8。セキュリティ修正の無い版はイベントが無く、標準エラーに注記を出して 0。記録も要人手の数も触れぬ(要人手の数は次の定期実行が印の Issue を見て消す)。
+- **手動実行**: 取得に失敗した・版が取得元に無い・手順書が失敗した・Issue が失敗した・通知が失敗した・認証のシークレットが 0 個か 2 個以上(Issue が既にあって何も作らずに済んだ時も)、のどれかがあれば終了コード 8。セキュリティ修正の無い版はイベントが無く、標準エラーに注記を出して 0。記録も要人手の数も触れぬ(要人手の数は次の定期実行が印の Issue を見て消す)。
 - **認証の有無だけを見る**: `CLAUDE_CODE_OAUTH_TOKEN`・`ANTHROPIC_API_KEY` の値は、空白だけでないかを調べるだけで、ログ・記録・Issue・通知・例外のどこにも出さぬ。通知の送り先の URL・鍵も同じ。
 - **作業用の置き場**(`--out-dir`)の `pending.json` などは、記録のブランチの外に置く。記録のブランチに commit するのは `state.json` と `failures.json` だけ(workflow の側でパスを明示する)。
 
