@@ -13,13 +13,21 @@ It does not touch the state file.
 codes: 0 done (the record is written, or already as it should be); 6 an input cannot be read, is
 not valid, or the inputs disagree (nothing written); 7 the record could not be written; 64 bad
 command line.
+
+``run-scheduled`` is the whole periodic run and ``run-manual`` the run for one named release (see
+``docs/scheduled.md``). Their exit codes: 0 done and nothing failing; 8 done, but something failed
+or is still failing; 9 nothing was processed (a record cannot be read, GitHub is not set up, the
+rule files cannot be read); 10 (``run-scheduled``) done, but a record could not be saved; 64 bad
+command line. ``run-manual`` reads and writes neither ``state.json`` nor ``failures.json``.
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib
+import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import NoReturn
@@ -31,8 +39,10 @@ from advisory_runbook.commit import (
     commit_state_files,
 )
 from advisory_runbook.events import EXIT_STATE_ERROR, EXIT_USAGE, Report
+from advisory_runbook.github.api import GitHubApi, GitHubError
 from advisory_runbook.http import HttpClient, UrllibClient
 from advisory_runbook.models import Product
+from advisory_runbook.notify import Notifier, notifiers_from_env
 from advisory_runbook.run import (
     ALL_PRODUCTS,
     SourceRegistry,
@@ -47,7 +57,13 @@ from advisory_runbook.runbook.pipeline import (
     default_components,
     run_runbook,
 )
-from advisory_runbook.runbook.rules import RulesError, load_rules
+from advisory_runbook.runbook.rules import RulesError, RuleSet, load_rules
+from advisory_runbook.scheduled import (
+    EXIT_NOT_STARTED,
+    Services,
+    run_manual,
+    run_scheduled,
+)
 from advisory_runbook.state import StateError
 
 DEFAULT_STATE = Path("state/state.json")
@@ -166,7 +182,49 @@ def build_parser() -> argparse.ArgumentParser:
     cs.add_argument(
         "--output", "-o", type=Path, help="write the JSON summary here (default: stdout)"
     )
+    rs = sub.add_parser(
+        "run-scheduled",
+        help="the whole periodic run: check, runbooks, Issues, notices, failures, record",
+    )
+    rs.add_argument(
+        "--state-dir",
+        required=True,
+        type=Path,
+        help="the folder of state.json and failures.json (the record branch)",
+    )
+    _add_run_arguments(rs)
+
+    rm = sub.add_parser(
+        "run-manual",
+        help="the run for one named release: runbook, Issue, notice (no record is touched)",
+    )
+    rm.add_argument("--product", "-p", required=True, type=_product)
+    rm.add_argument("--version", "-v", required=True, help="release version, e.g. 8.4.28")
+    _add_run_arguments(rm)
     return parser
+
+
+def _add_run_arguments(sub: argparse.ArgumentParser) -> None:
+    """The arguments ``run-scheduled`` and ``run-manual`` share."""
+    sub.add_argument(
+        "--out-dir", required=True, type=Path, help="working folder: runbooks and the JSON files"
+    )
+    sub.add_argument("--lang", choices=("ja", "en"), default="ja", help="language (default: ja)")
+    sub.add_argument(
+        "--timeout",
+        type=_positive_seconds,
+        default=DEFAULT_TIMEOUT_S,
+        help="seconds allowed for one call of the skill (default: %(default)s)",
+    )
+    sub.add_argument(
+        "--record-dir", type=Path, help="save the record of every call of the skill here"
+    )
+    sub.add_argument(
+        "--plugin-dir",
+        type=Path,
+        default=DEFAULT_PLUGIN_DIR,
+        help="the plugin (default: plugin/ of this checkout)",
+    )
 
 
 def _commit_state(args: argparse.Namespace) -> int:
@@ -199,6 +257,72 @@ def _commit_state(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
     return 0
+
+
+def _default_api(environ: Mapping[str, str]) -> GitHubApi:
+    """The real GitHub client (``GITHUB_TOKEN``, ``GITHUB_REPOSITORY``, ``GITHUB_API_URL``)."""
+    client = importlib.import_module("advisory_runbook.github.client")
+    api: GitHubApi = client.RestClient.from_env(environ)
+    return api
+
+
+def _run_chain(
+    args: argparse.Namespace,
+    *,
+    client: HttpClient | None,
+    registry: SourceRegistry,
+    components: Components | None,
+    api: GitHubApi | None,
+    notifiers: Sequence[Notifier] | None,
+    environ: Mapping[str, str],
+    now: datetime,
+) -> int:
+    """``run-scheduled`` and ``run-manual``: set up what they talk to, then run."""
+    try:
+        rules: RuleSet = load_rules(args.plugin_dir / RULES_SUBDIR)
+    except (RulesError, OSError) as exc:
+        print(f"advisory_runbook: cannot read the rule files: {_line(exc)}", file=sys.stderr)
+        return EXIT_NOT_STARTED
+    try:
+        github = api if api is not None else _default_api(environ)
+    except GitHubError as exc:
+        print(f"advisory_runbook: GitHub is not set up: {_line(exc)}", file=sys.stderr)
+        return EXIT_NOT_STARTED
+    services = Services(
+        client=client or UrllibClient(),
+        registry=registry,
+        components=components or default_components(),
+        api=github,
+        notifiers=(
+            notifiers if notifiers is not None else notifiers_from_env(environ, lang=args.lang)
+        ),
+    )
+    if args.command == "run-scheduled":
+        return run_scheduled(
+            state_dir=args.state_dir,
+            out_dir=args.out_dir,
+            lang=args.lang,
+            plugin_dir=args.plugin_dir,
+            rules=rules,
+            record_dir=args.record_dir,
+            timeout_s=args.timeout,
+            services=services,
+            environ=environ,
+            now=now,
+        )
+    return run_manual(
+        product=args.product,
+        version=args.version,
+        out_dir=args.out_dir,
+        lang=args.lang,
+        plugin_dir=args.plugin_dir,
+        rules=rules,
+        record_dir=args.record_dir,
+        timeout_s=args.timeout,
+        services=services,
+        environ=environ,
+        now=now,
+    )
 
 
 def _emit(report: Report, output: Path | None) -> None:
@@ -259,9 +383,12 @@ def main(
     client: HttpClient | None = None,
     registry: SourceRegistry = default_registry,
     components: Components | None = None,
+    api: GitHubApi | None = None,
+    notifiers: Sequence[Notifier] | None = None,
+    environ: Mapping[str, str] | None = None,
 ) -> int:
-    """Run the command. ``client``, ``registry`` and ``components`` are for tests (defaults: the
-    real ones)."""
+    """Run the command. ``client``, ``registry``, ``components``, ``api``, ``notifiers`` and
+    ``environ`` are for tests (defaults: the real ones, and ``os.environ``)."""
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "check" and args.pending_state is not None:
@@ -274,6 +401,17 @@ def main(
         return _runbook(args, components, now)
     if args.command == "commit-state":
         return _commit_state(args)
+    if args.command in ("run-scheduled", "run-manual"):
+        return _run_chain(
+            args,
+            client=client,
+            registry=registry,
+            components=components,
+            api=api,
+            notifiers=notifiers,
+            environ=os.environ if environ is None else environ,
+            now=now,
+        )
     today: date = args.today or now.date()
     client = client or UrllibClient()
     try:
