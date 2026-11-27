@@ -123,11 +123,11 @@ GitHub Actions で定期実行・手動実行を動かすために、Claude Code
 
 ### `claude.py` の読み(確かめた)
 
-`src/advisory_runbook/runbook/claude.py` の `build_env`: `PATH`・`HOME` は必須(無ければ走らせず失敗)。`CLAUDE_CODE_OAUTH_TOKEN`・`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CONFIG_DIR` は、**空でない値で設定されているときだけ**子に渡す。Actions の `env: X: ${{ secrets.X }}` は、シークレットが無ければ空文字になるので、渡されない(空の値は無視される)。よって、片方だけを設定した CI では、設定した方だけが子に届く。両方設定すると両方が届き、優先順位で API キーが勝つ。
+`src/advisory_runbook/runbook/claude.py` の `build_env`: `PATH`・`HOME` は必須(無ければ走らせず失敗)。`CLAUDE_CODE_OAUTH_TOKEN`・`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`・`CLAUDE_CONFIG_DIR` は、**空でない値で設定されているときだけ**子に渡す。Actions の `env: X: ${{ secrets.X }}` は、シークレットが無ければ空文字になるので、渡されない(空の値は無視される)。よって、1 つだけを設定した CI では、設定した物だけが子に届く。2 つ以上を設定するとそれぞれが届き、優先順位(上の表)で上の物が勝つ(その回は、下の T0-3 のとおり実行の側が先に止める)。
 
 ### 決め(正確さを落とさぬ側)
 
-- **T0-3(認証)**: `CLAUDE_CODE_OAUTH_TOKEN` と `ANTHROPIC_API_KEY` は、**どちらか 1 つだけ**設定されている前提とする(仕様どおり)。**両方が設定されていたら、Claude を呼ばず失敗にする**(理由: 黙って API キーが勝ち、利用者がサブスクリプションのつもりでいても API の課金になるため)。メッセージはシークレットの**名前**だけで、値を出さない。`ANTHROPIC_AUTH_TOKEN` は workflow で設定しない。両方とも無いときは、`scheduled.py` の `LOGIN_SECRETS` の検査のとおり、Claude を呼ばず失敗にする(取得と検知は走らせる)。
+- **T0-3(認証)**: `CLAUDE_CODE_OAUTH_TOKEN`・`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN` は、**1 つだけ**設定されている前提とする(仕様どおり。workflow が渡すのは前の 2 つだけで、`ANTHROPIC_AUTH_TOKEN` は workflow で設定しない)。**2 つ以上が設定されていたら、Claude を呼ばず失敗にする**(理由: 黙って優先順位の上の物が勝ち、利用者がサブスクリプションのつもりでいても API の課金になるため)。メッセージは設定のあるシークレットの**名前**だけで、値を出さない。1 つも無いときは、`scheduled.py` の `LOGIN_SECRETS` の検査のとおり、Claude を呼ばず失敗にする(取得と検知は走らせる)。
 - **T0-4(設定の置き場)**: ジョブで `CLAUDE_CONFIG_DIR` に、**そのジョブのために作った空のディレクトリ**(`$RUNNER_TEMP` の下・利用者だけが読み書きできる権限)を指す。`HOME` は変えない(`claude.py` が必須とし、ネイティブのランチャーは `~/.local/bin` にある)。ホステッドランナーの `HOME` が空である前提には頼らない(公式の頁に無い)。トークンは環境変数で渡すので、置き場が空でも認証は失われない(上の文書)。この置き場は、記録(`--record-dir`)の置き場とは別にする。
 - **T0-5(起動の記録の検査)**: `docs/claude-invocation.md` 10 節の検査(`tools`・`mcp_servers`・`plugins`・`plugin_errors`・`tool_use`・`permission_denials`・hook のイベント)は、CI でも**そのまま**効かせる(緩めない)。CI の追加の利点: トークンでは claude.ai の接続が取得されない(上の文書)ので、`mcp_servers` は空になりやすい。ただし空になることの確認は、`claude.py` の検査が毎回する。
 
@@ -292,7 +292,7 @@ Issue の作成: "`labels` … NOTE: Only users with push access can set labels 
 | --- | --- |
 | T0-1 | (T6-1 で改めた: 10 節) Claude Code は文書にある `install.sh \| bash -s 2.1.332` で入れ、入れた後に `claude --version` を検査して外れたら Claude を呼ばず失敗。公式 action・npm・直接のバイナリ取得は採らぬ |
 | T0-2 | (解消: `claude.py` の `FIXED_ENV` が `DISABLE_UPDATES=1` を子に渡す。workflow も入れた後の `claude` に同じ値を付ける) 更新を止める `DISABLE_UPDATES=1` は、T0 の時点の `claude.py` では子に届かなかった。`FIXED_ENV` に足すか `pass_env_names` の口が要る(持ち主へ)。直るまでは記録の `claude --version` をジョブの最後で検査 |
-| T0-3 | 認証のシークレットは 1 つだけ。両方あれば Claude を呼ばず失敗(名前だけ出し、値は出さぬ)。`ANTHROPIC_AUTH_TOKEN` は設定しない |
+| T0-3 | 認証のシークレットは 1 つだけ。2 つ以上あれば Claude を呼ばず失敗(名前だけ出し、値は出さぬ)。`ANTHROPIC_AUTH_TOKEN` を含めて数え、workflow では設定しない |
 | T0-4 | `CLAUDE_CONFIG_DIR` はジョブごとの空のディレクトリ(`$RUNNER_TEMP` の下)。`HOME` は変えず、空である前提に頼らぬ |
 | T0-5 | 起動の記録の検査は CI でも緩めず、そのまま効かせる |
 | T0-6 | Slack は上位の `text` だけ(Block Kit は使わぬ)・4,000 字以下・`link_names`/`parse` は渡さぬ |
@@ -336,7 +336,7 @@ Issue の作成: "`labels` … NOTE: Only users with push access can set labels 
 | `GITHUB_REPOSITORY` | Actions の既定の値(workflow が `github.repository` を明示) | 設定は要らぬ | 操作するリポジトリ(`owner/repo`) |
 | `ADVISORY_RUNBOOK_LANG` | リポジトリの変数(Variables) | 任意(既定 `ja`) | 手順書・Issue・通知の言語。`ja` か `en`。それ以外は引数の誤りで赤 |
 
-- 認証のシークレットが**両方とも無い・両方ある**回は、`run-scheduled` が Claude を呼ばず、取得と検知は走り、失敗用 Issue に載せて赤で終わる(T0-3・`docs/scheduled.md` 5 節)。
+- 認証のシークレットが**1 つも無い・2 つ以上ある**回は、`run-scheduled` が Claude を呼ばず、取得と検知は走り、失敗用 Issue に載せて赤で終わる(T0-3・`docs/scheduled.md` 5 節)。
 - シークレットは、要る手順の `env:` にだけ置く(認証と通知は `Run`、`GITHUB_TOKEN` は記録のブランチの 2 手順と `Run`)。ジョブ全体の `env:` には置かず、Claude Code を入れる手順には渡さぬ。`set -x` は使わず、値を `echo` しない。
 - Bedrock・Vertex の変数は workflow に書かぬ(README に書くだけ・T0 の決めのまま)。
 
