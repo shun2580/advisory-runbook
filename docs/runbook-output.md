@@ -77,7 +77,7 @@ CVE ごとに渡した URL は、その CVE を持つアドバイザリ(スキ�
 - 各 CVE の `evidence_urls` は、その CVE の分の部分集合でなければならない。**別の CVE に渡した URL は、渡した物でも失敗**する(その CVE の根拠として別の CVE のページを引かせぬため)。理由は「渡していない URL」と「別の CVE にだけ渡した URL」を分けて 1 行に書く。
 - 複数の CVE を持つ 1 つのアドバイザリの URL は、その各 CVE の分になる。1 つの CVE を持つ複数のアドバイザリ(Node.js)の URL は、そのすべてがその CVE の分になる。
 - 本文が無く渡せなかったアドバイザリの URL は、どの CVE の分にもならない。
-- `validate_for_input(claude_in, urls, raw)` の `urls` は、渡した URL の全体(平らな集合)。CVE ごとの縛りは `claude_in.urls` が持つ(`claude_input` が作る)。手で組んだ `ClaudeInput` で `urls` の欄が空の CVE は、平らな集合だけで縛られる(試験用)。
+- 渡した URL の全体(平らな集合)で照らす口は**無い**。`validate_for_input(claude_in, raw)`・`validate_output(event, raw)` は URL の引数を取らず、縛りは `claude_in.urls` だけが持つ(`claude_input` が作る)。`ClaudeInput.urls` は必須の欄で、手で組んだ入力で `urls` に載らぬ CVE は、どの URL も引けない。
 
 ### 引用の照合(検証 3)
 
@@ -110,8 +110,8 @@ CVE ごとに渡した URL は、その CVE を持つアドバイザリ(スキ�
 | 入口 | 役目 |
 | --- | --- |
 | `validate.claude_input(event)` | スキルに渡す本文と URL を CVE 番号ごとにまとめる。渡せないアドバイザリを `skipped` に返す |
-| `validate.validate_output(event, urls, raw)` | 検証 1〜6。`Valid(output)` か `Invalid(failures)` を返す |
-| `validate.validate_for_input(claude_input, urls, raw)` | 上と同じ。`claude_input` を作り済みのとき用 |
+| `validate.validate_output(event, raw)` | 検証 1〜6。`Valid(output)` か `Invalid(failures)` を返す |
+| `validate.validate_for_input(claude_input, raw)` | 上と同じ。`claude_input` を作り済みのとき用 |
 | `rules.load_rules(dir)` | ルール集を読む。形が崩れていれば `RulesError` |
 | `RuleSet.unverified(product, commands)` | 一覧に無いコマンドを返す(目印を付ける対象) |
 

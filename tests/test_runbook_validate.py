@@ -62,7 +62,7 @@ def good_document() -> dict[str, Any]:
 
 def run(doc: dict[str, Any] | str, event: NewRelease | NewCve | None = None) -> ValidationResult:
     raw = doc if isinstance(doc, str) else dump(doc)
-    return validate_output(event or two_cve_event(), [URL], raw)
+    return validate_output(event or two_cve_event(), raw)
 
 
 def failed(result: ValidationResult) -> Invalid:
@@ -105,14 +105,11 @@ def test_a_quote_may_span_the_line_break_of_the_official_text() -> None:
     assert isinstance(run(doc), Valid)
 
 
-def test_a_subset_of_the_urls_passes() -> None:
+def test_a_subset_of_a_cves_own_urls_passes() -> None:
     doc = good_document()
     for e in doc["cves"]:
         e["evidence_urls"] = [URL]
-    event = two_cve_event()
-    assert isinstance(
-        validate_output(event, [URL, "https://example.invalid/other"], dump(doc)), Valid
-    )
+    assert isinstance(validate_output(two_cve_event(), dump(doc)), Valid)
 
 
 def test_needs_review_true_with_a_reason_passes_without_conditions() -> None:
@@ -392,13 +389,13 @@ def own_urls_document(url_of_a: str, url_of_b: str) -> dict[str, Any]:
 def test_each_cve_may_cite_its_own_urls() -> None:
     event = own_urls_event()
     doc = own_urls_document(URL_A, URL_B)
-    assert isinstance(validate_output(event, [URL_A, URL_B], dump(doc)), Valid)
+    assert isinstance(validate_output(event, dump(doc)), Valid)
 
 
 def test_a_cve_may_not_cite_the_url_handed_in_for_another_cve() -> None:
     event = own_urls_event()
     doc = own_urls_document(URL_A, URL_A)  # B cites A's page
-    result = failed(validate_output(event, [URL_A, URL_B], dump(doc)))
+    result = failed(validate_output(event, dump(doc)))
     assert checks(result) == [5]
     assert CVE_B in result.reason
     assert "for-a" in result.reason
@@ -410,13 +407,13 @@ def test_a_cve_citing_both_its_own_and_anothers_url_fails() -> None:
     event = own_urls_event()
     doc = own_urls_document(URL_A, URL_B)
     doc["cves"][0]["evidence_urls"] = [URL_A, URL_B]
-    assert checks(validate_output(event, [URL_A, URL_B], dump(doc))) == [5]
+    assert checks(validate_output(event, dump(doc))) == [5]
 
 
 def test_a_url_nobody_was_given_and_another_cves_url_are_both_named() -> None:
     event = own_urls_event()
     doc = own_urls_document(URL_B, "https://example.invalid/made-up")
-    result = failed(validate_output(event, [URL_A, URL_B], dump(doc)))
+    result = failed(validate_output(event, dump(doc)))
     assert checks(result) == [5]
     assert "not among those handed in" in result.reason
     assert "another CVE" in result.reason
@@ -432,7 +429,7 @@ def test_cves_of_one_advisory_share_its_urls() -> None:
     )
     for cve in doc["cves"]:
         cve["evidence_urls"] = [URL_A]
-    assert isinstance(validate_output(event, [URL_A], dump(doc)), Valid)
+    assert isinstance(validate_output(event, dump(doc)), Valid)
 
 
 def test_a_cve_carried_by_two_advisories_may_cite_the_urls_of_both() -> None:
@@ -444,7 +441,7 @@ def test_a_cve_carried_by_two_advisories_may_cite_the_urls_of_both() -> None:
     assert claude_input(event).urls == {CVE_A: (URL_A, URL_B)}
     doc = document(entry(CVE_A, "Only the cache is affected."))
     doc["cves"][0]["evidence_urls"] = [URL_A, URL_B]
-    assert isinstance(validate_output(event, [URL_A, URL_B], dump(doc)), Valid)
+    assert isinstance(validate_output(event, dump(doc)), Valid)
 
 
 def test_claude_input_keeps_the_urls_of_the_advisories_handed_over_only() -> None:
@@ -455,8 +452,19 @@ def test_claude_input_keeps_the_urls_of_the_advisories_handed_over_only() -> Non
     assert claude_input(release_event(handed, skipped)).urls == {CVE_A: (URL_A,)}
 
 
-def test_no_url_was_handed_in_so_none_can_be_cited() -> None:
-    assert checks(validate_output(two_cve_event(), [], dump(good_document()))) == [5]
+def test_there_is_no_set_of_all_urls_to_validate_against() -> None:
+    import inspect
+
+    assert list(inspect.signature(validate_output).parameters) == ["event", "raw"]
+    assert list(inspect.signature(validate_for_input).parameters) == ["claude_in", "raw"]
+    with pytest.raises(TypeError):
+        ClaudeInput(texts={CVE_A: (TEXT_A,)}, skipped=())  # type: ignore[call-arg]
+
+
+def test_a_cve_with_no_url_handed_in_can_cite_none() -> None:
+    nothing_handed = ClaudeInput(texts={CVE_A: (TEXT_A,), CVE_B: (TEXT_B,)}, skipped=(), urls={})
+    result = validate_for_input(nothing_handed, dump(good_document()))
+    assert checks(result) == [5]
 
 
 # ---------------------------------------------------------------------------
@@ -563,9 +571,9 @@ def test_an_advisory_update_has_no_runbook_text() -> None:
 
 
 def test_validate_for_input_takes_the_prepared_input() -> None:
-    prepared = ClaudeInput(texts={CVE_A: (TEXT_A,)}, skipped=())
+    prepared = ClaudeInput(texts={CVE_A: (TEXT_A,)}, skipped=(), urls={CVE_A: (URL,)})
     doc = document(entry(CVE_A, "Only the cache is affected."))
-    assert isinstance(validate_for_input(prepared, [URL], dump(doc)), Valid)
+    assert isinstance(validate_for_input(prepared, dump(doc)), Valid)
 
 
 def test_the_same_input_gives_the_same_result() -> None:

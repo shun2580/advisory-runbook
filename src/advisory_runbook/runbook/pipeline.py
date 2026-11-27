@@ -304,7 +304,7 @@ def _skill_output(
         except Exception as exc:  # a broken component must not stop the other events
             raise _Failure("claude", _one_line(exc)) from exc
         raw = json.dumps(result.structured_output, ensure_ascii=False)
-    verdict = validate_for_input(prepared.claude_in, prepared.urls, raw)
+    verdict = validate_for_input(prepared.claude_in, raw)
     if isinstance(verdict, Invalid):
         raise _Failure("validate", str(verdict))
     assert isinstance(verdict, Valid)

@@ -12,8 +12,7 @@ severity, affected versions or fixed versions: the script puts those into the ru
   newline translation): it is the text the quotes are checked against.
 * ``urls`` are the evidence URLs of the advisories that carry the CVE (``ClaudeInput.urls``,
   decided in ``validate.claude_input`` with the texts). A CVE's ``evidence_urls`` in the output
-  must be among its own; ``PreparedInput.urls`` is the union, the flat set the validation also
-  takes.
+  must be among its own and nothing wider: there is no set of all URLs that validation takes.
 
 Which advisories are handed over is decided **once**, by ``validate.claude_input`` (the same
 count the validation uses): an advisory needs an official text *and* a CVE id. The others are
@@ -64,8 +63,6 @@ class PreparedInput:
     """What was written, and what the validation needs."""
 
     claude_in: ClaudeInput
-    #: The URLs the output may cite: the union of every CVE's ``urls``.
-    urls: tuple[str, ...]
 
     @property
     def skipped(self) -> tuple[SkippedAdvisory, ...]:
@@ -123,9 +120,4 @@ def prepare_input(event: NewRelease | NewCve, workdir: Path, lang: str) -> Prepa
     (workdir / INPUT_FILE).write_text(
         json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    union: list[str] = []
-    for cve in cve_ids:
-        for url in urls[cve]:
-            if url not in union:
-                union.append(url)
-    return PreparedInput(claude_in=claude_in, urls=tuple(union))
+    return PreparedInput(claude_in=claude_in)

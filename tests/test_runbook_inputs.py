@@ -140,7 +140,7 @@ def test_when_nothing_can_be_handed_over_the_folder_has_an_empty_cve_list(
     event = release_event(advisory(CVE_A, text=None, reasons=("no text",)))
     prepared = prepare_input(event, tmp_path, "ja")
     assert not prepared.has_cves
-    assert prepared.urls == ()
+    assert prepared.claude_in.urls == {}
     assert _read(tmp_path)["cves"] == []
     assert [s.advisory_id for s in prepared.skipped] == [CVE_A]
 
@@ -161,11 +161,11 @@ def test_the_urls_are_those_of_the_advisories_that_carry_the_cve(tmp_path: Path)
     by_cve = {c["cve_id"]: c["urls"] for c in _read(tmp_path)["cves"]}
     assert by_cve[CVE_A] == ["https://example.invalid/advisory", "https://example.invalid/second"]
     assert by_cve[CVE_B] == ["https://example.invalid/other"]
-    assert set(prepared.urls) == {
-        "https://example.invalid/advisory",
-        "https://example.invalid/second",
-        "https://example.invalid/other",
+    assert prepared.claude_in.urls == {
+        CVE_A: ("https://example.invalid/advisory", "https://example.invalid/second"),
+        CVE_B: ("https://example.invalid/other",),
     }
+    assert not hasattr(prepared, "urls")  # no flat set of every URL is kept
 
 
 def test_two_texts_of_one_cve_are_written_unchanged_one_after_the_other(tmp_path: Path) -> None:
@@ -179,8 +179,8 @@ def test_two_texts_of_one_cve_are_written_unchanged_one_after_the_other(tmp_path
 
     def check(quote: str) -> object:
         doc = document(cve_entry(CVE_A, quote=quote))
-        doc["cves"][0]["evidence_urls"] = [next(iter(prepared.urls))]
-        return validate_for_input(prepared.claude_in, prepared.urls, dump(doc))
+        doc["cves"][0]["evidence_urls"] = [prepared.claude_in.urls[CVE_A][0]]
+        return validate_for_input(prepared.claude_in, dump(doc))
 
     assert isinstance(check("The module crashes when the directive is on."), Valid)
     assert isinstance(check(TEXT_B), Valid)

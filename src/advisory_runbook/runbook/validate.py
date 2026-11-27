@@ -41,8 +41,8 @@ CVE's URLs are the evidence URLs of the advisories that carry it (``ClaudeInput.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Final, Literal
 
 from pydantic import ValidationError
@@ -100,9 +100,9 @@ class ClaudeInput:
     texts: Mapping[str, tuple[str, ...]]
     skipped: tuple[SkippedAdvisory, ...]
     #: The evidence URLs handed over with each CVE (those of the advisories that carry it).
-    #: Check 5 holds a CVE's ``evidence_urls`` to its own entry here. A CVE without an entry
-    #: (an input built by hand) is held only to the flat set given to ``validate_for_input``.
-    urls: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    #: Check 5 holds a CVE's ``evidence_urls`` to its own entry here and to nothing wider: a CVE
+    #: without an entry may cite no URL.
+    urls: Mapping[str, tuple[str, ...]]
 
     @property
     def cve_ids(self) -> frozenset[str]:
@@ -285,20 +285,21 @@ def _check_review(output: RunbookOutput) -> list[Failure]:
     return [Failure(4, _join(problems))] if problems else []
 
 
-def _check_urls(
-    output: RunbookOutput, allowed: frozenset[str], per_cve: Mapping[str, tuple[str, ...]]
-) -> list[Failure]:
+def _check_urls(output: RunbookOutput, claude_in: ClaudeInput) -> list[Failure]:
+    """Each CVE may cite only the URLs handed in for **that** CVE (``claude_in.urls``)."""
+    handed_in = {u for urls in claude_in.urls.values() for u in urls}
     foreign_problems: list[str] = []
     other_problems: list[str] = []
     for cve in output.cves:
-        foreign = [u for u in cve.evidence_urls if u not in allowed]
+        if cve.cve_id not in claude_in.texts:
+            continue  # not an input CVE: already check 2; it has no URLs of its own
+        own = claude_in.urls.get(cve.cve_id, ())
+        foreign = [u for u in cve.evidence_urls if u not in handed_in]
+        elsewhere = [u for u in cve.evidence_urls if u in handed_in and u not in own]
         if foreign:
             foreign_problems.append(f"{cve.cve_id}: " + ", ".join(_snippet(u) for u in foreign))
-        own = per_cve.get(cve.cve_id)
-        if own is not None:
-            elsewhere = [u for u in cve.evidence_urls if u in allowed and u not in own]
-            if elsewhere:
-                other_problems.append(f"{cve.cve_id}: " + ", ".join(_snippet(u) for u in elsewhere))
+        if elsewhere:
+            other_problems.append(f"{cve.cve_id}: " + ", ".join(_snippet(u) for u in elsewhere))
     parts: list[str] = []
     if foreign_problems:
         parts.append("URL not among those handed in: " + _join(foreign_problems))
@@ -307,11 +308,8 @@ def _check_urls(
     return [Failure(5, "; ".join(parts))] if parts else []
 
 
-def validate_for_input(claude_in: ClaudeInput, urls: Iterable[str], raw: str) -> ValidationResult:
+def validate_for_input(claude_in: ClaudeInput, raw: str) -> ValidationResult:
     """Run checks 1-6 of ``raw`` (the skill's output text) against what was handed in.
-
-    ``urls`` is every URL that was handed in (the flat set); a CVE's own URLs are
-    ``claude_in.urls[cve]`` and check 5 holds each CVE to its own.
 
     If the shape fails (checks 1 and 6) nothing else can be checked and only those failures
     are returned. Otherwise checks 2-5 all run and every failing check is reported.
@@ -322,12 +320,12 @@ def validate_for_input(claude_in: ClaudeInput, urls: Iterable[str], raw: str) ->
     failures.extend(_check_cves(output, claude_in.cve_ids))
     failures.extend(_check_quotes(output, claude_in))
     failures.extend(_check_review(output))
-    failures.extend(_check_urls(output, frozenset(urls), claude_in.urls))
+    failures.extend(_check_urls(output, claude_in))
     if failures:
         return Invalid(tuple(failures))
     return Valid(output)
 
 
-def validate_output(event: NewRelease | NewCve, urls: Iterable[str], raw: str) -> ValidationResult:
-    """``validate_for_input`` for the texts of one event (see ``claude_input``)."""
-    return validate_for_input(claude_input(event), urls, raw)
+def validate_output(event: NewRelease | NewCve, raw: str) -> ValidationResult:
+    """``validate_for_input`` for the texts and URLs of one event (see ``claude_input``)."""
+    return validate_for_input(claude_input(event), raw)
