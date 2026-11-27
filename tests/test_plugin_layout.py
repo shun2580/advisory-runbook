@@ -179,3 +179,12 @@ def test_skill_has_no_internal_words() -> None:
     words = ("\u8db3\u8efd", "\u8ecd\u5e2b", "\u5bb6\u8001", "\u6bbf", "\u5c06\u8ecd", "cm" + "d_")
     for word in words:
         assert word not in text
+
+
+def test_skill_limits_quotes_to_sentences_and_urls_to_the_same_cve() -> None:
+    _, body = _split_skill()
+    assert "Quote whole sentences" in body
+    assert "that same CVE" in body
+    assert "belongs to another CVE" in body
+    assert "Read tool" in body
+

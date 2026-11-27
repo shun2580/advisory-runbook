@@ -35,7 +35,7 @@ Everything is in the working folder. Read these files, in this order, and nothin
    Its characters are exactly the characters the script will compare your quotes with.
 3. The rule set of the product: `${CLAUDE_SKILL_DIR}/references/<product>.md`, where `<product>`
    is the value of `product`, and `${CLAUDE_SKILL_DIR}/references/access.md` (how to get into the
-   environment). Read the part named `## commands` (the verified commands) and the
+   environment). Open them with the Read tool. Read the part named `## commands` (the verified commands) and the
    `## prepare.*` part of the language in use, to know which commands and which places the
    project has already verified.
 
@@ -108,7 +108,9 @@ Rules for the whole object:
   - `quote`: copied **character for character** from that CVE's evidence text. Do not
     paraphrase, translate, shorten, add an ellipsis (`...` or `…`), fix a typo, change a quote
     mark or a dash, or join two separate passages. If a condition needs two passages, make two
-    conditions. The script checks that the quote occurs literally in the text of that CVE (only
+    conditions. **Quote whole sentences** (or a whole clause that can be read on its own), never
+    a fragment of a word or a few loose words: a short fragment would match almost any text and
+    proves nothing. The script checks that the quote occurs literally in the text of that CVE (only
     runs of whitespace are treated as one space); a quote that does not occur makes the whole
     answer invalid. The text is already decoded, so write `<`, not `&lt;`, if the file has `<`.
   - `summary`: your own short summary of that quote, in the language of `language`.
@@ -171,12 +173,15 @@ Rules for the whole object:
 
 ### 4.5 evidence_urls
 
-- At least one, chosen **only** from the `urls` of that CVE in `input.json`, copied exactly
-  (no change, no added or removed trailing `/`, no query or fragment added). Choose the ones
-  that carry the conditions.
-- If that CVE has no `urls`, use a URL from another entry of `input.json`. Never invent one,
-  never use a URL you know from memory, never use a URL found inside an evidence text unless
-  it is also in `urls`.
+- At least one, chosen **only** from the `urls` of **that same CVE** in `input.json`, copied
+  exactly (no change, no added or removed trailing `/`, no query or fragment added). Never use
+  a URL that belongs to another CVE, even when it is in `input.json`. Choose the ones that carry
+  the conditions.
+- Never invent a URL, never use a URL you know from memory, and never use a URL found inside an
+  evidence text unless it is also in the `urls` of that CVE. Every CVE of `input.json` is
+  expected to have at least one URL; if one has none, do not make one up: set `needs_review`
+  to true and say in `review_reason` that no URL was given (the script will then refuse the
+  answer, which is the right outcome).
 
 ## 5. Language
 
@@ -191,9 +196,9 @@ translated.
 Check, one by one:
 
 - every `cve_id` of `input.json` is present once, and no other;
-- every `quote` is copied literally from the evidence text of the same CVE;
+- every `quote` is a whole sentence (or clause) copied literally from the evidence text of the same CVE;
 - `needs_review` and `review_reason` agree, and `conditions` is not empty when it is false;
 - every command is read-only, on one line, and the ones from the rule sets are unchanged;
 - no severity, affected version, fixed version, urgency or priority anywhere;
-- every URL is taken from `urls`;
+- every URL is taken from the `urls` of the same CVE;
 - the output is the JSON object only.
