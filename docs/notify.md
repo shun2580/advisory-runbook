@@ -11,12 +11,12 @@ that calls these parts; this page describes the parts.
 ```python
 from advisory_runbook.notify import Notice, NotifyError, Notifier, notifiers_from_env
 
-notifiers = notifiers_from_env(os.environ, lang="ja")   # [] when no destination is set up
+notifiers = notifiers_from_env(os.environ, lang="ja")  # [] when no destination is set up
 for notifier in notifiers:
     try:
-        notifier.send(notice)          # one request, no retry
-    except NotifyError as exc:         # one line, never the URL or a key
-        ...                            # the caller records it; a failed notice never stops the rest
+        notifier.send(notice)  # one request, no retry
+    except NotifyError as exc:  # one line, never the URL or a key
+        ...  # the caller records it; a failed notice never stops the rest
 ```
 
 - `Notice` (`notify/base.py`, frozen): `kind` (`issue_created` | `update_commented` |
@@ -161,6 +161,7 @@ A receiver checks it like this (Python):
 ```python
 import hashlib, hmac
 
+
 def valid(secret: str, raw_body: bytes, header: str) -> bool:
     expected = "sha256=" + hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, header)
@@ -203,23 +204,23 @@ from tests.fake_webhook import FakeWebhook
 
 with FakeWebhook() as hook:
     env = {
-        "SLACK_WEBHOOK_URL": hook.url("/slack"),          # http://127.0.0.1:<port>/slack
+        "SLACK_WEBHOOK_URL": hook.url("/slack"),  # http://127.0.0.1:<port>/slack
         "GENERIC_WEBHOOK_URL": hook.url("/generic"),
-        "GENERIC_WEBHOOK_SECRET": "test-secret",           # a fake value
+        "GENERIC_WEBHOOK_SECRET": "test-secret",  # a fake value
     }
-    ...                                                    # run the code under test with env
-    [req] = hook.requests_to("/generic")                   # in the order they arrived
-    req.body          # raw bytes;  req.json() parses them
-    req.headers       # names in lower case, e.g. "x-advisory-runbook-signature"
+    ...  # run the code under test with env
+    [req] = hook.requests_to("/generic")  # in the order they arrived
+    req.body  # raw bytes;  req.json() parses them
+    req.headers  # names in lower case, e.g. "x-advisory-runbook-signature"
     req.method, req.path
 
-    hook.respond(500)                          # the next request gets 500
-    hook.respond(500, times=3)                 # the next three
-    hook.respond(403, body="no_service")       # a Slack-like error word
-    hook.respond(200, delay=2.0)               # answer late (to try a time limit)
+    hook.respond(500)  # the next request gets 500
+    hook.respond(500, times=3)  # the next three
+    hook.respond(403, body="no_service")  # a Slack-like error word
+    hook.respond(200, delay=2.0)  # answer late (to try a time limit)
     hook.respond(307, headers={"Location": "http://127.0.0.1:1/x"})
-    hook.set_default(500)                      # everything from now on
-    hook.reset()                               # forget requests and queued answers
+    hook.set_default(500)  # everything from now on
+    hook.reset()  # forget requests and queued answers
 ```
 
 Answers queued with `respond` are used in order, one per request, whatever the path; when the
