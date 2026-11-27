@@ -21,11 +21,20 @@ documentation on 2026-11-27 (JST, before 16:30):
 - ``GET /repos/{owner}/{repo}/labels/{name}`` (200, 404) and
   ``POST /repos/{owner}/{repo}/labels`` (201; 422 for a failed validation):
   <https://docs.github.com/en/rest/issues/labels>
+- Spacing of writes: "If you are making a large number of ``POST``, ``PATCH``, ``PUT``, or
+  ``DELETE`` requests, wait at least one second between each request."
+  <https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api>
+  (the secondary rate limits: <https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api>).
+  Read in ``docs/ci.md`` section 3 ("Rate limits").
 
 Behaviour worth knowing:
 
 - Every error is a ``GitHubError`` of one line: the HTTP status, the call and GitHub's own
   ``message``. The token and the ``Authorization`` header are never in it.
+- Two write requests (create, edit, comment, label) are at least ``WRITE_INTERVAL_SECONDS``
+  (one second) apart, counted from the end of the earlier one; reads are not held back. The wait
+  is skipped for a loopback address (the tests' fake server is not GitHub) and can be set with
+  ``write_interval``. A 403 or 429 is an error like any other: it is not retried.
 - A request has a time limit. Nothing is retried: a create whose answer was lost is found again
   by the marks in the Issue text, not by sending it twice.
 - Redirects are not followed (a moved repository is an error, and the token never leaves the
@@ -38,10 +47,11 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Literal
 
 from advisory_runbook.github.api import Comment, GitHubError, Issue
@@ -57,6 +67,9 @@ PER_PAGE = 100
 MAX_PAGES = 1000
 #: A response larger than this is refused.
 MAX_BODY_BYTES = 16 * 1024 * 1024
+#: The least time between two write requests (``POST``, ``PATCH``, ``PUT``, ``DELETE``).
+WRITE_INTERVAL_SECONDS = 1.0
+_WRITE_METHODS = frozenset({"POST", "PATCH", "PUT", "DELETE"})
 #: The colour of a label this client creates (hex, no ``#``; GitHub's own default grey).
 LABEL_COLOR = "ededed"
 _MAX_REASON_CHARS = 200
@@ -88,7 +101,15 @@ class RestClient:
         repository: str,
         api_url: str = DEFAULT_API_URL,
         timeout: float = DEFAULT_TIMEOUT_SECONDS,
+        write_interval: float | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
+        """``write_interval`` is the least time between two writes in seconds; ``None`` means
+        ``WRITE_INTERVAL_SECONDS``, or no wait for a loopback address. ``sleep`` and ``monotonic``
+        are there for the tests, which replace the waiting."""
+        if write_interval is not None and write_interval < 0:
+            raise GitHubError("the interval between writes cannot be negative")
         if not token:
             raise GitHubError("the GitHub token is empty")
         if not _REPOSITORY.fullmatch(repository):
@@ -100,13 +121,27 @@ class RestClient:
         self._repo_path = f"{prefix}/repos/{repository}"
         self._token = token
         self._timeout = timeout
+        if write_interval is None:
+            loopback = urllib.parse.urlsplit(self._origin).hostname in _LOOPBACK_HOSTS
+            write_interval = 0.0 if loopback else WRITE_INTERVAL_SECONDS
+        self._write_interval = write_interval
+        self._sleep = sleep
+        self._monotonic = monotonic
+        #: When the last write request ended (``None`` before the first one).
+        self._last_write_end: float | None = None
 
     def __repr__(self) -> str:
         return f"RestClient(repository={self._repository!r}, api={self._origin!r})"
 
     @classmethod
     def from_env(
-        cls, environ: Mapping[str, str], *, timeout: float = DEFAULT_TIMEOUT_SECONDS
+        cls,
+        environ: Mapping[str, str],
+        *,
+        timeout: float = DEFAULT_TIMEOUT_SECONDS,
+        write_interval: float | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> RestClient:
         """Build a client from ``GITHUB_TOKEN``, ``GITHUB_REPOSITORY``, ``GITHUB_API_URL``.
 
@@ -121,6 +156,9 @@ class RestClient:
             repository=environ["GITHUB_REPOSITORY"],
             api_url=environ.get("GITHUB_API_URL") or DEFAULT_API_URL,
             timeout=timeout,
+            write_interval=write_interval,
+            sleep=sleep,
+            monotonic=monotonic,
         )
 
     # -- GitHubApi -------------------------------------------------------------------------
@@ -252,6 +290,8 @@ class RestClient:
             headers["Content-Type"] = "application/json"
         request = urllib.request.Request(url, data=data, headers=headers, method=method)
         what = f"{method} {_path_of(url)}"
+        if method in _WRITE_METHODS:
+            self._wait_for_write()
         try:
             with _OPENER.open(request, timeout=self._timeout) as response:
                 status = int(response.status)
@@ -271,6 +311,9 @@ class RestClient:
             raise GitHubError(f"{what}: timed out after {self._timeout:g}s") from None
         except OSError as exc:
             raise GitHubError(f"{what}: {self._scrub(str(exc))}") from None
+        finally:
+            if method in _WRITE_METHODS:
+                self._last_write_end = self._monotonic()
         if len(raw) > MAX_BODY_BYTES:
             raise GitHubError(f"{what}: the answer is larger than {MAX_BODY_BYTES} bytes")
         if status not in expect:
@@ -279,6 +322,14 @@ class RestClient:
             return json.loads(raw), resp_headers
         except ValueError:
             raise GitHubError(f"{what}: the answer is not JSON") from None
+
+    def _wait_for_write(self) -> None:
+        """Keep a write at least ``write_interval`` seconds after the end of the last one."""
+        if self._last_write_end is None or self._write_interval <= 0:
+            return
+        remaining = self._write_interval - (self._monotonic() - self._last_write_end)
+        if remaining > 0:
+            self._sleep(remaining)
 
     # -- errors ----------------------------------------------------------------------------
 
