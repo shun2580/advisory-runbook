@@ -135,6 +135,15 @@ def test_without_a_login_secret_a_manual_run_fails_before_the_skill(world: World
     assert world.claude.calls == [] and world.runbook_issues() == []
 
 
+def test_two_login_secrets_fail_a_manual_run_before_the_skill(world: World) -> None:
+    both = {"CLAUDE_CODE_OAUTH_TOKEN": "tok-1", "ANTHROPIC_API_KEY": "key-2"}
+    assert world.manual(environ=both) == EXIT_FAILED
+    assert world.claude.calls == [] and world.runbook_issues() == []
+    world.seed_event_issue(NGINX_KEY)  # an Issue that is there is still found
+    assert world.manual(environ=both) == EXIT_OK
+    assert world.claude.calls == []
+
+
 def test_without_a_login_secret_an_existing_issue_is_still_found(world: World) -> None:
     world.seed_event_issue(NGINX_KEY)
     assert world.manual(environ={}) == EXIT_OK
@@ -232,7 +241,7 @@ def test_no_secret_value_is_written_to_a_file_or_to_the_log(
     world: World, hook: FakeWebhook, capsys: pytest.CaptureFixture[str]
 ) -> None:
     secret = "sk-ant-do-not-leak-0123456789"
-    environ = {"CLAUDE_CODE_OAUTH_TOKEN": secret, "ANTHROPIC_API_KEY": secret + "-2"}
+    environ = {"CLAUDE_CODE_OAUTH_TOKEN": secret}
     world.scheduled(environ=environ)
     world.serve(nginx_new=True, php_error=FetchError("HTTP 503"))
     hook.respond(500, times=2)
@@ -248,5 +257,5 @@ def test_no_secret_value_is_written_to_a_file_or_to_the_log(
         haystack.append(issue.body)
         haystack.extend(c.body for c in issue.comments)
     text = "\n".join(haystack)
-    for value in (secret, secret + "-2", hook.url("/slack"), hook.url("/generic")):
+    for value in (secret, hook.url("/slack"), hook.url("/generic")):
         assert value not in text

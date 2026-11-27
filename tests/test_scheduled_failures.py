@@ -160,6 +160,40 @@ def test_the_api_key_alone_is_a_login(world: World) -> None:
     assert len(world.claude.calls) == 1
 
 
+BOTH = {"CLAUDE_CODE_OAUTH_TOKEN": "tok-do-not-leak-1", "ANTHROPIC_API_KEY": "key-do-not-leak-2"}
+
+
+def test_two_login_secrets_stop_the_skill_and_name_both_without_their_values(
+    world: World,
+) -> None:
+    world.scheduled()
+    world.serve(nginx_new=True)
+    assert world.scheduled(environ=BOTH) == EXIT_FAILED
+    assert world.claude.calls == []
+    failures = world.failures()
+    assert {i.kind for i in failures.items} == {"auth", "runbook"}
+    assert failures.generation_failures == {}  # not a failed generation
+    auth = next(i for i in failures.items if i.kind == "auth")
+    assert "CLAUDE_CODE_OAUTH_TOKEN" in auth.reason and "ANTHROPIC_API_KEY" in auth.reason
+    assert world.recorded_releases(Product.NGINX) == {"1.2.4"}
+    report = json.loads((world.out_dir / "report.json").read_text(encoding="utf-8"))
+    assert [e["kind"] for e in report["events"]] == ["new_release"]  # detection ran
+    everything = [p.read_text(encoding="utf-8") for p in world.tmp.rglob("*") if p.is_file()]
+    everything += [i.body for i in world.gh.issues.values()]
+    assert not any(v in text for text in everything for v in BOTH.values())
+
+    # with one of them removed it goes through
+    assert world.scheduled(environ={"ANTHROPIC_API_KEY": "key-do-not-leak-2"}) == EXIT_OK
+    assert world.failures().items == () and len(world.claude.calls) == 1
+
+
+def test_two_login_secrets_still_let_an_update_through(world: World) -> None:
+    world.scheduled()
+    world.serve(nginx_severity=Severity.CRITICAL)
+    assert world.scheduled(environ=BOTH) == EXIT_FAILED
+    assert world.claude.calls == [] and len(world.runbook_issues()) == 1
+
+
 def test_an_update_needs_no_skill_so_it_goes_through_without_a_login_secret(
     world: World,
 ) -> None:

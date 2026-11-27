@@ -82,6 +82,10 @@ LOGIN_SECRETS: Final = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY")
 NO_LOGIN: Final = (
     "no login secret is set (CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY); Claude was not called"
 )
+BOTH_LOGINS: Final = (
+    "both login secrets are set (CLAUDE_CODE_OAUTH_TOKEN and ANTHROPIC_API_KEY): the API key "
+    "would win and bill the API without anyone noticing; set only one. Claude was not called"
+)
 STATE_FILE: Final = "state.json"
 FAILURES_FILE: Final = "failures.json"
 _MAX_REASON: Final = 300
@@ -100,9 +104,19 @@ class Services:
     notifiers: Sequence[Notifier]
 
 
-def has_login(environ: Mapping[str, str]) -> bool:
-    """Whether a way to log in to Claude is set. Only whether a value is there is looked at."""
-    return any(bool(environ.get(name, "").strip()) for name in LOGIN_SECRETS)
+def login_problem(environ: Mapping[str, str]) -> str | None:
+    """Why Claude must not be called, or ``None`` when exactly one login secret is set.
+
+    Only whether a value is there is looked at (a value of spaces only is not there); the names
+    are the only thing that ever reaches a message. No secret: nothing to log in with. Both: the
+    API key wins over the subscription token, so the run would be billed to the API unnoticed.
+    """
+    present = [name for name in LOGIN_SECRETS if environ.get(name, "").strip()]
+    if not present:
+        return NO_LOGIN
+    if len(present) > 1:
+        return BOTH_LOGINS
+    return None
 
 
 def _log(message: str) -> None:
@@ -144,7 +158,7 @@ def observe(
     gen: Generated,
     notifications: Sequence[NotificationRecord],
     *,
-    login_ok: bool,
+    login_problem: str | None,
     configured: frozenset[str],
 ) -> Observation:
     """The failures of this run, and the events whose runbook is known to work.
@@ -225,8 +239,8 @@ def observe(
 
     failures.extend(_notify_failures(notifications, events))
 
-    if not login_ok:
-        failures.append(Observed(kind="auth", stage="claude", reason=NO_LOGIN))
+    if login_problem is not None:
+        failures.append(Observed(kind="auth", stage="claude", reason=login_problem))
 
     targets_ok = frozenset(
         t
@@ -309,7 +323,7 @@ def add_late_failures(
 # ---------------------------------------------------------------------------
 
 
-def _blocked(report: Report, prev: Failures, *, login_ok: bool) -> dict[str, Skip]:
+def _blocked(report: Report, prev: Failures, *, login_problem: str | None) -> dict[str, Skip]:
     """The events the skill must not be run for, and why."""
     old = {i.event_key: i for i in prev.items if i.kind == "runbook" and i.event_key}
     blocked: dict[str, Skip] = {}
@@ -323,8 +337,8 @@ def _blocked(report: Report, prev: Failures, *, login_ok: bool) -> dict[str, Ski
                 if item
                 else "the runbook failed to be made three times in a row",
             )
-        elif not login_ok and not isinstance(event, AdvisoryUpdate):
-            blocked[key] = Skip(stage="claude", reason=NO_LOGIN)
+        elif login_problem is not None and not isinstance(event, AdvisoryUpdate):
+            blocked[key] = Skip(stage="claude", reason=login_problem)
     return blocked
 
 
@@ -389,9 +403,9 @@ def run_scheduled(
             _log(f"{product.value} FAILED ({outcome.failure_stage}): {outcome.failure_reason}")
 
     # 2. look up, build, publish (no skill is called for an event whose Issue exists)
-    login_ok = has_login(environ)
-    if not login_ok:
-        _log(f"run-scheduled: {NO_LOGIN}")
+    problem = login_problem(environ)
+    if problem is not None:
+        _log(f"run-scheduled: {problem}")
     gen = generate_and_publish(
         report,
         api=services.api,
@@ -403,7 +417,7 @@ def run_scheduled(
         now=now,
         timeout_s=timeout_s,
         record_dir=record_dir,
-        blocked=_blocked(report, prev, login_ok=login_ok),
+        blocked=_blocked(report, prev, login_problem=problem),
     )
     for built in gen.result.failed:
         _log(f"{built.product.value} {built.subject} FAILED ({built.stage}): {built.reason}")
@@ -417,7 +431,7 @@ def run_scheduled(
 
     # 4. what failed -> the record of failures -> the failures Issue
     configured = frozenset(n.name for n in services.notifiers)
-    observation = observe(report, gen, notifications, login_ok=login_ok, configured=configured)
+    observation = observe(report, gen, notifications, login_problem=problem, configured=configured)
     update = update_failures(prev, observation, now)
     record = update.record
     sync, sync_error = _sync(services.api, record, now, lang)
@@ -612,12 +626,16 @@ def run_manual(
         _log(f"run-manual: cannot write the report: {_one_line(str(exc))}")
         return EXIT_NOT_STARTED
 
-    login_ok = has_login(environ)
-    blocked = {
-        event_key(e): Skip(stage="claude", reason=NO_LOGIN)
-        for e in report.events
-        if not login_ok and not isinstance(e, AdvisoryUpdate)
-    }
+    problem = login_problem(environ)
+    blocked = (
+        {
+            event_key(e): Skip(stage="claude", reason=problem)
+            for e in report.events
+            if not isinstance(e, AdvisoryUpdate)
+        }
+        if problem is not None
+        else {}
+    )
     gen = generate_and_publish(
         report,
         api=services.api,
