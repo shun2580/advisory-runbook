@@ -7,7 +7,8 @@ means: no runbook, and a failure that says which check and why (one line).
 2. every CVE that was handed in is present, none that was not, none twice;
 3. every ``quote`` is found literally in the official text of **that** CVE;
 4. ``needs_review`` false -> at least one condition; true -> a reason (and a reason only then);
-5. every evidence URL is one of the URLs that were handed in;
+5. every evidence URL of a CVE is one of the URLs that were handed in **for that CVE** (a URL
+   handed in for another CVE is refused: a CVE's evidence must not be another CVE's page);
 6. severity, affected versions and fixed versions are not in the output (the script puts them
    in from the source). The models have no such field, so the document fails as an unknown
    field; this module reports that case as check 6.
@@ -33,14 +34,15 @@ are not dropped silently: ``ClaudeInput.skipped`` lists them with the reason, an
 must show them in the runbook as needing review. The CVE ids of the handed-over advisories
 are the set check 2 compares with. One CVE may be carried by several advisories (Node.js) and
 one advisory may carry several CVEs: a CVE's texts are all texts of the advisories that carry
-it, and a quote is accepted when it is found in any one of them.
+it, and a quote is accepted when it is found in any one of them. The same goes for the URLs: a
+CVE's URLs are the evidence URLs of the advisories that carry it (``ClaudeInput.urls``).
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Final, Literal
 
 from pydantic import ValidationError
@@ -97,6 +99,10 @@ class ClaudeInput:
 
     texts: Mapping[str, tuple[str, ...]]
     skipped: tuple[SkippedAdvisory, ...]
+    #: The evidence URLs handed over with each CVE (those of the advisories that carry it).
+    #: Check 5 holds a CVE's ``evidence_urls`` to its own entry here. A CVE without an entry
+    #: (an input built by hand) is held only to the flat set given to ``validate_for_input``.
+    urls: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
     @property
     def cve_ids(self) -> frozenset[str]:
@@ -112,6 +118,7 @@ def claude_input(event: NewRelease | NewCve) -> ClaudeInput:
     else:
         raise TypeError(f"no runbook text is built for {type(event).__name__}")
     texts: dict[str, list[str]] = {}
+    urls: dict[str, list[str]] = {}
     skipped: list[SkippedAdvisory] = []
     for adv in advisories:
         text = adv.evidence_text
@@ -127,7 +134,13 @@ def claude_input(event: NewRelease | NewCve) -> ClaudeInput:
             bucket = texts.setdefault(cve, [])
             if text not in bucket:
                 bucket.append(text)
-    return ClaudeInput(texts={cve: tuple(t) for cve, t in texts.items()}, skipped=tuple(skipped))
+            url_bucket = urls.setdefault(cve, [])
+            url_bucket.extend(u for u in adv.evidence_urls if u not in url_bucket)
+    return ClaudeInput(
+        texts={cve: tuple(t) for cve, t in texts.items()},
+        skipped=tuple(skipped),
+        urls={cve: tuple(u) for cve, u in urls.items()},
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -272,19 +285,33 @@ def _check_review(output: RunbookOutput) -> list[Failure]:
     return [Failure(4, _join(problems))] if problems else []
 
 
-def _check_urls(output: RunbookOutput, allowed: frozenset[str]) -> list[Failure]:
-    problems: list[str] = []
+def _check_urls(
+    output: RunbookOutput, allowed: frozenset[str], per_cve: Mapping[str, tuple[str, ...]]
+) -> list[Failure]:
+    foreign_problems: list[str] = []
+    other_problems: list[str] = []
     for cve in output.cves:
         foreign = [u for u in cve.evidence_urls if u not in allowed]
         if foreign:
-            problems.append(f"{cve.cve_id}: " + ", ".join(_snippet(u) for u in foreign))
-    if problems:
-        return [Failure(5, "URL not among those handed in: " + _join(problems))]
-    return []
+            foreign_problems.append(f"{cve.cve_id}: " + ", ".join(_snippet(u) for u in foreign))
+        own = per_cve.get(cve.cve_id)
+        if own is not None:
+            elsewhere = [u for u in cve.evidence_urls if u in allowed and u not in own]
+            if elsewhere:
+                other_problems.append(f"{cve.cve_id}: " + ", ".join(_snippet(u) for u in elsewhere))
+    parts: list[str] = []
+    if foreign_problems:
+        parts.append("URL not among those handed in: " + _join(foreign_problems))
+    if other_problems:
+        parts.append("URL handed in for another CVE only: " + _join(other_problems))
+    return [Failure(5, "; ".join(parts))] if parts else []
 
 
 def validate_for_input(claude_in: ClaudeInput, urls: Iterable[str], raw: str) -> ValidationResult:
     """Run checks 1-6 of ``raw`` (the skill's output text) against what was handed in.
+
+    ``urls`` is every URL that was handed in (the flat set); a CVE's own URLs are
+    ``claude_in.urls[cve]`` and check 5 holds each CVE to its own.
 
     If the shape fails (checks 1 and 6) nothing else can be checked and only those failures
     are returned. Otherwise checks 2-5 all run and every failing check is reported.
@@ -295,7 +322,7 @@ def validate_for_input(claude_in: ClaudeInput, urls: Iterable[str], raw: str) ->
     failures.extend(_check_cves(output, claude_in.cve_ids))
     failures.extend(_check_quotes(output, claude_in))
     failures.extend(_check_review(output))
-    failures.extend(_check_urls(output, frozenset(urls)))
+    failures.extend(_check_urls(output, frozenset(urls), claude_in.urls))
     if failures:
         return Invalid(tuple(failures))
     return Valid(output)

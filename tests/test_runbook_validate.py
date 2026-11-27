@@ -371,6 +371,90 @@ def test_a_url_must_match_exactly() -> None:
         assert checks(run(doc)) == [5], near
 
 
+URL_A = "https://example.invalid/for-a"
+URL_B = "https://example.invalid/for-b"
+
+
+def own_urls_event() -> NewRelease:
+    """Two CVEs, each with a page of its own."""
+    a = advisory(CVE_A, text=TEXT_A).model_copy(update={"evidence_urls": (URL_A,)})
+    b = advisory(CVE_B, text=TEXT_B).model_copy(update={"evidence_urls": (URL_B,)})
+    return release_event(a, b)
+
+
+def own_urls_document(url_of_a: str, url_of_b: str) -> dict[str, Any]:
+    doc = good_document()
+    doc["cves"][0]["evidence_urls"] = [url_of_a]
+    doc["cves"][1]["evidence_urls"] = [url_of_b]
+    return doc
+
+
+def test_each_cve_may_cite_its_own_urls() -> None:
+    event = own_urls_event()
+    doc = own_urls_document(URL_A, URL_B)
+    assert isinstance(validate_output(event, [URL_A, URL_B], dump(doc)), Valid)
+
+
+def test_a_cve_may_not_cite_the_url_handed_in_for_another_cve() -> None:
+    event = own_urls_event()
+    doc = own_urls_document(URL_A, URL_A)  # B cites A's page
+    result = failed(validate_output(event, [URL_A, URL_B], dump(doc)))
+    assert checks(result) == [5]
+    assert CVE_B in result.reason
+    assert "for-a" in result.reason
+    assert "another CVE" in result.reason
+    assert CVE_A not in result.reason
+
+
+def test_a_cve_citing_both_its_own_and_anothers_url_fails() -> None:
+    event = own_urls_event()
+    doc = own_urls_document(URL_A, URL_B)
+    doc["cves"][0]["evidence_urls"] = [URL_A, URL_B]
+    assert checks(validate_output(event, [URL_A, URL_B], dump(doc))) == [5]
+
+
+def test_a_url_nobody_was_given_and_another_cves_url_are_both_named() -> None:
+    event = own_urls_event()
+    doc = own_urls_document(URL_B, "https://example.invalid/made-up")
+    result = failed(validate_output(event, [URL_A, URL_B], dump(doc)))
+    assert checks(result) == [5]
+    assert "not among those handed in" in result.reason
+    assert "another CVE" in result.reason
+
+
+def test_cves_of_one_advisory_share_its_urls() -> None:
+    both = advisory(CVE_A, cve_ids=(CVE_A, CVE_B), text=TEXT_A).model_copy(
+        update={"evidence_urls": (URL_A,)}
+    )
+    event = release_event(both)
+    doc = document(
+        entry(CVE_A, "Only the cache is affected."), entry(CVE_B, "Only the cache is affected.")
+    )
+    for cve in doc["cves"]:
+        cve["evidence_urls"] = [URL_A]
+    assert isinstance(validate_output(event, [URL_A], dump(doc)), Valid)
+
+
+def test_a_cve_carried_by_two_advisories_may_cite_the_urls_of_both() -> None:
+    first = advisory(CVE_A, text=TEXT_A).model_copy(update={"evidence_urls": (URL_A,)})
+    second = first.model_copy(
+        update={"advisory_id": "GHSA-aaaa-bbbb-cccc", "evidence_urls": (URL_B,)}
+    )
+    event = release_event(first, second)
+    assert claude_input(event).urls == {CVE_A: (URL_A, URL_B)}
+    doc = document(entry(CVE_A, "Only the cache is affected."))
+    doc["cves"][0]["evidence_urls"] = [URL_A, URL_B]
+    assert isinstance(validate_output(event, [URL_A, URL_B], dump(doc)), Valid)
+
+
+def test_claude_input_keeps_the_urls_of_the_advisories_handed_over_only() -> None:
+    handed = advisory(CVE_A, text=TEXT_A).model_copy(update={"evidence_urls": (URL_A,)})
+    skipped = advisory(CVE_B, text=None, reasons=("no text",)).model_copy(
+        update={"evidence_urls": (URL_B,)}
+    )
+    assert claude_input(release_event(handed, skipped)).urls == {CVE_A: (URL_A,)}
+
+
 def test_no_url_was_handed_in_so_none_can_be_cited() -> None:
     assert checks(validate_output(two_cve_event(), [], dump(good_document()))) == [5]
 

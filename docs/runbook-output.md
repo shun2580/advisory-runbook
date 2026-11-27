@@ -46,7 +46,7 @@
 
 ## 2. 検証
 
-スキルの出力の文字列と、スキルに渡した入力(1 つのイベント・URL の一覧)を使い、次の 6 つを調べる。
+スキルの出力の文字列と、スキルに渡した入力(1 つのイベント・CVE ごとの URL の一覧)を使い、次の 6 つを調べる。
 **どれか 1 つでも満たさなければ、その手順書は作らず失敗**にする。失敗は「どの検証か」と「理由 1 行」を返す。
 
 | # | 検証 | 失敗の例 |
@@ -55,7 +55,7 @@
 | 2 | 入力の CVE が**すべて**あり、入力に無い CVE が無く、同じ CVE が 2 つ無い | CVE が 1 つ欠ける、入力に無い CVE |
 | 3 | 各 `quote` が、**その CVE の**公式の本文の中に文字どおりある | 1 文字違い、別の CVE の本文からの引用 |
 | 4 | `needs_review` が偽なら `conditions` が 1 つ以上、真なら `review_reason` がある(偽のときに理由があるのも矛盾として失敗) | 偽で `conditions` が空 |
-| 5 | `evidence_urls` の各 URL が、入力で渡した URL のどれかと**完全に**同じ | 渡していない URL、末尾の `/` の違い |
+| 5 | 各 CVE の `evidence_urls` の各 URL が、**その CVE に**渡した URL のどれかと**完全に**同じ | 渡していない URL、別の CVE に渡した URL、末尾の `/` の違い |
 | 6 | 深刻度・影響バージョン・修正バージョンの欄が無い | `severity` を含む |
 
 - 形(検証 1 と 6)が崩れていれば、中身を読めないので、他の検証はしない。形が合えば検証 2〜5 はすべて走り、落ちた検証をすべて返す(検証の番号の順・1 つの検証につき 1 件)。先頭の 1 件が、その手順書の失敗の理由になる。
@@ -69,6 +69,15 @@
 - 渡せないアドバイザリ(本文が無い・CVE 番号が無い)は、黙って捨てない。`claude_input(event).skipped` に理由(`no_text`・`no_cve_id`)つきで並ぶ。呼び出し側は、それを手順書に「要確認」として載せる。
 - 1 つの CVE を複数のアドバイザリが持つ場合(Node.js)は、その CVE の本文はそれらすべての本文で、引用はどれか 1 つに見つかればよい。1 つのアドバイザリが複数の CVE を持つ場合は、その本文が各 CVE の本文になる。
 - 渡せる CVE が 1 つも無いイベントは、スキルを呼ばない。呼ばれた場合の `{"cves": []}` は、渡した CVE が無いので通る(1 つでもあれば検証 2 で失敗)。
+
+### URL の照合(検証 5)
+
+CVE ごとに渡した URL は、その CVE を持つアドバイザリ(スキルに渡せたもの)の `evidence_urls` で、`ClaudeInput.urls`(CVE 番号 → URL の並び)に入る。本文と同じ 1 か所(`claude_input`)で決まり、`input.json` の各 CVE の `urls` と同じ物である。
+
+- 各 CVE の `evidence_urls` は、その CVE の分の部分集合でなければならない。**別の CVE に渡した URL は、渡した物でも失敗**する(その CVE の根拠として別の CVE のページを引かせぬため)。理由は「渡していない URL」と「別の CVE にだけ渡した URL」を分けて 1 行に書く。
+- 複数の CVE を持つ 1 つのアドバイザリの URL は、その各 CVE の分になる。1 つの CVE を持つ複数のアドバイザリ(Node.js)の URL は、そのすべてがその CVE の分になる。
+- 本文が無く渡せなかったアドバイザリの URL は、どの CVE の分にもならない。
+- `validate_for_input(claude_in, urls, raw)` の `urls` は、渡した URL の全体(平らな集合)。CVE ごとの縛りは `claude_in.urls` が持つ(`claude_input` が作る)。手で組んだ `ClaudeInput` で `urls` の欄が空の CVE は、平らな集合だけで縛られる(試験用)。
 
 ### 引用の照合(検証 3)
 
@@ -100,7 +109,7 @@
 
 | 入口 | 役目 |
 | --- | --- |
-| `validate.claude_input(event)` | スキルに渡す本文を CVE 番号ごとにまとめる。渡せないアドバイザリを `skipped` に返す |
+| `validate.claude_input(event)` | スキルに渡す本文と URL を CVE 番号ごとにまとめる。渡せないアドバイザリを `skipped` に返す |
 | `validate.validate_output(event, urls, raw)` | 検証 1〜6。`Valid(output)` か `Invalid(failures)` を返す |
 | `validate.validate_for_input(claude_input, urls, raw)` | 上と同じ。`claude_input` を作り済みのとき用 |
 | `rules.load_rules(dir)` | ルール集を読む。形が崩れていれば `RulesError` |
