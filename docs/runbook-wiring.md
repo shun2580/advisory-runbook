@@ -48,7 +48,7 @@ python -m advisory_runbook runbook --report report.json --out-dir out/ \
 ```
 
 - `evidence/<CVE id>.txt` は、収集した `evidence_text` を **1 字も変えずに**(UTF-8・改行の変換なし)書いた物。引用の照合の元と同じ字。
-- `urls` は、その CVE を持つアドバイザリ(本文があるもの)の `evidence_urls`。全 CVE の和集合が、出力が引ける URL の集合(検証 5)。
+- `urls` は、その CVE を持つアドバイザリ(本文があるもの)の `evidence_urls`(`validate.claude_input` が本文と同じ 1 か所で決める)。出力の各 CVE の `evidence_urls` は、**その CVE の `urls` の部分集合**でなければ失敗(検証 5。別の CVE に渡した URL も失敗)。検証には、全 CVE の和集合(平らな集合)も合わせて渡す。
 - 深刻度・影響バージョン・修正バージョン・題・回避策・ルール集は**渡さぬ**(スクリプトが報告から冒頭に入れる)。
 - CVE は ID の順(イベントの並びに依らず同じ)。
 - 渡す物は `validate.claude_input` の数え方と**同じ 1 か所**で決める。本文が無い・CVE id が無いアドバイザリは渡さず、`skipped` に理由つきで載せる(結果の JSON と、手順書の「要確認」の節の両方)。

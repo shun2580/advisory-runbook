@@ -508,3 +508,55 @@ def test_every_result_carries_a_stable_key_of_its_event(tmp_path: Path) -> None:
     ]
     again = _run(report, tmp_path / "again")
     assert [r.event_key for r in again.results] == [r.event_key for r in result.results]
+
+
+def test_a_cve_citing_the_page_of_another_cve_fails_in_the_pipeline(tmp_path: Path) -> None:
+    first = advisory(CVE_A, text=TEXT_A).model_copy(
+        update={"evidence_urls": ("https://example.invalid/for-a",)}
+    )
+    second = advisory(CVE_B, text=TEXT_B).model_copy(
+        update={"evidence_urls": ("https://example.invalid/for-b",)}
+    )
+
+    def cites_the_first_page(handed: dict[str, Any], workdir: Path) -> Any:
+        answer = good_answer(handed, workdir)
+        for entry in answer["cves"]:
+            entry["evidence_urls"] = ["https://example.invalid/for-a"]
+        return answer
+
+    fake = FakeClaude(cites_the_first_page)
+    result = _run(report_of(release_event(first, second)), tmp_path / "out", components(fake))
+    (only,) = result.results
+    assert (only.status, only.stage) == ("failed", "validate")
+    assert only.reason is not None
+    assert "check 5" in only.reason
+    assert CVE_B in only.reason
+    # what was handed in said so: each CVE had its own page
+    urls = {c["cve_id"]: c["urls"] for c in fake.calls[0]["input"]["cves"]}
+    assert urls == {
+        CVE_A: ["https://example.invalid/for-a"],
+        CVE_B: ["https://example.invalid/for-b"],
+    }
+
+
+@pytest.mark.parametrize("lang", ["ja", "en"])
+def test_an_advisory_that_was_not_handed_over_is_marked_for_review_in_the_runbook(
+    tmp_path: Path, lang: Any
+) -> None:
+    event = release_event(
+        advisory(CVE_A, text=TEXT_A),
+        advisory(CVE_B, text=None, reasons=("the source gives no text",)),
+        advisory("GHSA-aaaa-bbbb-cccc", text=TEXT_B, reasons=("the source gives no CVE id",)),
+    )
+    result = _run(report_of(event), tmp_path / "out", lang=lang)
+    (only,) = result.results
+    assert only.markdown_path is not None
+    text = Path(only.markdown_path).read_text(encoding="utf-8")
+    checks_part = text[text.index("## 2") :]
+    for name in (CVE_B, "GHSA-aaaa-bbbb-cccc"):
+        assert name in checks_part
+    if lang == "ja":
+        assert "要確認" in checks_part
+    else:
+        assert "review" in checks_part.lower()
+    assert {s.advisory_id for s in only.skipped} == {CVE_B, "GHSA-aaaa-bbbb-cccc"}
