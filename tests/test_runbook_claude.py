@@ -1,0 +1,809 @@
+"""The part that calls ``claude -p`` (``advisory_runbook.runbook.claude``), tested with a fake.
+
+No real ``claude`` is started and nothing uses the network. A fake ``claude`` (a small script
+that prints a fixed ``stream-json`` and records the arguments and the names of the environment
+variables it was given) is put first on ``PATH``.
+
+Where the shapes of the fake output come from
+---------------------------------------------
+* The message types (``system/init``, ``assistant``, ``user``, ``hook_started``,
+  ``permission_denied``, ``result``) and the fields read from them (``tools``, ``mcp_servers``,
+  ``plugins``, ``plugin_errors`` of ``system/init``; ``permission_denials`` and
+  ``structured_output`` of ``result``) are the ones the official headless page lists
+  (https://code.claude.com/docs/en/headless; ``docs/claude-invocation.md`` section 5).
+* **Guessed**, not in the documentation: a ``tool_use`` block sitting in
+  ``message.content`` of an ``assistant`` message (the shape of the Messages API, which the
+  documentation does not spell out for the main conversation), the ``subtype`` of a result
+  (``"success"``), and an entry of ``plugins`` being an object with a ``name``. The first real
+  run settles these; the checks are strict, so a different shape fails instead of passing.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import stat
+import sys
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from advisory_runbook.runbook.claude import (
+    DENIED_TOOLS,
+    ClaudeConfig,
+    ClaudeError,
+    ClaudeResult,
+    default_json_schema,
+    run_claude,
+)
+
+PLUGIN = "advisory-runbook"
+PROMPT = f"/{PLUGIN}:{PLUGIN} input.json"
+GOOD_OUTPUT: dict[str, Any] = {"cves": [{"cve_id": "CVE-2026-0001"}]}
+
+FAKE_SCRIPT = """#!{python}
+import json
+import os
+import sys
+import time
+
+cfg = json.loads({cfg!r})
+argv = sys.argv[1:]
+if argv == ["--version"]:
+    print("9.9.9 (Claude Code)")
+    sys.exit(0)
+with open(cfg["log"], "a", encoding="utf-8") as fh:
+    entry = {{"argv": argv, "env_names": sorted(os.environ), "cwd": os.getcwd()}}
+    fh.write(json.dumps(entry) + "\\n")
+if cfg["sleep"]:
+    time.sleep(cfg["sleep"])
+sys.stdout.write(cfg["stdout"])
+sys.stdout.flush()
+sys.stderr.write(cfg["stderr"])
+sys.exit(cfg["exit_code"])
+"""
+
+
+# ---------------------------------------------------------------------------
+# stream builders
+
+
+def init_event(**over: Any) -> dict[str, Any]:
+    event: dict[str, Any] = {
+        "type": "system",
+        "subtype": "init",
+        "session_id": "s-1",
+        "tools": ["Read"],
+        "mcp_servers": [],
+        "plugins": [{"name": PLUGIN, "path": "/somewhere/plugin"}],
+        "plugin_errors": [],
+    }
+    event.update(over)
+    return event
+
+
+def tool_use_event(name: str) -> dict[str, Any]:
+    block = {"type": "tool_use", "id": "t-1", "name": name, "input": {}}
+    return {"type": "assistant", "message": {"role": "assistant", "content": [block]}}
+
+
+def text_event() -> dict[str, Any]:
+    block = {"type": "text", "text": "reading"}
+    return {"type": "assistant", "message": {"role": "assistant", "content": [block]}}
+
+
+def result_event(**over: Any) -> dict[str, Any]:
+    event: dict[str, Any] = {
+        "type": "result",
+        "subtype": "success",
+        "is_error": False,
+        "result": "done",
+        "structured_output": GOOD_OUTPUT,
+        "permission_denials": [],
+    }
+    event.update(over)
+    return event
+
+
+def stream(*events: dict[str, Any]) -> str:
+    return "".join(json.dumps(e) + "\n" for e in events)
+
+
+def good_stream() -> str:
+    return stream(init_event(), tool_use_event("Read"), text_event(), result_event())
+
+
+def without(event: dict[str, Any], key: str) -> dict[str, Any]:
+    return {k: v for k, v in event.items() if k != key}
+
+
+# ---------------------------------------------------------------------------
+# the fake claude
+
+
+@dataclass
+class FakeClaude:
+    bin_dir: Path
+    log: Path
+    script: Path
+
+    def install(
+        self,
+        stdout: str = "",
+        *,
+        exit_code: int = 0,
+        sleep: float = 0.0,
+        stderr: str = "",
+    ) -> None:
+        cfg = {
+            "log": str(self.log),
+            "stdout": stdout,
+            "stderr": stderr,
+            "exit_code": exit_code,
+            "sleep": sleep,
+        }
+        self.script.write_text(
+            FAKE_SCRIPT.format(python=sys.executable, cfg=json.dumps(cfg)), encoding="utf-8"
+        )
+        self.script.chmod(self.script.stat().st_mode | stat.S_IXUSR)
+
+    def calls(self) -> list[dict[str, Any]]:
+        if not self.log.exists():
+            return []
+        lines = self.log.read_text(encoding="utf-8").splitlines()
+        return [json.loads(line) for line in lines if line]
+
+    def only_call(self) -> dict[str, Any]:
+        calls = self.calls()
+        assert len(calls) == 1
+        return calls[0]
+
+
+@pytest.fixture
+def fake(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeClaude:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"):
+        monkeypatch.delenv(name, raising=False)
+    fc = FakeClaude(bin_dir, tmp_path / "calls.log", bin_dir / "claude")
+    fc.install(good_stream())
+    return fc
+
+
+@pytest.fixture
+def workdir(tmp_path: Path) -> Path:
+    path = tmp_path / "work"
+    path.mkdir()
+    (path / "input.json").write_text("{}", encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def plugin_dir(tmp_path: Path) -> Path:
+    path = tmp_path / "plugin"
+    path.mkdir()
+    return path
+
+
+@pytest.fixture
+def call(fake: FakeClaude, workdir: Path, plugin_dir: Path) -> Callable[..., ClaudeResult]:
+    def go(**kwargs: Any) -> ClaudeResult:
+        return run_claude(workdir, PROMPT, plugin_dir, **kwargs)
+
+    return go
+
+
+def fail_reason(call: Callable[..., ClaudeResult], **kwargs: Any) -> str:
+    with pytest.raises(ClaudeError) as info:
+        call(**kwargs)
+    reason = info.value.reason
+    assert reason
+    assert "\n" not in reason  # one line
+    return reason
+
+
+# ---------------------------------------------------------------------------
+# a good run
+
+
+def test_good_run_returns_the_structured_output(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    result = call()
+    assert result.structured_output == GOOD_OUTPUT
+    assert result.record.exit_code == 0
+    assert result.record.failure is None
+    assert result.record.claude_version == "9.9.9 (Claude Code)"
+    assert len(fake.calls()) == 1
+
+
+def test_runs_in_the_given_directory_not_in_the_repository(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, workdir: Path
+) -> None:
+    call()
+    cwd = Path(fake.only_call()["cwd"]).resolve()
+    assert cwd == workdir.resolve()
+    assert cwd != Path.cwd().resolve()
+
+
+def test_restriction_arguments_are_always_there(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, plugin_dir: Path
+) -> None:
+    call()
+    argv = fake.only_call()["argv"]
+    assert argv[0] == "-p"
+    assert argv[1] == PROMPT
+    rest = argv[2:]
+    for flag in (
+        "--restricted",
+        "--strict-mcp-config",
+        "--no-session-persistence",
+        "--verbose",
+        "--include-hook-events",
+        "--permission-mode=dontAsk",
+        "--permission-prompts=none",
+        "--output-format=stream-json",
+        "--tools=Read",
+        f"--plugin-dir={plugin_dir.resolve()}",
+    ):
+        assert flag in rest
+    values = {
+        a.split("=", 1)[0]: a.split("=", 1)[1] for a in rest if a.startswith("--") and "=" in a
+    }
+    assert set(values["--disallowedTools"].split(",")) == set(DENIED_TOOLS)
+    assert {"Bash", "PowerShell", "WebFetch", "WebSearch", "mcp__*"} <= set(DENIED_TOOLS)
+    assert json.loads(values["--mcp-config"]) == {"mcpServers": {}}
+    assert json.loads(values["--json-schema"]) == default_json_schema()
+
+
+def test_arguments_that_are_not_used(call: Callable[..., ClaudeResult], fake: FakeClaude) -> None:
+    call()
+    argv = fake.only_call()["argv"]
+    for banned in ("--max-turns", "--allowedTools", "--bare", "--dangerously", "--safe-mode"):
+        assert not any(a.startswith(banned) for a in argv)
+    assert not any(a == "--allow-dangerously-skip-permissions" for a in argv)
+
+
+def test_a_given_schema_is_the_one_handed_over(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    schema = {"type": "object", "properties": {"x": {"type": "string"}}}
+    call(json_schema=schema)
+    argv = fake.only_call()["argv"]
+    value = next(a for a in argv if a.startswith("--json-schema=")).split("=", 1)[1]
+    assert json.loads(value) == schema
+
+
+# ---------------------------------------------------------------------------
+# the environment
+
+
+def test_only_the_named_variables_reach_claude(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, tmp_path: Path
+) -> None:
+    parent = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(tmp_path),
+        "CLAUDE_CODE_OAUTH_TOKEN": "token-value-1",
+        "SOME_OTHER_SECRET": "other-value-2",
+        "CLAUDECODE": "1",
+        "CLAUDE_CODE_ENTRYPOINT": "cli",
+        "CLAUDE_PID": "123",
+        "AWS_SECRET_ACCESS_KEY": "aws-value-3",
+    }
+    result = call(parent_env=parent)
+    seen = set(fake.only_call()["env_names"])
+    # Python itself may add LC_CTYPE when it starts with an empty locale (PEP 538).
+    seen.discard("LC_CTYPE")
+    assert seen == {
+        "PATH",
+        "HOME",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "ENABLE_CLAUDEAI_MCP_SERVERS",
+        "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+    }
+    assert set(result.record.env_names) == seen
+
+
+def test_variables_that_are_not_set_are_not_made_up(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    call()
+    seen = set(fake.only_call()["env_names"]) - {"LC_CTYPE"}
+    assert seen == {
+        "PATH",
+        "HOME",
+        "ENABLE_CLAUDEAI_MCP_SERVERS",
+        "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+    }
+
+
+def test_the_fixed_switches_have_their_values(
+    workdir: Path, plugin_dir: Path, tmp_path: Path
+) -> None:
+    # The fake prints nothing about values; check the values the module builds directly.
+    from advisory_runbook.runbook.claude import build_env
+
+    env = build_env({"PATH": "/bin", "HOME": str(tmp_path)}, ClaudeConfig())
+    assert env["ENABLE_CLAUDEAI_MCP_SERVERS"] == "false"
+    assert env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] == "1"
+
+
+def test_extra_names_can_be_passed_on_by_name(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, tmp_path: Path
+) -> None:
+    parent = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "MY_PROXY": "x", "OTHER": "y"}
+    call(parent_env=parent, config=ClaudeConfig(pass_env_names=("MY_PROXY",)))
+    seen = set(fake.only_call()["env_names"])
+    assert "MY_PROXY" in seen
+    assert "OTHER" not in seen
+
+
+@pytest.mark.parametrize("name", ["CLAUDECODE", "ENABLE_CLAUDEAI_MCP_SERVERS", "CLAUDE_PID"])
+def test_isolation_variables_cannot_be_passed_on(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, tmp_path: Path, name: str
+) -> None:
+    parent = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), name: "1"}
+    reason = fail_reason(call, parent_env=parent, config=ClaudeConfig(pass_env_names=(name,)))
+    assert name in reason
+    assert fake.calls() == []
+
+
+@pytest.mark.parametrize("missing", ["PATH", "HOME"])
+def test_path_and_home_are_required(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, tmp_path: Path, missing: str
+) -> None:
+    parent = {"PATH": os.environ["PATH"], "HOME": str(tmp_path)}
+    del parent[missing]
+    assert missing in fail_reason(call, parent_env=parent)
+    assert fake.calls() == []
+
+
+def test_claude_that_is_not_on_path_is_a_failure(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, tmp_path: Path
+) -> None:
+    empty = tmp_path / "empty-bin"
+    empty.mkdir()
+    reason = fail_reason(call, parent_env={"PATH": str(empty), "HOME": str(tmp_path)})
+    assert "not found" in reason
+    assert fake.calls() == []
+
+
+def test_values_of_variables_are_never_in_the_saved_record(
+    call: Callable[..., ClaudeResult], tmp_path: Path
+) -> None:
+    parent = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(tmp_path),
+        "CLAUDE_CODE_OAUTH_TOKEN": "token-value-1",
+    }
+    out = tmp_path / "record"
+    call(parent_env=parent, record_dir=out)
+    for path in out.iterdir():
+        assert "token-value-1" not in path.read_text(encoding="utf-8")
+    facts = json.loads((out / "claude-run.json").read_text(encoding="utf-8"))
+    assert "CLAUDE_CODE_OAUTH_TOKEN" in facts["env_names"]
+
+
+# ---------------------------------------------------------------------------
+# no start when a restriction cannot be built
+
+
+@pytest.mark.parametrize(
+    ("tools", "word"),
+    [
+        (("Read", "Bash"), "Bash"),
+        (("Write",), "Write"),
+        (("Edit",), "Edit"),
+        (("WebFetch",), "WebFetch"),
+        (("mcp__x__y",), "mcp__x__y"),
+        ((), "no tool"),
+    ],
+)
+def test_a_tool_that_is_not_read_only_is_refused_before_the_start(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, tools: tuple[str, ...], word: str
+) -> None:
+    assert word in fail_reason(call, config=ClaudeConfig(tools=tools))
+    assert fake.calls() == []
+
+
+def test_read_only_tools_may_be_chosen(call: Callable[..., ClaudeResult], fake: FakeClaude) -> None:
+    fake.install(stream(init_event(tools=["Read", "Grep"]), result_event()))
+    call(config=ClaudeConfig(tools=("Read", "Grep")))
+    assert "--tools=Read,Grep" in fake.only_call()["argv"]
+
+
+@pytest.mark.parametrize("prompt", ["", "   ", "--help", "  -p"])
+def test_a_prompt_that_is_empty_or_looks_like_an_option_is_refused(
+    fake: FakeClaude, workdir: Path, plugin_dir: Path, prompt: str
+) -> None:
+    with pytest.raises(ClaudeError):
+        run_claude(workdir, prompt, plugin_dir)
+    assert fake.calls() == []
+
+
+@pytest.mark.parametrize("name", [".claude", ".mcp.json", "CLAUDE.md", "CLAUDE.local.md"])
+def test_a_directory_with_project_settings_is_refused(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, workdir: Path, name: str
+) -> None:
+    (workdir / name).mkdir() if name == ".claude" else (workdir / name).write_text("x")
+    assert name in fail_reason(call)
+    assert fake.calls() == []
+
+
+def test_a_missing_directory_or_plugin_is_refused(
+    fake: FakeClaude, workdir: Path, plugin_dir: Path, tmp_path: Path
+) -> None:
+    with pytest.raises(ClaudeError, match="working directory"):
+        run_claude(tmp_path / "nope", PROMPT, plugin_dir)
+    with pytest.raises(ClaudeError, match="plugin directory"):
+        run_claude(workdir, PROMPT, tmp_path / "nope")
+    assert fake.calls() == []
+
+
+def test_a_time_limit_that_is_not_positive_is_refused(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    assert "time limit" in fail_reason(call, config=ClaudeConfig(timeout_seconds=0))
+    assert fake.calls() == []
+
+
+# ---------------------------------------------------------------------------
+# failures of the run itself
+
+
+def test_exit_code_other_than_zero_is_a_failure(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    fake.install(good_stream(), exit_code=3, stderr="boom\nsecond line\n")
+    reason = fail_reason(call)
+    assert reason == "claude exited with code 3"  # even though the stream looks fine
+
+
+def test_timeout_is_a_failure_and_the_process_is_stopped(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    fake.install(good_stream(), sleep=30)
+    begin = time.monotonic()
+    with pytest.raises(ClaudeError) as info:
+        call(config=ClaudeConfig(timeout_seconds=0.5))
+    assert time.monotonic() - begin < 20
+    assert info.value.reason == "timed out after 0.5 seconds"
+    assert info.value.record is not None
+    assert info.value.record.timed_out is True
+    assert info.value.record.exit_code is None
+
+
+@pytest.mark.parametrize(
+    ("stdout", "word"),
+    [
+        ("", "no output"),
+        ("\n\n", "no output"),
+        ("this is not json\n", "not JSON"),
+        (stream(init_event()) + "{broken\n", "not JSON (line 2)"),
+        ("[1, 2]\n", "not a JSON object"),
+        ('{"type": "result"}\n"text"\n', "not a JSON object"),
+    ],
+)
+def test_output_that_is_not_json_is_a_failure(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, stdout: str, word: str
+) -> None:
+    fake.install(stdout)
+    assert word in fail_reason(call)
+
+
+def test_no_result_message_is_a_failure(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    fake.install(stream(init_event(), text_event()))
+    assert "no result" in fail_reason(call)
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        without(result_event(), "structured_output"),
+        result_event(structured_output=None),
+        result_event(structured_output="a string"),
+        result_event(structured_output=["a", "list"]),
+    ],
+    ids=["absent", "null", "string", "list"],
+)
+def test_no_structured_output_object_is_a_failure(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, result: dict[str, Any]
+) -> None:
+    fake.install(stream(init_event(), result))
+    assert "structured_output" in fail_reason(call)
+
+
+def test_the_result_text_is_not_used_instead_of_structured_output(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    result = without(result_event(result=json.dumps(GOOD_OUTPUT)), "structured_output")
+    fake.install(stream(init_event(), result))
+    assert "structured_output" in fail_reason(call)
+
+
+def test_the_last_result_is_the_one_that_counts(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    fake.install(stream(init_event(), result_event(), without(result_event(), "structured_output")))
+    assert "structured_output" in fail_reason(call)
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        result_event(is_error=True),
+        result_event(subtype="error_during_execution"),
+        without(result_event(), "subtype"),
+    ],
+    ids=["is_error", "error-subtype", "no-subtype"],
+)
+def test_a_result_that_is_not_a_success_is_a_failure(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, result: dict[str, Any]
+) -> None:
+    fake.install(stream(init_event(), result))
+    assert "not a success" in fail_reason(call)
+
+
+def test_there_is_no_retry(call: Callable[..., ClaudeResult], fake: FakeClaude) -> None:
+    fake.install("not json\n")
+    fail_reason(call)
+    assert len(fake.calls()) == 1
+
+
+# ---------------------------------------------------------------------------
+# the checks on the record of the run (a failed check: the result is not taken)
+
+
+def failing_streams() -> list[Any]:
+    return [
+        pytest.param(
+            stream(init_event(tools=["Read", "Bash"]), result_event()), "Bash", id="init-bash"
+        ),
+        pytest.param(
+            stream(init_event(tools=["Read", "WebFetch"]), result_event()),
+            "WebFetch",
+            id="init-webfetch",
+        ),
+        pytest.param(
+            stream(init_event(tools=["Read", "mcp__memory__read_graph"]), result_event()),
+            "mcp__memory__read_graph",
+            id="init-mcp-tool",
+        ),
+        pytest.param(
+            stream(without(init_event(), "tools"), result_event()), "list of tools", id="no-tools"
+        ),
+        pytest.param(
+            stream(
+                init_event(mcp_servers=[{"name": "memory", "status": "connected"}]), result_event()
+            ),
+            "MCP server",
+            id="mcp-servers",
+        ),
+        pytest.param(
+            stream(without(init_event(), "mcp_servers"), result_event()),
+            "mcp_servers",
+            id="no-mcp-servers-field",
+        ),
+        pytest.param(
+            stream(init_event(plugins=[]), result_event()), "not in system/init", id="no-plugin"
+        ),
+        pytest.param(
+            stream(init_event(plugins=[{"name": "someone-else"}]), result_event()),
+            "not in system/init",
+            id="other-plugin",
+        ),
+        pytest.param(
+            stream(without(init_event(), "plugins"), result_event()),
+            "not in system/init",
+            id="no-plugins-field",
+        ),
+        pytest.param(
+            stream(init_event(plugin_errors=[{"plugin": PLUGIN, "error": "bad"}]), result_event()),
+            "plugin_errors",
+            id="plugin-errors",
+        ),
+        pytest.param(stream(result_event()), "system/init", id="no-init"),
+        pytest.param(
+            stream(init_event(), tool_use_event("WebFetch"), result_event()),
+            "WebFetch",
+            id="tool-use-webfetch",
+        ),
+        pytest.param(
+            stream(init_event(), tool_use_event("Bash"), result_event()), "Bash", id="tool-use-bash"
+        ),
+        pytest.param(
+            stream(
+                init_event(),
+                {
+                    "type": "user",
+                    "parent_tool_use_id": "t-9",
+                    "message": {
+                        "role": "assistant",
+                        "content": [{"type": "tool_use", "name": "Write", "input": {}}],
+                    },
+                },
+                result_event(),
+            ),
+            "Write",
+            id="tool-use-in-a-sub-conversation",
+        ),
+        pytest.param(
+            stream(
+                init_event(),
+                {
+                    "type": "stream_event",
+                    "event": {
+                        "type": "content_block_start",
+                        "content_block": {"type": "tool_use", "name": "WebSearch"},
+                    },
+                },
+                result_event(),
+            ),
+            "WebSearch",
+            id="tool-use-in-a-stream-event",
+        ),
+        pytest.param(
+            stream(init_event(), result_event(permission_denials=[{"tool_name": "Bash"}])),
+            "permission_denials",
+            id="permission-denials",
+        ),
+        pytest.param(
+            stream(
+                init_event(),
+                {"type": "system", "subtype": "permission_denied", "tool_name": "Bash"},
+                result_event(),
+            ),
+            "permission_denied",
+            id="permission-denied-message",
+        ),
+        pytest.param(
+            stream(init_event(), {"type": "system", "subtype": "hook_started"}, result_event()),
+            "hook",
+            id="hook-started",
+        ),
+        pytest.param(
+            stream(init_event(), {"type": "system", "subtype": "hook_response"}, result_event()),
+            "hook",
+            id="hook-response",
+        ),
+        pytest.param(
+            stream(init_event(), {"type": "hook_progress"}, result_event()), "hook", id="hook-type"
+        ),
+    ]
+
+
+@pytest.mark.parametrize(("stdout", "word"), failing_streams())
+def test_a_failed_check_means_the_result_is_not_taken(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, stdout: str, word: str
+) -> None:
+    fake.install(stdout)  # exit code 0 and a structured_output are there; the check still fails
+    assert word in fail_reason(call)
+    assert len(fake.calls()) == 1
+
+
+def test_a_second_init_is_checked_too(call: Callable[..., ClaudeResult], fake: FakeClaude) -> None:
+    fake.install(stream(init_event(), init_event(tools=["Read", "Bash"]), result_event()))
+    assert "Bash" in fail_reason(call)
+
+
+def test_a_plugin_name_with_a_marketplace_suffix_is_ours(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    fake.install(stream(init_event(plugins=[f"{PLUGIN}@local"]), result_event()))
+    assert call().structured_output == GOOD_OUTPUT
+
+
+def test_a_tool_outside_the_given_set_fails_unless_it_is_added_on_purpose(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    # A tool the host adds for itself (if a real run shows one) is accepted only by config.
+    fake.install(
+        stream(init_event(tools=["Read", "Extra"]), tool_use_event("Extra"), result_event())
+    )
+    assert "Extra" in fail_reason(call)
+    assert (
+        call(config=ClaudeConfig(extra_allowed_tools=("Extra",))).structured_output == GOOD_OUTPUT
+    )
+
+
+def test_tool_use_of_an_allowed_tool_passes(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    fake.install(
+        stream(init_event(), tool_use_event("Read"), tool_use_event("Read"), result_event())
+    )
+    assert call().structured_output == GOOD_OUTPUT
+
+
+# ---------------------------------------------------------------------------
+# the record of the run
+
+
+def test_the_record_is_saved_after_a_good_run(
+    call: Callable[..., ClaudeResult], tmp_path: Path
+) -> None:
+    out = tmp_path / "out" / "run1"
+    result = call(record_dir=out, record_name="first")
+    facts = json.loads((out / "first.json").read_text(encoding="utf-8"))
+    assert facts["claude_version"] == "9.9.9 (Claude Code)"
+    assert facts["exit_code"] == 0
+    assert facts["timed_out"] is False
+    assert facts["failure"] is None
+    assert facts["duration_seconds"] >= 0
+    assert facts["started_at"].startswith("20")
+    assert facts["args"][0] == "-p"
+    assert "--restricted" in facts["args"]
+    assert "PATH" in facts["env_names"]
+    assert facts["stream_line_count"] == 4
+    assert (out / "first.stream.jsonl").read_text(encoding="utf-8") == good_stream()
+    assert (out / "first.stderr.txt").exists()
+    assert result.record.stream_lines()[0].startswith('{"type": "system"')
+
+
+def test_the_record_is_saved_after_a_failed_run_with_the_reason(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, tmp_path: Path
+) -> None:
+    fake.install(stream(init_event(tools=["Read", "Bash"]), result_event()), stderr="warn\n")
+    out = tmp_path / "out"
+    with pytest.raises(ClaudeError) as info:
+        call(record_dir=out)
+    facts = json.loads((out / "claude-run.json").read_text(encoding="utf-8"))
+    assert facts["failure"] == info.value.reason
+    assert "Bash" in facts["failure"]
+    assert (out / "claude-run.stream.jsonl").read_text(encoding="utf-8").count("\n") == 2
+    assert (out / "claude-run.stderr.txt").read_text(encoding="utf-8") == "warn\n"
+    assert info.value.record is not None
+    assert info.value.record.failure == info.value.reason
+
+
+def test_the_record_is_saved_after_a_timeout(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, tmp_path: Path
+) -> None:
+    fake.install(good_stream(), sleep=30)
+    out = tmp_path / "out"
+    with pytest.raises(ClaudeError):
+        call(record_dir=out, config=ClaudeConfig(timeout_seconds=0.5))
+    facts = json.loads((out / "claude-run.json").read_text(encoding="utf-8"))
+    assert facts["timed_out"] is True
+    assert facts["exit_code"] is None
+    assert "timed out" in facts["failure"]
+
+
+def test_nothing_is_saved_when_claude_was_not_started(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, tmp_path: Path
+) -> None:
+    out = tmp_path / "out"
+    fail_reason(call, record_dir=out, config=ClaudeConfig(tools=("Bash",)))
+    assert not out.exists()
+
+
+def test_the_default_limit_is_long_and_can_be_changed() -> None:
+    assert ClaudeConfig().timeout_seconds == 900.0
+    assert ClaudeConfig(timeout_seconds=60).timeout_seconds == 60
+
+
+def test_parent_environment_is_read_from_the_process_by_default(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "from-the-process")
+    monkeypatch.setenv("UNRELATED_VARIABLE", "x")
+    call()
+    seen = set(fake.only_call()["env_names"])
+    assert "CLAUDE_CODE_OAUTH_TOKEN" in seen
+    assert "UNRELATED_VARIABLE" not in seen
+
+
+def test_mapping_type_is_accepted_for_the_parent_environment(
+    call: Callable[..., ClaudeResult], tmp_path: Path
+) -> None:
+    parent: Mapping[str, str] = {"PATH": os.environ["PATH"], "HOME": str(tmp_path)}
+    assert call(parent_env=parent).structured_output == GOOD_OUTPUT
