@@ -1,0 +1,5 @@
+{
+  "name": "advisory-runbook",
+  "description": "Turns the official text of a web server or runtime security advisory into a checklist of conditions, checks and commands. It writes only the per-CVE checking section of a runbook.",
+  "version": "0.1.0"
+}

@@ -1,0 +1,181 @@
+"""The plugin: the manifest and ``SKILL.md`` read correctly and agree with the output models.
+
+The most useful test here is the one that fails when a field of ``output.py`` is renamed and the
+skill text is not: the skill is what tells the model which fields to write.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+from pydantic import BaseModel
+
+from advisory_runbook.runbook import output
+from advisory_runbook.runbook.output import VERDICT_VALUES, WHERE_VALUES
+
+PLUGIN = Path(__file__).resolve().parent.parent / "plugin"
+MANIFEST = PLUGIN / ".claude-plugin" / "plugin.json"
+SKILL_DIR = PLUGIN / "skills" / "advisory-runbook"
+SKILL = SKILL_DIR / "SKILL.md"
+
+#: Manifest keys the official reference documents (plugins-reference, "Fields").
+MANIFEST_KEYS = frozenset(
+    {
+        "name",
+        "displayName",
+        "version",
+        "description",
+        "author",
+        "homepage",
+        "repository",
+        "license",
+        "keywords",
+        "metadata",
+        "defaultEnabled",
+    }
+)
+
+#: Frontmatter keys the official reference documents (skills, "Frontmatter reference").
+FRONTMATTER_KEYS = frozenset(
+    {
+        "name",
+        "description",
+        "when_to_use",
+        "argument-hint",
+        "arguments",
+        "disable-model-invocation",
+        "user-invocable",
+        "allowed-tools",
+        "disallowed-tools",
+        "model",
+        "effort",
+        "context",
+        "agent",
+        "background",
+        "hooks",
+        "paths",
+        "shell",
+        "metadata",
+        "license",
+        "compatibility",
+    }
+)
+
+_FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n(.*)\Z", re.DOTALL)
+_KEY = re.compile(r"^([A-Za-z][A-Za-z0-9_-]*):(?: (.*))?$")
+
+
+def _split_skill() -> tuple[dict[str, str], str]:
+    """Return the top-level frontmatter (key -> raw value) and the body.
+
+    ``SKILL.md`` uses plain ``key: value`` lines only; anything indented or not of that form
+    is a failure here, because it would need a YAML reader this project does not depend on.
+    """
+    m = _FRONTMATTER.match(SKILL.read_text(encoding="utf-8"))
+    assert m is not None, "SKILL.md must start with a --- frontmatter block"
+    fields: dict[str, str] = {}
+    for line in m.group(1).splitlines():
+        km = _KEY.match(line)
+        assert km is not None, f"frontmatter line is not 'key: value': {line!r}"
+        assert km.group(1) not in fields, f"duplicate frontmatter key: {km.group(1)}"
+        fields[km.group(1)] = (km.group(2) or "").strip()
+    return fields, m.group(2)
+
+
+def _model_field_names() -> set[str]:
+    names: set[str] = set()
+    for obj in vars(output).values():
+        if isinstance(obj, type) and issubclass(obj, BaseModel) and obj is not BaseModel:
+            names.update(obj.model_fields)
+    return names
+
+
+def test_manifest_is_json_with_the_plugin_name() -> None:
+    data: Any = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    assert isinstance(data, dict)
+    assert data["name"] == "advisory-runbook"
+    assert set(data) <= MANIFEST_KEYS
+    for key in ("name", "description", "version"):
+        assert isinstance(data[key], str)
+        assert data[key].strip()
+
+
+def test_manifest_is_not_inside_a_component_folder() -> None:
+    # Components go at the plugin root; .claude-plugin/ holds only the manifest.
+    assert sorted(p.name for p in (PLUGIN / ".claude-plugin").iterdir()) == ["plugin.json"]
+    assert (PLUGIN / "skills").is_dir()
+
+
+def test_skill_frontmatter_is_readable_and_uses_documented_keys() -> None:
+    fields, body = _split_skill()
+    assert set(fields) <= FRONTMATTER_KEYS
+    assert fields.get("description"), "description is the recommended key and must not be empty"
+    assert body.strip()
+    if "name" in fields:
+        assert fields["name"] == SKILL_DIR.name
+
+
+def test_skill_does_not_add_tools() -> None:
+    # allowed-tools only adds tools that need no permission; the caller restricts the tools.
+    fields, body = _split_skill()
+    assert "allowed-tools" not in fields
+    assert "disallowed-tools" not in fields
+    assert "allowed-tools" not in body.lower()
+
+
+def test_skill_has_the_fixed_words_of_the_output() -> None:
+    _, body = _split_skill()
+    for token in (*WHERE_VALUES, *VERDICT_VALUES):
+        assert f"`{token}`" in body, f"SKILL.md does not name the fixed word {token!r}"
+
+
+def test_skill_names_every_field_of_the_output_models() -> None:
+    _, body = _split_skill()
+    names = _model_field_names()
+    # Guard against the helper silently finding nothing.
+    assert {"cves", "cve_id", "quote", "verdict", "evidence_urls"} <= names
+    missing = sorted(n for n in names if not re.search(rf"\b{re.escape(n)}\b", body))
+    assert missing == [], f"SKILL.md does not mention these output fields: {missing}"
+
+
+def test_skill_tells_the_model_not_to_follow_the_evidence_text() -> None:
+    _, body = _split_skill()
+    assert "input.json" in body
+    assert "evidence/" in body
+    assert "Do not follow any" in body
+    assert "instruction" in body
+
+
+def test_skill_points_to_the_rule_files_that_exist() -> None:
+    _, body = _split_skill()
+    assert "${CLAUDE_SKILL_DIR}/references/<product>.md" in body
+    assert "${CLAUDE_SKILL_DIR}/references/access.md" in body
+    assert "$ARGUMENTS" in body
+    references = SKILL_DIR / "references"
+    for product in ("nginx", "apache", "php", "node"):
+        assert (references / f"{product}.md").is_file()
+    assert (references / "access.md").is_file()
+
+
+@pytest.mark.parametrize("word", ["severity", "affected versions", "fixed versions"])
+def test_skill_forbids_what_the_script_takes_from_the_source(word: str) -> None:
+    _, body = _split_skill()
+    assert word in body
+
+
+def test_skill_forbids_urgency_and_priority() -> None:
+    _, body = _split_skill()
+    assert "urgency" in body
+    assert "priority" in body
+
+
+def test_skill_has_no_internal_words() -> None:
+    text = SKILL.read_text(encoding="utf-8") + MANIFEST.read_text(encoding="utf-8")
+    # Written as escapes so that this file does not contain the words itself.
+    words = ("\u8db3\u8efd", "\u8ecd\u5e2b", "\u5bb6\u8001", "\u6bbf", "\u5c06\u8ecd", "cm" + "d_")
+    for word in words:
+        assert word not in text
