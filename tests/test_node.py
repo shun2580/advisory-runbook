@@ -272,6 +272,7 @@ def test_a_patched_without_any_version_is_kept_and_flagged() -> None:
     bundle = _broken_vuln(lambda e: e.update(patched="not yet"))
     a = _advisory(node_source.parse(bundle), 204)
     assert a.fixed_versions == ()
+    assert a.no_fix_stated is False  # Node's DB never says "no fix" outright
     assert a.needs_review is True
     assert "the fix is not stated" in a.review_reasons[0]
 

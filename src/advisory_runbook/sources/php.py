@@ -347,7 +347,8 @@ def _parse_one_ghsa(obj: dict[str, Any], w: str, known_versions: set[str]) -> Ad
     if not fixed and not said_none:
         reasons.append("no patched version could be read, so the GHSA cannot be tied to a release")
     # all rows said "None" and nothing is unreadable: the source states there is no fix.
-    # That is a fact kept in fixed_versions=() and affected_versions, not a review reason.
+    # That is a fact (no_fix_stated), kept with fixed_versions=(), not a review reason.
+    no_fix_stated = not fixed and said_none and not junk and not unstated
     for v in fixed:
         if v not in known_versions:
             reasons.append(f"patched version {v} is not in the php.net release list")
@@ -369,6 +370,7 @@ def _parse_one_ghsa(obj: dict[str, Any], w: str, known_versions: set[str]) -> Ad
         severity=severity,
         affected_versions=tuple(ranges),
         fixed_versions=tuple(fixed),
+        no_fix_stated=no_fix_stated,
         evidence_text=text,
         evidence_urls=(html_url,),
         needs_review=bool(reasons),

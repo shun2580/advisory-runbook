@@ -198,6 +198,8 @@ def test_advisories_that_need_review_and_why(result: ProductSuccess) -> None:
     assert set(flagged) == no_cve | {"GHSA-hh26-4ppw-5864"}
     for ghsa in no_cve:
         assert flagged[ghsa] == ("the GHSA has no CVE id yet (it may be assigned later)",)
+    hh26 = next(x for x in result.advisories if x.advisory_id == "GHSA-hh26-4ppw-5864")
+    assert hh26.no_fix_stated is False  # empty string: unreadable, not "None"
     assert len(flagged["GHSA-hh26-4ppw-5864"]) == 2
     assert "the fix is not stated" in flagged["GHSA-hh26-4ppw-5864"][0]
     assert "no patched version could be read" in flagged["GHSA-hh26-4ppw-5864"][1]
@@ -371,6 +373,7 @@ def test_a_source_that_states_there_is_no_fix_is_not_a_reading_failure() -> None
         if x.advisory_id == "GHSA-qc49-hpvq-g2w6"
     )
     assert a.fixed_versions == ()
+    assert a.no_fix_stated is True
     assert a.needs_review is False  # the source says "None": a stated fact, kept as-is
     assert len(a.affected_versions) == 4
 
@@ -389,6 +392,7 @@ def test_a_fix_that_is_not_stated_is_told_apart_from_none_and_flagged() -> None:
         assert a.needs_review is True
         assert any("the fix is not stated" in r and "'< 8.2.36'" in r for r in a.review_reasons)
         assert a.fixed_versions == ("8.3.37", "8.4.28", "8.5.13")
+        assert a.no_fix_stated is False
 
 
 def test_a_patched_version_missing_from_the_release_list_is_flagged() -> None:
