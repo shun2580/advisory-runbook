@@ -20,14 +20,14 @@ empty and never guessed.
 
 from __future__ import annotations
 
-import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Final, Literal
 
 from advisory_runbook.events import EndingSeries, NewCve, NewRelease, SeriesStatus
 from advisory_runbook.models import Advisory, Product, series_of
+from advisory_runbook.runbook.mdtext import code, inline, row
 
 Lang = Literal["ja", "en"]
 
@@ -196,35 +196,6 @@ _EN = _Words(
 _WORDS: Final[dict[str, _Words]] = {"ja": _JA, "en": _EN}
 
 
-# ---------------------------------------------------------------------------
-# Markdown helpers: external text is data, so it is escaped / put in a code span
-# ---------------------------------------------------------------------------
-
-_ESCAPE_RE = re.compile(r"([\\`*_\[\]<>|&])")
-
-
-def _inline(text: str) -> str:
-    """Text for a sentence or a list item: whitespace collapsed, Markdown specials escaped."""
-    return _ESCAPE_RE.sub(r"\\\1", " ".join(text.split()))
-
-
-def _code(text: str) -> str:
-    """A code span that holds ``text`` literally, whatever backticks it contains."""
-    body = " ".join(text.split())
-    longest = max((len(run) for run in re.findall(r"`+", body)), default=0)
-    fence = "`" * (longest + 1)
-    pad = " " if body.startswith("`") or body.endswith("`") else ""
-    return f"{fence}{pad}{body}{pad}{fence}"
-
-
-def _cell(text: str) -> str:
-    return text.replace("|", "\\|")
-
-
-def _row(cells: Iterable[str]) -> str:
-    return "| " + " | ".join(_cell(c) for c in cells) + " |"
-
-
 def _series_key(name: str) -> tuple[int, ...]:
     return tuple(int(p) for p in name.split("."))
 
@@ -251,17 +222,17 @@ def _target_lines(event: NewRelease | NewCve, w: _Words) -> list[str]:
     lines = [f"- {w.product}: {PRODUCT_NAMES[event.product]}"]
     if isinstance(event, NewRelease):
         rel = event.release
-        lines.append(f"- {w.release}: {_code(rel.version)}")
+        lines.append(f"- {w.release}: {code(rel.version)}")
         when = rel.released_on.isoformat() if rel.released_on is not None else w.no_date
         lines.append(f"- {w.released_on}: {when}")
         statuses: Sequence[SeriesStatus] = (event.series,)
     else:
-        versions = ", ".join(_code(v) for v in event.release_versions)
+        versions = ", ".join(code(v) for v in event.release_versions)
         lines.append(f"- {w.release_for_cve}: {versions or w.no_release_versions}")
         statuses = event.series
     if statuses:
         for s in statuses:
-            lines.append(f"- {w.series} {_code(s.series)}: {_support_text(s, w)}")
+            lines.append(f"- {w.series} {code(s.series)}: {_support_text(s, w)}")
     else:
         lines.append(f"- {w.series}: {w.no_series_fixed}")
     return lines
@@ -273,23 +244,23 @@ def _advisories(event: NewRelease | NewCve) -> tuple[Advisory, ...]:
 
 def _fixed_cell(a: Advisory, w: _Words) -> str:
     if a.fixed_versions:
-        return "<br>".join(_code(v) for v in a.fixed_versions)
+        return "<br>".join(code(v) for v in a.fixed_versions)
     return w.fixed_none_stated if a.no_fix_stated else w.fixed_unreadable
 
 
 def _cve_table(advisories: Sequence[Advisory], w: _Words) -> list[str]:
     lines = [
-        _row([w.col_advisory, w.col_cve, w.col_severity, w.col_affected, w.col_fixed]),
-        _row(["---"] * 5),
+        row([w.col_advisory, w.col_cve, w.col_severity, w.col_affected, w.col_fixed]),
+        row(["---"] * 5),
     ]
     for a in advisories:
         lines.append(
-            _row(
+            row(
                 [
-                    _code(a.advisory_id),
+                    code(a.advisory_id),
                     ", ".join(a.cve_ids) if a.cve_ids else w.cve_unassigned,
                     a.severity.value if a.severity is not None else w.severity_unknown,
-                    "<br>".join(_code(v) for v in a.affected_versions),
+                    "<br>".join(code(v) for v in a.affected_versions),
                     _fixed_cell(a, w),
                 ]
             )
@@ -301,11 +272,11 @@ def _review_lines(event: NewRelease | NewCve) -> list[str]:
     """What the collection step itself flagged, carried over word for word."""
     lines: list[str] = []
     if event.review_note:
-        lines.append(f"- {_inline(event.review_note)}")
+        lines.append(f"- {inline(event.review_note)}")
     if isinstance(event, NewRelease):
-        lines.extend(f"- {_inline(r)}" for r in event.release.review_reasons)
+        lines.extend(f"- {inline(r)}" for r in event.release.review_reasons)
     for a in _advisories(event):
-        lines.extend(f"- {_code(a.advisory_id)}: {_inline(r)}" for r in a.review_reasons)
+        lines.extend(f"- {code(a.advisory_id)}: {inline(r)}" for r in a.review_reasons)
     return lines
 
 
@@ -342,7 +313,7 @@ def _ending_lines(
         lines.append(
             w.ending_line.format(
                 product=PRODUCT_NAMES[event.product],
-                series=_code(name),
+                series=code(name),
                 ends_on=ends_on.isoformat() if ends_on is not None else "?",
                 sentence=w.ending_warning.format(days=days),
             )
@@ -353,7 +324,7 @@ def _ending_lines(
 def _nginx_lines(advisories: Sequence[Advisory], w: _Words) -> list[str]:
     names = {series_of(Product.NGINX, v) for a in advisories for v in a.fixed_versions}
     ordered = sorted(names, key=_series_key)
-    listed = w.list_sep.join(_code(n) for n in ordered)
+    listed = w.list_sep.join(code(n) for n in ordered)
     if not ordered:
         lines = [w.nginx_none]
     elif len(ordered) == 2:
