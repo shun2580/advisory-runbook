@@ -17,6 +17,7 @@ from typing import Final
 from advisory_runbook.events import AdvisoryUpdate, NewCve, NewRelease
 from advisory_runbook.github.api import Comment, GitHubApi, Issue
 from advisory_runbook.issues import markers
+from advisory_runbook.issues.layout import LABEL_UPDATE
 from advisory_runbook.issues.markers import Marks
 from advisory_runbook.issues.model import Action
 from advisory_runbook.runbook.pipeline import event_key
@@ -84,10 +85,24 @@ class IssueIndex:
         want = markers.encode(key)
         return next((e for e in self.entries() if e.marks.event_key == want), None)
 
-    def by_advisory(self, product: str, advisory_id: str) -> Entry | None:
-        """The issue (the lowest number) whose head holds the mark of the advisory."""
+    def by_advisory(
+        self, product: str, advisory_id: str, *, runbooks_only: bool = False
+    ) -> Entry | None:
+        """The issue (the lowest number) whose head holds the mark of the advisory.
+
+        ``runbooks_only`` leaves out the issues of an update alone: they hold a note of what
+        changed, not the runbook of the advisory.
+        """
         want = markers.encode(markers.advisory_key(product, advisory_id))
-        return next((e for e in self.entries() if want in e.marks.advisories), None)
+        return next(
+            (
+                e
+                for e in self.entries()
+                if want in e.marks.advisories
+                and not (runbooks_only and LABEL_UPDATE in e.issue.labels)
+            ),
+            None,
+        )
 
     # -- the look-up ------------------------------------------------------------------------
 
@@ -106,7 +121,9 @@ class IssueIndex:
         entry = self.by_event_key(key)
         own = entry is not None
         if entry is None and isinstance(event, NewCve):
-            entry = self.by_advisory(event.product.value, event.advisory.advisory_id)
+            entry = self.by_advisory(
+                event.product.value, event.advisory.advisory_id, runbooks_only=True
+            )
         if entry is None:
             return None
         return Found("already_exists", entry, own, entry.marks.event_key or "")

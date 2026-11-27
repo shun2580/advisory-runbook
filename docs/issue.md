@@ -22,7 +22,7 @@ GitHub の一覧は、最初に要るときに 1 回だけ読む(`list_issues(la
 ### 公開している口
 
 - `issues.IssueIndex(api)`: 一覧を 1 回だけ読んで使い回し、Issue を作った・置き換えた時に一覧を更新する。`publish_events(..., index=index)` に同じ物を渡すと、一覧を読み直さぬ。
-- `IssueIndex.find_existing(event) -> Issue | None`: そのイベントのために前に作った Issue(更新ならコメントのある Issue)。手順書を作る前(Claude を呼ぶ前)の照らしに使える。`new_release` はイベントの印、`new_cve` はイベントの印**または**そのアドバイザリの `advisory` の印を持つ Issue。`advisory_update` はこの更新のための更新だけの Issue か、この更新の印で始まるコメントのある Issue。
+- `IssueIndex.find_existing(event) -> Issue | None`: そのイベントのために前に作った Issue(更新ならコメントのある Issue)。手順書を作る前(Claude を呼ぶ前)の照らしに使える。`new_release` はイベントの印、`new_cve` はイベントの印**または**そのアドバイザリの `advisory` の印を持つ Issue(更新だけの Issue は除く)。`advisory_update` はこの更新のための更新だけの Issue か、この更新の印で始まるコメントのある Issue。
 - `issues.issue_title(event, lang)`: Issue の題(通知の題に同じ字を使うため)。
 
 ## 2. 題とラベル
@@ -79,7 +79,7 @@ Issue の本文の先頭(と、更新コメントの先頭)に、HTML コメン�
 
 `new_release` / `new_cve`:
 
-1. 一覧(閉じた Issue も含む)の中から、先頭の印の `event_key` が同じ Issue を探す。複数あれば番号の小さい方。`new_cve` は、`event_key` の印が無くても、そのアドバイザリの `advisory` の印を持つ Issue があれば同じに扱う(手動実行の `release` で作った Issue に、その CVE の印が入っているため)。`new_release` は自分の `event_key` の印だけで照らす(別の版の Issue が同じアドバイザリの印を持っていても、この版の Issue ではない)。
+1. 一覧(閉じた Issue も含む)の中から、先頭の印の `event_key` が同じ Issue を探す。複数あれば番号の小さい方。`new_cve` は、`event_key` の印が無くても、そのアドバイザリの `advisory` の印を持つ Issue があれば同じに扱う(手動実行の `release` で作った Issue に、その CVE の印が入っているため)。ただし**更新だけの Issue**(ラベル `advisory-update`)は数えぬ(それは変更の note で、手順書ではないため)。`new_release` は自分の `event_key` の印だけで照らす(別の版の Issue が同じアドバイザリの印を持っていても、この版の Issue ではない)。
 2. 見つかれば**作らず成功**にする(`action: already_exists`)。Issue が閉じていても作らず、開け直さぬ。
 3. 無ければ作る(`action: created`)。
 

@@ -342,6 +342,18 @@ def test_a_new_cve_is_done_when_an_issue_already_carries_its_advisory(tmp_path: 
     assert api.count("create_issue") == 0
 
 
+def test_a_new_cve_is_not_done_by_the_issue_of_an_update_alone(tmp_path: Path) -> None:
+    """An update-only issue holds a note of what changed, not the runbook of the advisory."""
+    api = MemoryGitHub()
+    api.seed(
+        f"<!-- advisory-runbook:event_key=nginx:update:{CVE_A} -->\n"
+        f"<!-- advisory-runbook:advisory=nginx:{CVE_A} -->\n\nnote",
+        labels=("advisory-runbook", "advisory-update"),
+    )
+    out = _published(tmp_path, api, cve_event(advisory(CVE_A, text=TEXT_A)))
+    assert out.results[0].action == "created"
+
+
 def test_a_new_release_is_not_taken_for_done_by_the_mark_of_one_of_its_advisories(
     tmp_path: Path,
 ) -> None:
