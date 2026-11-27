@@ -137,6 +137,11 @@ class Advisory(_Model):
         the advisory so that a maintainer looks at it.
     * ``evidence_text``: the source's own words on the vulnerability / the conditions.
       ``None`` is allowed only with a review reason (nginx: CVE not in changes.xml).
+    * ``title``: the source's own title / one-line summary of the advisory. A parser
+      must carry it whenever the source has one; ``None`` only for a source that
+      publishes none (say so in that parser's docstring). Never made up by the tool.
+    * ``workaround``: the source's own words on a mitigation, when it gives one (a
+      GHSA / Node.js entry's workaround text); ``None`` = the source gives none.
     """
 
     product: Product
@@ -146,6 +151,8 @@ class Advisory(_Model):
     affected_versions: Annotated[tuple[NonEmptyStr, ...], Field(min_length=1)]
     fixed_versions: tuple[str, ...]
     no_fix_stated: bool = False
+    title: NonEmptyStr | None = None
+    workaround: NonEmptyStr | None = None
     evidence_text: str | None
     evidence_urls: Annotated[tuple[str, ...], Field(min_length=1)]
     needs_review: bool
@@ -159,6 +166,13 @@ class Advisory(_Model):
                 raise ValueError(f"bad CVE id: {c!r}")
         if len(set(v)) != len(v):
             raise ValueError("duplicate CVE id")
+        return v
+
+    @field_validator("title", "workaround")
+    @classmethod
+    def _not_blank(cls, v: str | None) -> str | None:
+        if v is not None and not v.strip():
+            raise ValueError("blank: use None when the source gives none")
         return v
 
     @field_validator("fixed_versions")
@@ -197,7 +211,7 @@ class Advisory(_Model):
 
     def _hash_payload(self) -> dict[str, Any]:
         return {
-            "v": 2,
+            "v": 3,
             "product": self.product.value,
             "advisory_id": self.advisory_id,
             "cve_ids": sorted(self.cve_ids),
@@ -205,6 +219,8 @@ class Advisory(_Model):
             "affected_versions": list(self.affected_versions),
             "fixed_versions": sorted(self.fixed_versions),
             "no_fix_stated": self.no_fix_stated,
+            "title": self.title,
+            "workaround": self.workaround,
             "evidence_text": self.evidence_text,
             "evidence_urls": sorted(self.evidence_urls),
             "review_reasons": sorted(self.review_reasons),

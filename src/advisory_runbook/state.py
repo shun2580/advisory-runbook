@@ -56,6 +56,8 @@ class AdvisoryRecord(_Rec):
     affected_versions: tuple[str, ...]
     fixed_versions: tuple[str, ...]
     no_fix_stated: bool = False
+    title: str | None = None
+    workaround_sha256: str | None = None
     evidence_text_sha256: str | None
     evidence_urls: tuple[str, ...]
     review_reasons: tuple[str, ...]
@@ -108,6 +110,8 @@ def advisory_record(
         affected_versions=advisory.affected_versions,
         fixed_versions=tuple(sorted(advisory.fixed_versions)),
         no_fix_stated=advisory.no_fix_stated,
+        title=advisory.title,
+        workaround_sha256=text_digest(advisory.workaround),
         evidence_text_sha256=text_digest(advisory.evidence_text),
         evidence_urls=tuple(sorted(advisory.evidence_urls)),
         review_reasons=tuple(sorted(advisory.review_reasons)),

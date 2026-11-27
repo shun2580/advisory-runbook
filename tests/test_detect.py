@@ -333,3 +333,14 @@ def test_an_unreadable_fix_that_changes_is_reported_as_an_update() -> None:
     (ev,) = det.events
     assert isinstance(ev, AdvisoryUpdate)
     assert ev.series == () and ev.review_note is not None
+
+
+def test_a_changed_title_and_workaround_show_as_an_update() -> None:
+    first = _first()[0]
+    a = advisory("CVE-2026-100001", title="A new title", workaround="Disable the module.")
+    result = success(
+        releases=(release("1.2.4", advisories=(advisory("CVE-2026-100001"),)),), advisories=(a,)
+    )
+    (ev,) = detect(first.state, result, now=LATER, today=TODAY).events
+    assert isinstance(ev, AdvisoryUpdate)
+    assert {c.field for c in ev.changes} == {"title", "workaround"}

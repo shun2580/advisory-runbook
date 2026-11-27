@@ -53,6 +53,16 @@ def test_advisory_hash_changes_on_any_real_update(change: dict[str, object]) -> 
     assert advisory().content_hash() != advisory(**change).content_hash()  # type: ignore[arg-type]
 
 
+def test_title_and_workaround_are_part_of_the_hash_and_refuse_blank() -> None:
+    base = advisory().content_hash()
+    assert advisory(title="Buffer overflow in the resolver").content_hash() != base
+    assert advisory(workaround="Disable the module.").content_hash() != base
+    with pytest.raises(ValidationError):
+        advisory(title="  ")
+    with pytest.raises(ValidationError):
+        advisory(workaround="")
+
+
 def test_no_fix_stated_is_part_of_the_hash() -> None:
     stated = advisory(fixed=(), no_fix_stated=True, reasons=("see the notes",))
     unread = advisory(fixed=(), no_fix_stated=False, reasons=("see the notes",))

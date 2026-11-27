@@ -110,6 +110,17 @@ def _changes(old: AdvisoryRecord, new: Advisory) -> tuple[FieldChange, ...]:
     add("affected_versions", old.affected_versions, new.affected_versions)
     add("fixed_versions", old.fixed_versions, tuple(sorted(new.fixed_versions)))
     add("no_fix_stated", old.no_fix_stated, new.no_fix_stated)
+    add("title", old.title, new.title)
+    old_workaround = old.workaround_sha256
+    new_workaround = text_digest(new.workaround)
+    if old_workaround != new_workaround:
+        out.append(
+            FieldChange(
+                field="workaround",
+                old=_digest_label(old_workaround),
+                new=_digest_label(new_workaround),
+            )
+        )
     old_digest = old.evidence_text_sha256
     new_digest = text_digest(new.evidence_text)
     if old_digest != new_digest:
