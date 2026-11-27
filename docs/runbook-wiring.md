@@ -71,11 +71,12 @@ python -m advisory_runbook runbook --report report.json --out-dir out/ \
      "event_key": "nginx:release:1.30.8", "subject": "1.30.8",
      "status": "failed", "markdown_path": null,
      "stage": "validate", "reason": "check 2: missing from the output: CVE-2026-132779",
-     "claude_called": true, "skipped": []},
+     "claude_called": true, "skipped": [], "needs_review": false, "unverified_commands": 0},
     {"index": 1, "kind": "advisory_update", "product": "nginx",
      "event_key": "nginx:update:CVE-2026-132780", "subject": "CVE-2026-132780",
      "status": "success", "markdown_path": "out/nginx-CVE-2026-132780-update.md",
-     "stage": null, "reason": null, "claude_called": false, "skipped": []}
+     "stage": null, "reason": null, "claude_called": false, "skipped": [],
+     "needs_review": false, "unverified_commands": 0}
   ]
 }
 ```
@@ -83,6 +84,9 @@ python -m advisory_runbook runbook --report report.json --out-dir out/ \
 - `status` が `success` なら `markdown_path` がある(`stage`・`reason` は `null`)。`failed` なら `stage` と 1 行の `reason` があり、`markdown_path` は `null`。
 - `stage`: `input`(入力の用意)・`claude`(スキルの呼び出し。時間切れ・0 以外の終了・記録の検査の外れなどの理由は `claude.py` が 1 行にする)・`validate`(検証 1〜6。`check N: …`)・`render`(Markdown の組み立て)・`output`(ファイルを書けぬ)。
 - `event_key`: `<製品>:release:<版>`・`<製品>:cve:<アドバイザリ id>`・`<製品>:update:<アドバイザリ id>`。実行をまたいで同じで、報告のイベントと結果を結び付ける鍵。
+- `needs_review`・`unverified_commands`: 手順書を作る時に分かる値(Markdown を読み返して当てることはしない)。成功したイベントだけが取りうる(失敗は `false`・`0`)。Issue のラベル(`needs-review`・`unverified-command`)と通知がこの値を使う。
+  - `needs_review` は、手順書が「要確認」の印を 1 か所でも出すとき真。`runbook/review.py` の `review_facts` が、冒頭の「要確認の事項」を決める `header.review_lines`(同じ 1 か所の判定)に、CVE ID の無い・修正版を読めず「修正なし」の明記も無いアドバイザリ、CVE が 1 つも無いイベント、渡せなかったアドバイザリ(`skipped`)、スキルが `needs_review` とした CVE・成立条件または判定基準が空の CVE・判定が `needs_review` の基準、を足して決める。更新の短い note(`advisory_update`)は、`review_note` がある・CVE ID が無い・要確認の理由が変わった、のとき真。試験が手順書の字(`要確認`・`needs review`)と照らし、印を足したのにここを直し忘れた変更を捕まえる。
+  - `unverified_commands` は、手順書に出る確認コマンドのうちルール集に無い物(「未検証のコマンド」の印が付く物)の数。コマンドの項目 1 つにつき 1。
 - **何を作ったかは、この結果の `markdown_path` で見る**(フォルダの一覧では見ない)。失敗したイベントの前回の Markdown が `out/` に残っていても、触らず、結果にも載せぬ。
 
 ## 5. 終了コード

@@ -276,8 +276,12 @@ def _cve_table(advisories: Sequence[Advisory], w: _Words) -> list[str]:
     return lines
 
 
-def _review_lines(event: NewRelease | NewCve) -> list[str]:
-    """What the collection step itself flagged, carried over word for word."""
+def review_lines(event: NewRelease | NewCve) -> list[str]:
+    """What the collection step itself flagged, carried over word for word.
+
+    These are the lines of the "items to verify" section; ``review.review_facts`` uses the same
+    function to tell whether a runbook has anything to review.
+    """
     lines: list[str] = []
     if event.review_note:
         lines.append(f"- {inline(event.review_note)}")
@@ -374,7 +378,7 @@ def build_header(
         [w.h_target, "", *_target_lines(event, w)],
         [w.h_cves, "", *_cve_table(advisories, w)],
     ]
-    review = _review_lines(event)
+    review = review_lines(event)
     if review:
         blocks.append([w.h_review, "", *review])
     ending = _ending_lines(event, ending_series, w)

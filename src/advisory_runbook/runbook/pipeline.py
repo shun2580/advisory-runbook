@@ -46,6 +46,7 @@ from advisory_runbook.runbook import markdown as markdown_module
 from advisory_runbook.runbook.claude import ClaudeConfig, ClaudeError, ClaudeResult
 from advisory_runbook.runbook.inputs import PROMPT, InputError, event_version, prepare_input
 from advisory_runbook.runbook.output import RunbookOutput, output_json_schema
+from advisory_runbook.runbook.review import review_facts, update_facts
 from advisory_runbook.runbook.rules import RuleSet
 from advisory_runbook.runbook.validate import Invalid, Valid, validate_for_input
 
@@ -159,6 +160,11 @@ class EventResult(_Out):
     #: ``False`` when the skill was not run: an update, or nothing could be handed to it.
     claude_called: bool = False
     skipped: tuple[SkippedItem, ...] = ()
+    #: Whether the Markdown holds anything to review (see ``review.review_facts``), known when
+    #: the runbook is built. Always ``False`` for a failed event (there is no Markdown).
+    needs_review: bool = False
+    #: How many commands in the Markdown are not in the rule files (marked as unverified there).
+    unverified_commands: int = 0
 
     @model_validator(mode="after")
     def _consistent(self) -> EventResult:
@@ -167,6 +173,8 @@ class EventResult(_Out):
                 raise ValueError("a success has a markdown_path and no stage or reason")
         elif self.markdown_path is not None or self.stage is None or not self.reason:
             raise ValueError("a failure has a stage and a reason and no markdown_path")
+        elif self.needs_review or self.unverified_commands:
+            raise ValueError("a failure has no Markdown to review")
         elif "\n" in self.reason:
             raise ValueError("the reason is one line")
         return self
@@ -254,6 +262,8 @@ class _Trace:
 
     claude_called: bool = False
     skipped: tuple[SkippedItem, ...] = ()
+    needs_review: bool = False
+    unverified_commands: int = 0
 
 
 @dataclass(frozen=True)
@@ -324,14 +334,22 @@ def _runbook_markdown(event: NewRelease | NewCve, stem: str, cfg: _Settings, tra
         )
     except Exception as exc:
         raise _Failure("render", _one_line(exc)) from exc
+    try:
+        facts = review_facts(event, output, cfg.rules)
+    except Exception as exc:
+        raise _Failure("render", _one_line(exc)) from exc
+    trace.needs_review = facts.needs_review
+    trace.unverified_commands = facts.unverified_commands
     return text
 
 
-def _update_markdown(event: AdvisoryUpdate, cfg: _Settings) -> str:
+def _update_markdown(event: AdvisoryUpdate, cfg: _Settings, trace: _Trace) -> str:
     try:
-        return cfg.components.render_update(event, cfg.lang)
+        text = cfg.components.render_update(event, cfg.lang)
+        trace.needs_review = update_facts(event).needs_review
     except Exception as exc:
         raise _Failure("render", _one_line(exc)) from exc
+    return text
 
 
 def _process(
@@ -351,7 +369,7 @@ def _process(
     trace = _Trace()
     try:
         if isinstance(event, AdvisoryUpdate):
-            text = _update_markdown(event, cfg)
+            text = _update_markdown(event, cfg, trace)
         else:
             text = _runbook_markdown(event, stem, cfg, trace)
         _write(path, text)
@@ -370,6 +388,8 @@ def _process(
         markdown_path=str(path),
         claude_called=trace.claude_called,
         skipped=trace.skipped,
+        needs_review=trace.needs_review,
+        unverified_commands=trace.unverified_commands,
     )
 
 
