@@ -187,23 +187,30 @@ def _version_key(version: str) -> tuple[int, int, int]:
     return int(m.group(1)), int(m.group(2)), int(m.group(3))
 
 
-def _clean_patched(text: str | None) -> tuple[list[str], list[str]]:
-    """``patched_versions`` -> (clean ``N.N.N`` versions, entries that are not versions)."""
+def _clean_patched(text: str | None) -> tuple[list[str], list[str], bool]:
+    """``patched_versions`` -> (clean ``N.N.N`` versions, unreadable entries, said "None").
+
+    ``None`` is php-src's word (a string, not JSON null) for "the source states there is
+    no fix". A null / empty / blank value is *not* that: the fix was not stated, which
+    the caller must flag, not read as "no fix".
+    """
     versions: list[str] = []
     junk: list[str] = []
+    said_none = False
     if text is None:
-        return versions, junk
+        return versions, junk, said_none
     for part in text.split(","):
         token = part.strip().rstrip(".").strip()
-        if not token or token.lower() == "none":
-            # php-src writes the word "None" (a string, not JSON null) for "no fix exists"
+        if not token:
             continue
-        if RELEASE_VERSION_RE.match(token):
+        if token.lower() == "none":
+            said_none = True
+        elif RELEASE_VERSION_RE.match(token):
             if token not in versions:
                 versions.append(token)
         else:
             junk.append(token)
-    return versions, junk
+    return versions, junk, said_none
 
 
 def _parse_branches(text: str) -> tuple[SeriesSupport, ...]:
@@ -312,12 +319,19 @@ def _parse_one_ghsa(obj: dict[str, Any], w: str, known_versions: set[str]) -> Ad
     ranges: list[str] = []
     fixed: list[str] = []
     junk: list[str] = []
+    unstated: list[str] = []  # ranges whose patched_versions is null / empty / blank
+    said_none = False
     for j, row in enumerate(req_array(obj, "vulnerabilities", w)):
         r = as_object(row, f"{w}.vulnerabilities[{j}]")
         vrange = opt_str(r, "vulnerable_version_range", f"{w}.vulnerabilities[{j}]")
-        if vrange and vrange.strip() and vrange.strip() not in ranges:
-            ranges.append(vrange.strip())
-        versions, bad = _clean_patched(opt_str(r, "patched_versions", f"{w}.vulnerabilities[{j}]"))
+        clean_range = vrange.strip() if vrange else ""
+        if clean_range and clean_range not in ranges:
+            ranges.append(clean_range)
+        patched = opt_str(r, "patched_versions", f"{w}.vulnerabilities[{j}]")
+        versions, bad, row_none = _clean_patched(patched)
+        said_none = said_none or row_none
+        if patched is None or not patched.strip():
+            unstated.append(clean_range or f"row {j}")
         for v in versions:
             if v not in fixed:
                 fixed.append(v)
@@ -325,9 +339,15 @@ def _parse_one_ghsa(obj: dict[str, Any], w: str, known_versions: set[str]) -> Ad
     if not ranges:
         raise ParseError(f"{w}: no vulnerable_version_range in any vulnerabilities row")
     for token in junk:
-        reasons.append(f"patched_versions has an entry that is not a version: {token!r}")
-    if not fixed:
-        reasons.append("the GHSA names no patched version, so it cannot be tied to a release")
+        reasons.append(
+            f"patched_versions has an entry that could not be read as a version: {token!r}"
+        )
+    for vrange in unstated:
+        reasons.append(f"the fix is not stated: patched_versions is empty for the range {vrange!r}")
+    if not fixed and not said_none:
+        reasons.append("no patched version could be read, so the GHSA cannot be tied to a release")
+    # all rows said "None" and nothing is unreadable: the source states there is no fix.
+    # That is a fact kept in fixed_versions=() and affected_versions, not a review reason.
     for v in fixed:
         if v not in known_versions:
             reasons.append(f"patched version {v} is not in the php.net release list")

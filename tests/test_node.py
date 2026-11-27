@@ -273,7 +273,7 @@ def test_a_patched_without_any_version_is_kept_and_flagged() -> None:
     a = _advisory(node_source.parse(bundle), 204)
     assert a.fixed_versions == ()
     assert a.needs_review is True
-    assert "names no version" in a.review_reasons[0]
+    assert "the fix is not stated" in a.review_reasons[0]
 
 
 def test_an_entry_with_neither_description_nor_overview_is_kept_and_flagged() -> None:

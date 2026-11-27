@@ -133,7 +133,9 @@ def _parse_entry(key: str, value: Any) -> Advisory:
         if version not in fixed:
             fixed.append(version)
     if not fixed:
-        reasons.append(f"'patched' names no version: {patched!r}")
+        reasons.append(
+            f"the fix is not stated: no version could be read from 'patched' ({patched!r})"
+        )
 
     environments = req_str_array(obj, "affectedEnvironments", w)
     description = opt_str(obj, "description", w)

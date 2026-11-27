@@ -198,7 +198,9 @@ def test_advisories_that_need_review_and_why(result: ProductSuccess) -> None:
     assert set(flagged) == no_cve | {"GHSA-hh26-4ppw-5864"}
     for ghsa in no_cve:
         assert flagged[ghsa] == ("the GHSA has no CVE id yet (it may be assigned later)",)
-    assert "names no patched version" in flagged["GHSA-hh26-4ppw-5864"][0]
+    assert len(flagged["GHSA-hh26-4ppw-5864"]) == 2
+    assert "the fix is not stated" in flagged["GHSA-hh26-4ppw-5864"][0]
+    assert "no patched version could be read" in flagged["GHSA-hh26-4ppw-5864"][1]
 
 
 def test_series_support(result: ProductSuccess) -> None:
@@ -355,7 +357,38 @@ def test_a_patched_entry_that_is_not_a_version_is_kept_and_flagged() -> None:
         x for x in php_source.parse(bundle).advisories if x.advisory_id == "GHSA-qc49-hpvq-g2w6"
     )
     assert a.needs_review is True
-    assert any("'upcoming'" in r for r in a.review_reasons)
+    assert any("could not be read as a version: 'upcoming'" in r for r in a.review_reasons)
+
+
+def test_a_source_that_states_there_is_no_fix_is_not_a_reading_failure() -> None:
+    def all_none(g: dict[str, Any]) -> None:
+        for v in g["vulnerabilities"]:
+            v["patched_versions"] = "None"
+
+    a = next(
+        x
+        for x in php_source.parse(_broken_ghsa(all_none)).advisories
+        if x.advisory_id == "GHSA-qc49-hpvq-g2w6"
+    )
+    assert a.fixed_versions == ()
+    assert a.needs_review is False  # the source says "None": a stated fact, kept as-is
+    assert len(a.affected_versions) == 4
+
+
+def test_a_fix_that_is_not_stated_is_told_apart_from_none_and_flagged() -> None:
+    for blank in ("", "  ", None):
+
+        def one_blank(g: dict[str, Any], blank: str | None = blank) -> None:
+            g["vulnerabilities"][0]["patched_versions"] = blank
+
+        a = next(
+            x
+            for x in php_source.parse(_broken_ghsa(one_blank)).advisories
+            if x.advisory_id == "GHSA-qc49-hpvq-g2w6"
+        )
+        assert a.needs_review is True
+        assert any("the fix is not stated" in r and "'< 8.2.36'" in r for r in a.review_reasons)
+        assert a.fixed_versions == ("8.3.37", "8.4.28", "8.5.13")
 
 
 def test_a_patched_version_missing_from_the_release_list_is_flagged() -> None:

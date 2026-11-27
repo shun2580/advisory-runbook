@@ -129,7 +129,7 @@
 
 → **「`tags: security` のリリースだけ」を引き金にすると、上の最後の例のような GHSA は拾えない**(仕様のとおり動かせば取りこぼす)。仕様の本体(セキュリティ修正のあるリリースだけ)は変わらぬ。引き金の決めは次の行。
 
-**実装の決め(決めた者=実装担当・理由=取りこぼさぬ側)**: PHP の「セキュリティ修正のあるリリース」は「リリース情報の `tags` に `security` がある、**または** php-src の GHSA の `patched_versions` に当たる」とする。GHSA に結べぬ `tags: security` のリリース(例 8.4.1)と、GHSA があるのに `tags` が `security` でないリリース(例 8.4.25・8.5.10)は、落とさず「要確認」の印と理由を付ける。GHSA の修正版が php.net のリリース一覧に見当たらぬときも、その GHSA に「要確認」の印を付ける。`patched_versions` は空白・カンマ・末尾のピリオドを除いて `N.N.N` にし、文字列 `None` は「修正なし」と読む。版でない語は失敗にせず GHSA の「要確認」の理由に残す。GHSA の `description` は改行 `\r\n` を `\n` にして保存する(後で引用を文字どおり照合する本文と同じ文字列にするため)。
+**実装の決め(決めた者=実装担当・理由=取りこぼさぬ側)**: PHP の「セキュリティ修正のあるリリース」は「リリース情報の `tags` に `security` がある、**または** php-src の GHSA の `patched_versions` に当たる」とする。GHSA に結べぬ `tags: security` のリリース(例 8.4.1)と、GHSA があるのに `tags` が `security` でないリリース(例 8.4.25・8.5.10)は、落とさず「要確認」の印と理由を付ける。GHSA の修正版が php.net のリリース一覧に見当たらぬときも、その GHSA に「要確認」の印を付ける。`patched_versions` は空白・カンマ・末尾のピリオドを除いて `N.N.N` にし、文字列 `None` は「取得元が修正なしと明示」と読み(要確認にはせず、`fixed_versions` が空という事実のまま残す)、null・空・空白(修正版が書かれていない)と版でない語(読めなかった)は区別して、その GHSA に「the fix is not stated …」「could not be read as a version …」の理由を付けた要確認にする。GHSA の `description` は改行 `\r\n` を `\n` にして保存する(後で引用を文字どおり照合する本文と同じ文字列にするため)。
 
 ### 1-3. PHP のサポート期間
 
@@ -173,7 +173,7 @@ php/web-php のソース(`include/branches.inc`)の計算の規則:
 - **成立条件の本文**: 直近 30 件(175〜204)は全件 `overview` と `description` がある。`overview` は 192〜816 字(中央 320)=PHP の GHSA(中央 3,500 字)より短い。末尾に「This vulnerability affects Node.js **26.x** and **24.x**.」の形の文が付く。
 - 「公式ブログより反映が遅れる可能性」(仕様の注意点): 実物で遅れの有無は判らぬ(ブログは取得元の範囲外なので取っていない)。
 
-**実装の決め(決めた者=実装担当・理由=取りこぼさぬ側)**: アドバイザリの識別子は DB の連番キーから `node-vuln-<キー>` とする(CVE 番号は `cve: []` から後で付くことがあり、同じ CVE が 2 つの entry に出る例〔CVE-2024-27980=141 と 150〕もあるので、キーには使わぬ)。リリースは各 entry の `patched` に出る版(`^22.23.4` なら 22.23.4)から作り、日付は DB に無いので持たぬ(`None`)。`patched` の `>= 10.9.0`・先頭の空白・裸の版も版として読む。本文は `description`(1 行の題)と `overview` を空行でつなぎ、`affectedEnvironments` が `["all"]` でなければ `Affected environments: …` を 1 行足す。`ref` が無い 8 件の根拠 URL は DB の URL にする。`cve` が空の 14 件は落とさず「要確認」。必須の欄(`cve`・`vulnerable`・`patched`・`severity`・`affectedEnvironments`、schedule の `start`・`end`)が欠ければ製品ごと失敗にする。
+**実装の決め(決めた者=実装担当・理由=取りこぼさぬ側)**: アドバイザリの識別子は DB の連番キーから `node-vuln-<キー>` とする(CVE 番号は `cve: []` から後で付くことがあり、同じ CVE が 2 つの entry に出る例〔CVE-2024-27980=141 と 150〕もあるので、キーには使わぬ)。リリースは各 entry の `patched` に出る版(`^22.23.4` なら 22.23.4)から作り、日付は DB に無いので持たぬ(`None`)。`patched` の `>= 10.9.0`・先頭の空白・裸の版も版として読む。本文は `description`(1 行の題)と `overview` を空行でつなぎ、`affectedEnvironments` が `["all"]` でなければ `Affected environments: …` を 1 行足す。`ref` が無い 8 件の根拠 URL は DB の URL にする。`cve` が空の 14 件は落とさず「要確認」。`patched` から版が 1 つも読めぬ entry は「the fix is not stated …」の理由つきの要確認(現データでは 0 件)。必須の欄(`cve`・`vulnerable`・`patched`・`severity`・`affectedEnvironments`、schedule の `start`・`end`)が欠ければ製品ごと失敗にする。
 
 ### 2-2. リリーススケジュール
 
