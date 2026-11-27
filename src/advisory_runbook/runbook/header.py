@@ -378,8 +378,11 @@ def build_header(
     """Return section 0 of the runbook for ``event`` as Markdown (ends with a newline).
 
     ``ending_series`` is the report's list of supported series within the warning window.
-    Raises ``ValueError`` for an unknown language.
+    Raises ``ValueError`` for an unknown language and ``TypeError`` for any other kind of event
+    (an ``advisory_update`` is not a runbook: it must not be passed off as one).
     """
+    if not isinstance(event, NewRelease | NewCve):
+        raise TypeError(f"a runbook overview needs new_release or new_cve, got {type(event)!r}")
     try:
         w = _WORDS[lang]
     except KeyError:

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from advisory_runbook.events import EndingSeries, NewCve, NewRelease, SeriesStatus
+from advisory_runbook.events import AdvisoryUpdate, EndingSeries, NewCve, NewRelease, SeriesStatus
 from advisory_runbook.models import Product, Severity
 from advisory_runbook.run import run_release
 from advisory_runbook.runbook.header import (
@@ -504,3 +504,16 @@ def test_an_unknown_language_is_an_error_not_a_silent_fallback() -> None:
     event, ending = _real(Product.APACHE, "2.4.71")
     with pytest.raises(ValueError, match="unsupported language"):
         build_header(event, ending, "fr")  # type: ignore[arg-type]
+
+
+def test_an_advisory_update_is_refused_not_passed_off_as_a_runbook() -> None:
+    a = advisory("CVE-2026-600001", product=Product.APACHE)
+    update = AdvisoryUpdate(
+        product=Product.APACHE,
+        advisory=a,
+        changes=(),
+        release_versions=("2.4.71",),
+        series=(_status("2.4"),),
+    )
+    with pytest.raises(TypeError, match="new_release or new_cve"):
+        build_header(update, (), "ja")  # type: ignore[arg-type]
