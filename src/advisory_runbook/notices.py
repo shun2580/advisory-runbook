@@ -1,10 +1,13 @@
 """Make the notices of a run from what was published, and send them.
 
 A notice is sent for an Issue that was made in this run (``created``, ``update_issue_created``)
-and for an update comment that was written (``commented``). Nothing is sent for an event whose
-Issue or comment was already there (``already_exists`` and the like): it was told about when it was
-made. A notice is a title, the CVE ids with the source's own severity word, whether the runbook
-needs review and the URL of the Issue; the runbook itself is never sent.
+and for an update comment that was written (``commented``, or ``already_exists`` with
+``caught_up_urls``: an Issue found for the event that was brought up to date with a change of its
+advisory, which says the same thing as ``commented``). Nothing else is sent for an event whose
+Issue or comment was already there (``already_exists`` and the like, a part added to a text that
+had stopped, a comment that was found): it was told about when it was made. A notice is a
+title, the CVE ids with the source's own severity word, whether the runbook needs review and the
+URL of the Issue; the runbook itself is never sent.
 
 A notice that cannot be sent never stops the run: each try is a ``NotificationRecord`` (sent or
 failed, with a one-line reason that holds no URL or key; the parts of ``notify`` see to that), and
@@ -70,6 +73,8 @@ def issue_notices(
         if item is None or item.status != "success" or item.action is None:
             continue
         kind = _KIND_OF_ACTION.get(item.action)
+        if kind is None and item.action == "already_exists" and item.caught_up_urls:
+            kind = "update_commented"
         if kind is None or item.issue_url is None:
             continue
         built = made.get(key)

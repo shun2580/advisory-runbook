@@ -21,7 +21,10 @@ stopped before the record moved) and the advisory is not as the issue has it, th
 on that issue as an update comment, built from the facts alone (no skill run): it names the hash
 the issue was made from and the hash now, because the old content is not kept. An issue with no
 ``content`` mark (made before the mark existed, or by hand) counts as possibly changed. The same
-update is not posted twice (its comment carries the ``update`` mark).
+update is not posted twice (its comment carries the ``update`` mark). The item stays
+``already_exists`` (the record of what is done depends on that value); the URLs of these comments
+are in its ``caught_up_urls`` as well as its ``comment_urls``, which is how the notice step knows a
+change was written and says so (``update_commented``).
 
 When an incomplete issue is replaced by a whole one, the new issue's address is left as a comment
 on the old one, which is closed. If that comment cannot be left, the event fails (the new issue
@@ -497,7 +500,11 @@ def _publish(
                 if caught:
                     posted = done["comment_urls"]
                     assert isinstance(posted, tuple)
-                    done = {**done, "comment_urls": (*posted, *caught)}
+                    done = {
+                        **done,
+                        "comment_urls": (*posted, *caught),
+                        "caught_up_urls": tuple(caught),
+                    }
             return done
         replaced = done
         # the incomplete issue was replaced: make a whole one below (``markdown`` is set)

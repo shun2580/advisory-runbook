@@ -100,7 +100,7 @@ Issue を作った後に落ち、次の実行までにアドバイザリの中�
 2. 一致せぬアドバイザリ(`content` の印が無い Issue のアドバイザリも)があれば、その Issue のコメントを 1 回読み、先頭の `update` の印に今のハッシュを持つコメントがあるものは除く。
 3. 残ったアドバイザリごとに、**更新のコメント**を 1 つ書く(`update.build_update` の note。言語は実行の言語)。先頭に `update` の印(今のハッシュ)を付けるので、同じ更新は二重にならず、後から本物の `advisory_update` が同じ中身で出ても `comment_exists` で見つかる。閉じた Issue でも開け直さぬ。
 4. note は事実だけで作る(Claude は呼ばぬ)。記録に旧い内容が無く、どの欄が変わったかは分からぬので、変わった欄は「内容のハッシュ」の 1 行で、旧い値(`content` の印にあるハッシュ。無ければ `none`)→ 今のハッシュを示す。重要かどうかは書かぬ。
-5. 結果は `action: already_exists` のまま、書いたコメントの URL が `comment_urls` に入る(§9)。通知は送らぬ(下の「通知」)。コメントが書けなかったとき・コメントの一覧が読めなかったときは、そのイベントを `failed`(Issue の番号つき)にする。記録は進まず、次回、書けた分は印で除かれ、残りだけが書かれる。
+5. 結果は `action: already_exists` のまま(記録を進める側の「すでにあった」の判定がこの値に依るため、値は変えぬ)。書いたコメントの URL が `comment_urls` と `caught_up_urls` の両方に入り、`caught_up_urls` が空でないことが通知の元になる(通知の種類は `update_commented`。§9 の表)。コメントが書けなかったとき・コメントの一覧が読めなかったときは、そのイベントを `failed`(Issue の番号つき)にする。記録は進まず、次回、書けた分は印で除かれ、残りだけが書かれる。
 
 「`content` の印が無い Issue」は、取りこぼさぬ側に倒して「変わったかもしれぬ」に数える。その結果、人が作った Issue(`docs/first-run.md` の、人が Issue を作って印を入れる手順)や、この印を足す前に作った Issue が同じイベントでもう一度見つかったときに、**1 度だけ**、現在のハッシュを示す短いコメントが付く(同じハッシュでは 2 度目は付かぬ)。余計に 1 件付くことと、変化を取りこぼすことの両方を見て、前者を選んだ。
 
@@ -221,13 +221,14 @@ Issue を作った後に落ち、次の実行までにアドバイザリの中�
    {"event_key": "nginx:release:1.30.3", "kind": "new_release", "product": "nginx",
     "status": "success", "action": "created",
     "issue_number": 12, "issue_url": "https://github.com/…/issues/12",
-    "comment_urls": [], "stage": null, "reason": null}],
+    "comment_urls": [], "caught_up_urls": [], "stage": null, "reason": null}],
  "notifications": []}
 ```
 
 - `status`: `success`・`failed`・`not_attempted`。`success` は `action`・`issue_number`・`issue_url` がそろい、`stage`・`reason` は `null`。`failed` は `stage`(`issue`)と 1 行の `reason` があり、`action` は無い(Issue があれば `issue_number` を残す)。`not_attempted` は他がすべて空。
 - `action`: `created`・`already_exists`・`commented`・`comment_exists`・`update_issue_created`・`update_issue_exists`。
 - `comment_urls`: **この実行で**書いたコメント(続きのコメントを含む。§4.1 で書いた更新のコメントも)。`comment_exists` では見つかった既存のコメントの URL。
+- `caught_up_urls`: `comment_urls` のうち、§4.1 で、すでにある Issue をアドバイザリの変化に追いつかせるために書いたコメント。`success` で `action` が `already_exists` のときだけ空でなく、必ず `comment_urls` の中にある(検証で断る)。ほかはすべて空。
 - `notifications` は、通知を送る側が埋める(各 `{"target", "kind", "event_key", "status", "reason"}`)。この部品は空で返す。
 
 通知を送る側が見るべき対応(通知は「今回、作った・書いた」ときだけ。すでにあった物は送らぬ):
@@ -236,7 +237,10 @@ Issue を作った後に落ち、次の実行までにアドバイザリの中�
 | --- | --- |
 | `created`・`update_issue_created` | `issue_created` |
 | `commented` | `update_commented` |
-| `already_exists`・`comment_exists`・`update_issue_exists` | 送らぬ(前の実行で作った物。前の実行が通知の前に落ちていた場合、その通知は出ない)。足りなかった片を足した回、§4.1 で更新のコメントを書いた回(どちらも `already_exists` で `comment_urls` が空でない)も送らぬ。§4.1 のコメントは Issue への書き込みなので、その Issue を購読している人には GitHub が知らせる |
+| `already_exists` で `caught_up_urls` が空でない | `update_commented`(§4.1 で更新のコメントを書いた回。イベントごとに 1 通で、書いたアドバイザリが複数でも 1 通) |
+| 上のほかの `already_exists`・`comment_exists`・`update_issue_exists` | 送らぬ(前の実行で作った物。前の実行が通知の前に落ちていた場合、その通知は出ない)。足りなかった片を足しただけの回(`already_exists` で `comment_urls` が空でなく `caught_up_urls` が空)も送らぬ |
+
+アドバイザリの中身が変わっておらぬ回(§4.1 の 1)は、コメントを書かぬので通知も出ぬ。コメントが書けなかった回は `failed` で、通知は出ぬ(次回、書けた回に 1 通出る)。同じ変化は印で除かれるので、次の回に二重には出ぬ。
 
 ## 10. 決めたこと(字の足りなかった所。どれも「正確さを落とさぬ」側に倒した)
 
@@ -255,7 +259,7 @@ Issue を作った後に落ち、次の実行までにアドバイザリの中�
 - **決め 13: 欠けた片を足すとき、最後の片は比べぬ**。最後の片は手順書を作った時刻で必ず違うため。最後の片が欠けていれば今の物で足し、すでにあっても比べぬ。
 - **決め 14: 作った Issue にラベルが付かなかったときは失敗**。ラベルが無い Issue を成功とすると、人が `needs-review` で絞っても見つからず、気づかれぬ。足りぬラベルの名を `reason` に入れる。足りぬ中に `advisory-runbook` があれば、それは次回の一覧(このラベルで絞る)に出ず、同じイベントで Issue がもう一度作られうる。`reason` の末尾にその旨を書く(`; without advisory-runbook the next run cannot find it and may make it again`)。この失敗は GitHub の権限の設定の誤りの印なので、権限を直してから、できた Issue のラベルを人が足す(または閉じる)。
 - **決め 15: 作った後・記録の前に中身が変わったときは、更新のコメントで残す**(§4.1)。記録は今の中身で進むので、残さねば変化は二度と出ぬ。旧い内容は残っておらぬので、note は 2 つのハッシュだけを示す。`content` の印が無い Issue は「変わったかもしれぬ」側(余計な 1 件のコメントのほうが、取りこぼしより害が小さい)。
-- **決め 16: 通知は送らぬ**(§4.1 の `already_exists`)。送るには、通知の種類を決める `action` に新しい値を足し、記録を進める側の「すでにあった」の一覧(`commit.ALREADY_THERE`)と、その一覧の試験も変えねばならず、記録の規則に触れる。コメント自体は Issue に残り、購読者には GitHub が知らせる。Slack などに出したければ別の変更として決める。
+- **決め 16: §4.1 で更新のコメントを書いた回は、通知の種類 `update_commented` で知らせる**。Issue を作った後に変わった中身を Slack・Webhook の利用者に知らせぬと、GitHub の購読者だけが知る取りこぼしになる。`action` の値は変えず(`commit.ALREADY_THERE` と、記録を進める側の判定を保つため)、`PublishItem.caught_up_urls` を足して通知の元にした。新しい通知の種類は足さず、汎用 Webhook の形(`schema_version` 1)・Slack の見出しも変えぬ。通知の CVE の一覧はイベントのアドバイザリ全体で、コメントを書いた分だけには絞らぬ(コメントの中身は Issue にあり、通知は Issue を指す)。
 - **決め 17: 置き換えた Issue への URL のコメントが書けなかったときは失敗**(§7.3)。URL が無い閉じた Issue を黙って成功にすると、人が辿れぬ Issue が残ったことに誰も気づかぬ。失敗でも新しい Issue は残り、次回に済みになる。
 - **決め 18: 古い Issue への URL のコメントは再試行せぬ**。再試行には、置き換えた Issue を一覧から探し、コメントを読む処理がいる。起きるのは「作り直し」と「コメントの失敗」が重なるときだけで、失敗の `reason` に URL を残して人に渡す。
 

@@ -509,6 +509,7 @@ def test_the_result_is_written_as_publish_json(tmp_path: Path) -> None:
         "issue_number": 1,
         "issue_url": "https://github.test/o/r/issues/1",
         "comment_urls": [],
+        "caught_up_urls": [],
         "stage": None,
         "reason": None,
     }

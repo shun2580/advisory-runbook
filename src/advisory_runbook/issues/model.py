@@ -41,6 +41,9 @@ class PublishItem(_Out):
 
     * ``success``: ``action``, ``issue_number`` and ``issue_url`` are set; ``comment_urls`` are
       the comments made in this run (continuations included), empty when nothing was posted.
+      ``caught_up_urls`` are those of them that bring an issue found for the event up to date
+      with a change of its advisory (``action`` stays ``already_exists``); they are what makes a
+      notice of the kind ``update_commented`` for it. Empty for everything else.
     * ``failed``: ``stage`` is ``issue`` and ``reason`` is one line (no secret in it). The issue
       may exist (``issue_number`` set) when the failure came after it was made.
     * ``not_attempted``: the runbook of the event failed, so no issue was made.
@@ -54,6 +57,7 @@ class PublishItem(_Out):
     issue_number: int | None = None
     issue_url: str | None = None
     comment_urls: tuple[str, ...] = ()
+    caught_up_urls: tuple[str, ...] = ()
     stage: Literal["issue"] | None = None
     reason: str | None = None
 
@@ -64,9 +68,19 @@ class PublishItem(_Out):
                 raise ValueError("a success has an action, an issue number and an issue url")
             if self.stage is not None or self.reason is not None:
                 raise ValueError("a success has no stage or reason")
+            if self.caught_up_urls and (
+                self.action != "already_exists"
+                or not set(self.caught_up_urls) <= set(self.comment_urls)
+            ):
+                raise ValueError(
+                    "caught-up comments belong to an already_exists success and are among"
+                    " its comment urls"
+                )
         elif self.status == "failed":
             if self.stage is None or not self.reason or "\n" in self.reason:
                 raise ValueError("a failure has a stage and a one-line reason")
+            if self.caught_up_urls:
+                raise ValueError("a failure has no caught-up comments")
             if self.action is not None:
                 raise ValueError("a failure has no action")
         else:
@@ -75,6 +89,7 @@ class PublishItem(_Out):
                 or self.issue_number is not None
                 or self.issue_url is not None
                 or self.comment_urls
+                or self.caught_up_urls
                 or self.stage is not None
                 or self.reason is not None
             ):

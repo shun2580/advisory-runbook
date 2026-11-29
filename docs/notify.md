@@ -2,9 +2,23 @@
 
 A notice is a short summary and the Issue's URL. The runbook itself is never sent: the Issue is the
 product, the notice only points to it. Two destinations exist: Slack (Incoming Webhook) and a
-generic webhook. Everything else about *when* a notice is sent (after an Issue is created, after an
-update comment, after a failure Issue is created, at the 24-hour reminder) belongs to the wiring
-that calls these parts; this page describes the parts.
+generic webhook. Everything else about *when* a notice is sent belongs to the wiring that calls
+these parts (`notices.py` and the scheduled run); this page describes the parts. A notice is sent
+when:
+
+- an Issue is created (`issue_created`), including an Issue made for an advisory update that no
+  Issue carried yet;
+- an update comment is written on an Issue (`update_commented`): the update of an advisory that
+  has an Issue, **and** the change of an advisory that was found on an Issue already made for its
+  release or CVE (the Issue was made, the run stopped before the record moved, and the advisory
+  changed in between; `docs/issue.md` section 4.1). One notice per event, even if the comment
+  covers more than one advisory;
+- a failures Issue is created (`failure_issue`), or the same failure has lasted 24 hours
+  (`failure_renotify`).
+
+Nothing is sent for an Issue or a comment that was already there, for a comment that could not be
+written (the event fails and the next run writes it, and tells about it then), or for a change
+that was already written in an earlier run.
 
 ## 1. Interface
 
