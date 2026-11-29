@@ -112,7 +112,9 @@ Issue: https://github.com/OWNER/REPO/issues/12
 - Header line per kind: *issue created*, *advisory update added as an issue comment*, *failure
   issue created*, *failure has continued for over 24 hours (reminder)* (ja and en in `slack.py`).
 - The CVE line and the *needs review* line appear only for `issue_created` and
-  `update_commented`. A failure notice shows the header, the title, the product if it has one,
+  `update_commented`. The *needs review* line says "yes" when this run made no runbook for the
+  event (an update comment): the runbook in the Issue was built from an earlier text of the
+  advisory, so it is not claimed to be current. A failure notice shows the header, the title, the product if it has one,
   and the Issue URL.
 - The severity counts use **the source's own words**, in the order critical, high, important,
   medium, moderate, low, unknown, then any other word, then "no severity published" (nginx
@@ -151,7 +153,7 @@ every kind (a value that does not apply is `null`, or `[]` for `cves`):
 | `product` | string \| null | `nginx` · `apache` · `php` · `node` |
 | `version` | string \| null | the release; for a new CVE or an advisory update, its subject |
 | `cves` | array | `{"id": "CVE-…", "severity": "<the source's own word>" \| null}` |
-| `needs_review` | boolean | whether the runbook has a "needs review" item |
+| `needs_review` | boolean | whether the runbook has a "needs review" item; `true` also when this run made no runbook for the event (an update comment, including a caught-up change), because the Issue's runbook was built from an earlier text of the advisory |
 | `issue_url` | string | the Issue (or the failure Issue) |
 | `generated_at` | string | UTC, whole seconds, `…Z` |
 

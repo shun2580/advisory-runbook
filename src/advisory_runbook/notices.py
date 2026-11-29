@@ -9,6 +9,11 @@ had stopped, a comment that was found): it was told about when it was made. A no
 title, the CVE ids with the source's own severity word, whether the runbook needs review and the
 URL of the Issue; the runbook itself is never sent.
 
+One rule gives "needs review": the runbook that was made in this run says so. When this run made
+no runbook for the event (an update comment, or a caught-up change on an Issue that an earlier run
+made), the Issue carries a runbook built from an earlier text of the advisory, so the notice says
+"needs review" (true) rather than claim that nothing needs it.
+
 A notice that cannot be sent never stops the run: each try is a ``NotificationRecord`` (sent or
 failed, with a one-line reason that holds no URL or key; the parts of ``notify`` see to that), and
 the next notice and the next destination are tried. Nothing is retried.
@@ -86,7 +91,7 @@ def issue_notices(
                 version=_subject(event),
                 title=issue_title(event, lang),
                 cves=_cves(event),
-                needs_review=bool(built.needs_review) if built is not None else False,
+                needs_review=True if built is None else bool(built.needs_review),
                 issue_url=item.issue_url,
                 generated_at=now,
             )

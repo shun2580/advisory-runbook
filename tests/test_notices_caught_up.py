@@ -5,6 +5,10 @@ advisory changed in between, the change is written as an update comment on it (`
 ``already_exists``). That comment is a write like any update comment, so the notice of the kind
 ``update_commented`` goes to every destination, once. Nothing is sent when nothing was written,
 and a comment that could not be written is a failure, not a notice.
+
+Whether the notice says "needs review" follows one rule: the runbook made in this run says so, and
+when this run made no runbook for the event the notice says yes, because the Issue carries a
+runbook built from an earlier text of the advisory.
 """
 
 from __future__ import annotations
@@ -24,7 +28,7 @@ from tests.factories import advisory
 from tests.fake_webhook import FakeWebhook
 from tests.issue_helpers import build
 from tests.memory_github import MemoryGitHub
-from tests.runbook_helpers import NOW, release_event, report_of
+from tests.runbook_helpers import NOW, release_event, report_of, update_event
 from tests.scheduled_helpers import hook_notifiers
 
 CVE_A = "CVE-2026-100001"
@@ -71,6 +75,7 @@ def test_a_change_written_on_an_existing_issue_gives_an_update_commented_notice(
     assert notice.kind == "update_commented"
     assert notice.issue_url == item.issue_url
     assert notice.event_key == item.event_key
+    assert notice.needs_review is True  # no runbook was made in this run
 
     records = send_notice(hook_notifiers(hook), notice)
     assert [(r.target, r.kind, r.status) for r in records] == [
@@ -169,3 +174,49 @@ def test_caught_up_comments_must_be_among_the_comment_urls_of_an_already_there_s
                 "reason": "x",
             }
         )
+
+
+def test_a_caught_up_change_says_needs_review_in_both_languages(
+    tmp_path: Path, hook: FakeWebhook
+) -> None:
+    api = MemoryGitHub()
+    _made(tmp_path, api, _release(Severity.HIGH), lang="ja")
+    report, publish = _lookup(api, _release(Severity.CRITICAL), lang="ja")
+    (notice,) = issue_notices(report, publish, EMPTY, lang="ja", now=NOW)
+    send_notice(hook_notifiers(hook), notice)
+    (generic,) = hook.requests_to("/generic")
+    assert generic.json()["needs_review"] is True
+    (slack,) = hook.requests_to("/slack")
+    assert "要確認: あり" in slack.json()["text"]
+    assert "要確認: なし" not in slack.json()["text"]
+
+
+def test_an_update_comment_with_no_runbook_made_says_needs_review(tmp_path: Path) -> None:
+    api = MemoryGitHub()
+    _made(tmp_path, api, _release(Severity.HIGH))
+    event = update_event(advisory(CVE_A, severity=Severity.CRITICAL))
+    report, made, _ = build(tmp_path / "update", event)
+    publish = publish_events(report, made, api=api, lang="ja")
+    (item,) = publish.results
+    assert (item.kind, item.action) == ("advisory_update", "commented")
+    # the comment was written, but the result of the runbook step holds nothing for the event
+    (notice,) = issue_notices(report, publish, EMPTY, lang="en", now=NOW)
+    assert notice.kind == "update_commented"
+    assert notice.needs_review is True
+
+
+@pytest.mark.parametrize("built_says", [True, False])
+def test_a_notice_with_a_runbook_made_in_this_run_follows_that_runbook(
+    tmp_path: Path, built_says: bool
+) -> None:
+    api = MemoryGitHub()
+    event = _release(Severity.HIGH)
+    report, result, _ = build(tmp_path, event)
+    (made,) = result.results
+    result = result.model_copy(
+        update={"results": (made.model_copy(update={"needs_review": built_says}),)}
+    )
+    publish = publish_events(report, result, api=api, lang="ja")
+    (notice,) = issue_notices(report, publish, result, lang="ja", now=NOW)
+    assert notice.kind == "issue_created"
+    assert notice.needs_review is built_says
