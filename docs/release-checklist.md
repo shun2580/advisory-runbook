@@ -111,10 +111,16 @@ git check-ignore -v "$D"                                          # 手元で追
 2. 値が `secrets.` 以外の形で書かれていないかを見る。シークレットの名の行で、値が `${{ secrets.… }}` でない物を出す。
 
    ```sh
-   grep -rnE '^\s+(CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY|SLACK_WEBHOOK_URL|GENERIC_WEBHOOK_URL|GENERIC_WEBHOOK_SECRET|GITHUB_TOKEN):' .github/workflows | grep -v 'secrets\.' ; echo "rc=$?"
+   grep -rnE '^\s+(CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|SLACK_WEBHOOK_URL|GENERIC_WEBHOOK_URL|GENERIC_WEBHOOK_SECRET|GITHUB_TOKEN):' .github/workflows | grep -v 'secrets\.' ; echo "rc=$?"
    ```
 
-   `rc=1` が期待。
+   `rc=1` が期待。あわせて、ログインの道を選ぶ名(クラウド経由の `CLAUDE_CODE_USE_BEDROCK`・`CLAUDE_CODE_USE_VERTEX`・`CLAUDE_CODE_USE_FOUNDRY`)が workflow に書かれていないことも見る(値は秘匿ではないが、書かれると認証の道が 2 つになり、実行が失敗する。`docs/ci.md` の T0-3)。
+
+   ```sh
+   grep -rnE 'CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY)' .github/workflows ; echo "rc=$?"
+   ```
+
+   こちらも `rc=1` が期待。
 3. 使われているシークレットの名の一覧が、`docs/ci.md` 10-2 節の表と合っているか。
 
    ```sh
