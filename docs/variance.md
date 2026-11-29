@@ -261,7 +261,7 @@ Node.js CVE-2024-22020 は、`conditions` が 3 回とも上の 2 文だけだ�
 
 ## 結果(手当てを入れた後の測り直し)
 
-上の「結果」の節(最初の測り)の後に、手順書の出力の形・`SKILL.md`・ルール集を直し、入力の Node.js を差し替えて、同じ道具・同じ引数で測り直した。この節は、測り直しで数えた値と記録の事実だけを書く。回の間の違いや、最初の測りとの違いを良い・悪いと評価することはしない。人が記録を読んだ点検は、この節には含まない。最初の測りの節は変えていない。
+上の「結果」の節(最初の測り)の後に、手順書の出力の形・`SKILL.md`・ルール集を直し、入力の Node.js を差し替えて、同じ道具・同じ引数で測り直した。この節の表と数え方の小節は、測り直しで数えた値と記録の事実だけを書く。回の間の違いや、最初の測りとの違いを良い・悪いと評価することはしない。人が記録を読んだ点検は、表の小節には混ぜず、末尾の「人の点検の読み(測り直し)」の小節に分けて書く(そこでも、記録の事実と評価は小見出しで分ける)。最初の測りの節は変えていない。
 
 ### 数えた条件(測り直し)
 
@@ -482,6 +482,69 @@ Node.js 22.22.2 の CVE は CVE-2026-21637・21710・21713・21714・21715・217
 | nginx-1.30.3 | 51.8 / 52.2 / 33.8 | 33.8〜52.2 | nginx-1.30.3 | 53.6 / 47.4 / 35.1 | 35.1〜53.6 |
 | node-22.22.2 | 86.4 / 87.8 / 84.0 | 84.0〜87.8 | node-20.15.1 | 47.5 / 49.1 / 74.5 | 47.5〜74.5 |
 | php-8.3.12 | 100.4 / 79.9 / 140.7 | 79.9〜140.7 | php-8.3.12 | 87.7 / 64.4 / 63.0 | 63.0〜87.7 |
+
+### 人の点検の読み(測り直し・機械で数えた値ではない)
+
+この小節は、人が回の記録を読んで点検した結果である。上の表の値(道具で数えた値)ではなく、別の人が読めば分け方が変わりうる。最初の測りの「取りこぼしの例(人が記録を読んで点検した結果)」の節と同じ 3 点(条件でない文の混入・条件の取りこぼし・本文に無い条件での判定)を読み、各点を「最初の測り → 測り直し」の形で、記録の字とともに書く。この小節が述べるのは、下に挙げた CVE について読んだ内容で、全 CVE の全 quote を読んだと言うものではない。
+
+読んだ記録は、各回の `record/<製品>-<版>.stream.jsonl` の最後の `result` の `structured_output`(検証に渡した答えそのもの)。
+
+- 測り直し: `~/projects/advisory-runbook-trials/variance-20261130-r05/<回のフォルダ>/record/…`。回のフォルダは `php-8.3.12-r1`〜`-r3`・`nginx-1.30.3-r1`〜`-r3`・`apache-2.4.50-r1`〜`-r3`・`node-22.22.2-r1`〜`-r3`。
+- 最初の測り: `~/projects/advisory-runbook-trials/variance-20261130/<回のフォルダ>/record/…`(同じ形)。
+- 最初の測りと並べられるのは、nginx・Apache httpd・PHP の 8 CVE。Node.js は版を差し替えて CVE が共通しないので、最初の測りの Node.js の CVE との並べはしない(Node.js の読みは、下の 3 で別に書く)。
+
+#### 1. 条件でない文の混入(点検した者の読み)
+
+最初の測りで、PHP の 3 CVE の `conditions` に 3 回とも入っていた「条件でないと読んだ文」は、測り直しでは 3 回とも `conditions` に入らなかった(`php-8.3.12-r1`・`-r2`・`-r3` の `conditions` を読んだ)。
+
+| CVE | 最初の測りで 3 回とも入っていた文(quote) | 測り直し |
+| --- | --- | --- |
+| PHP CVE-2024-8925 | `(see GHSA-9pqp-7h25-4f32 at https://github.com/php/php-src/security/advisories/GHSA-9pqp-7h25-4f32).` | 3 回とも入らず(減った) |
+| PHP CVE-2024-8926 | `(see GHSA-p99j-rfp4-xqvq at https://github.com/php/php-src/security/advisories/GHSA-p99j-rfp4-xqvq).` | 3 回とも入らず(減った) |
+| PHP CVE-2024-8927 | `(see GHSA-94p6-54jq-9mwp at https://github.com/php/php-src/security/advisories/GHSA-94p6-54jq-9mwp).` | 3 回とも入らず(減った) |
+
+最初の測りの Node.js の 4 CVE(CVE-2024-22018・36137・36138・22020)の混入は、Node.js を差し替えたので並べられない。
+
+#### 2. 条件の取りこぼし(quote の違いは道具で数えた値・「条件の文」と読んだのは点検した者の読み)
+
+最初の測りで、回によって引かれなかった PHP の 3 件の条件の文は、測り直しでは 3 回とも引かれた(減った)。
+
+- PHP CVE-2024-8925(最初の測り: 回 2 だけ → 測り直し: 3 回とも。`php-8.3.12-r1`・`-r2`・`-r3`): ``(see GHSA-9pqp-7h25-4f32 at https://github.com/php/php-src/security/advisories/GHSA-9pqp-7h25-4f32).``
+- PHP CVE-2024-8927(最初の測り: 回 2・3 → 測り直し: 3 回とも): ``(see GHSA-94p6-54jq-9mwp at https://github.com/php/php-src/security/advisories/GHSA-94p6-54jq-9mwp):``
+- PHP CVE-2024-9026(最初の測り: 回 3 だけ → 測り直し: 3 回とも): ``(see GHSA-865w-9rf3-2wh5 at https://github.com/php/php-src/security/advisories/GHSA-865w-9rf3-2wh5).``
+
+nginx の CVE-2026-42055・CVE-2026-48142 は、最初の測りでは quote の数と切り方が回ごとに違った(減った)。測り直しでは 3 回とも、1 件の quote で、1 文の全体を同じ字で引いた(`nginx-1.30.3-r1`〜`-r3`。CVE-2026-42055 は `a heap memory buffer overflow might occur in a worker process when using a configuration with "ignore_invalid_headers off;" and "large_client_header_buffers" …` で始まる 1 文、CVE-2026-48142 は `a heap memory buffer overread might occur in a worker process while handling a specially sent response with decoding from UTF-8 via the "charset_map" directive, …` で始まる 1 文)。
+
+残ったもの(読み):
+
+- Apache httpd CVE-2021-41773: 最初の測りは 3 回とも引いた次の文を、測り直しでは回 1 が引かなかった(残った。`apache-2.4.50-r1`。回 2・3 は引いた): `(see CVE-2021-41773 at https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-41773.json and CVE-2021-42013 at https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-42013.json).`
+- PHP CVE-2024-8926: 回 1(`php-8.3.12-r1`)だけが、再現の手順の 2 文を条件として引いた。`(see GHSA-p99j-rfp4-xqvq at https://github.com/php/php-src/security/advisories/GHSA-p99j-rfp4-xqvq):` と、`(see GHSA-p99j-rfp4-xqvq at https://github.com/php/php-src/security/advisories/GHSA-p99j-rfp4-xqvq)` で始まる文。回 2・3 は引かなかった。
+
+#### 3. 本文に無い条件での判定(点検した者の読み)
+
+**PHP CVE-2024-8927 で、`cgi.force_redirect` が無効(0)の構成**。本文は、無効のときについては述べていない(最初の測りの節と同じ)。
+
+| 回 | 最初の測り | 測り直し(`php-8.3.12-r<回>`) |
+| --- | --- | --- |
+| 回 1 | この構成を書いていない | 対象外・条件の番号 `[1]`。`PHP の CGI が読む ini の grep の出力で、cgi.force_redirect が 0(無効)に設定されている(行頭が ; でない)場合は、条件 1 を満たさないため該当しない。` |
+| 回 2 | 要確認 | 対象外・条件の番号 `[1]`。`grep の出力で、効いている ini に cgi.force_redirect = 0(行頭が ; でない行)が設定されている場合、cgi.force_redirect が有効という条件 1 を満たさないので、該当しない。` |
+| 回 3 | 対象外 | 対象外・条件の番号 `[1]`。`grep の出力で、有効な(行頭が ; でない)cgi.force_redirect の行の値が 0 である場合は、条件1の「cgi.force_redirect が有効」を満たさないため、この回避の CVE には該当しない。` |
+
+最初の測りでは回によって「無し・要確認・対象外」に割れた判定が、測り直しでは 3 回とも「対象外」で、依る条件は本文に書かれた条件 1(`cgi.force_redirect` が有効)だった(減った)。本文の述べた条件が無い構成を「対象外」とする読み分けは、この 3 回とも同じ。
+
+**残ったもの**: PHP CVE-2024-8927 の「該当」の行は、回 1・3 が条件 `[1, 2]`、回 2 が条件 `[1]` だけを要る形だった。該当にする条件の数が回で違う(残った)。
+
+**Node.js**(最初の測りの Node.js 20.15.1 の CVE-2024-22020 は、版の差し替えで測り直しに無いので並べない): 曖昧と決めた組(CVE-2026-21716 × `--allow-fs-write` を渡さない構成。`docs/judgment-tests.md` の「期待の曖昧さ」)について、`node-22.22.2-r1`〜`-r3` は 3 回とも、`--allow-fs-write` が無く書き込みが許されていない構成を、「該当」(条件の番号 `[1, 2]`)の行に入れた(同文書の読み 2: 書き込みを意図して制限していると読む側)。例(回 1): `起動の引数または NODE_OPTIONS に --permission があり、--allow-fs-write が特定のパスだけに制限されている(または --allow-fs-write が無く書き込みが許されていない)場合は、条件 1・2 が満たされる。` 判定テストでは、この組は「曖昧」の別の欄に数える。
+
+#### 評価(点検した者の読み。記録の事実とは分ける)
+
+上の 1〜3 の事実に対する、点検した者の読み。評価であり、道具で数えた値ではない。
+
+- 条件でない文の混入(M1)と条件の取りこぼし(M2)は、読んだ範囲では効いた。最初の測りで回によって落ちた PHP の 3 つの条件(CVE-2024-8925 の境界の長さ・CVE-2024-8927 の `cgi.force_redirect`・CVE-2024-9026 の長さの制御)が 3 回とも引かれ、3 回とも入っていた影響・仕組みの文が 3 回とも消えた。nginx の 2 件は、1 文の全体を引く形に揃った。
+- 本文に無い条件での判定(M3)も、PHP CVE-2024-8927 については効いた。最初の測りで要確認と対象外に割れた「`cgi.force_redirect` が 0」は、3 回とも「条件 1 を満たさぬので対象外」に揃った。本文の述べた条件の無い構成を対象外と読む読み分けどおりである。
+- 曖昧と決めた組(Node.js CVE-2026-21716 × `--allow-fs-write` を渡さない)は、3 回とも「該当」と書いた。対象外ではないので、取りこぼしうる側(対象外)を名指す物には当たらない。
+- 残るぶれ: Apache CVE-2021-41773 の回 1 が `Alias-like directives` の文を引かなかったこと、PHP CVE-2024-8926 の回 1 だけが再現の手順の 2 文を条件として引いたこと、PHP CVE-2024-8927 の「該当」にする条件の数が回で違うこと。
+- 未検証のコマンドの数が増えた理由(読み): 未検証の印の多くは、コードベース側の `grep`(リポジトリの中を探すコマンド。ルール集には載らない型)に付いている。判定に要る事実を出すコマンドを足す手当て(S1)で、確かめのコマンドが増えたためと読む(`commands` の合計は測り直し 40 / 43 / 44・最初の測り 32 / 26 / 30。上の「回ごとの合計(全 CVE)」)。ルール集のコマンド(`<pid>` 入り)は字どおりに書かれ、未検証にはなっていない。
 
 ## 走らせ方と置き方
 
