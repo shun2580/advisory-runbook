@@ -34,7 +34,7 @@
 
 - `.github/workflows/scheduled.yml`・`manual.yml`・`ci.yml` が**既定のブランチ**に載ること。定期実行も、手動実行の「Run workflow」ボタンも、既定のブランチにある workflow だけが対象です([公式: 手動実行](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)・[公式: schedule](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows))。
 - **順序の注意**: push した時点から、定期実行は 6 時間おきに動き始めます。シークレット(2)が無いうちに動いた回は、認証が無いため赤で終わり、失敗用 Issue が立ちます(害は無く、シークレットを置いた後の回で自動で閉じます)。避けたいなら、先に空のリポジトリを作って 2 を済ませてから push するか、push 後すぐに Actions の画面で `scheduled` を無効にしてください。
-- push のあと、Actions の画面に `ci` が動きます。**合格の目安**: `ci` が緑(Python 3.12 と 3.13。外部の action の版を上げた確認も兼ねます。`docs/ci.md` の R19)。
+- push のあと、Actions の画面に `ci` が動きます。**合格の目安**: `ci` が緑(Python 3.12 と 3.13。外部の action の版を上げた確認も兼ねます。`docs/ci.md` の R19)。3.12 の側には、workflow のファイルを検査する `actionlint` の 2 手順(`Install actionlint (pinned and verified)` と `actionlint`)も入っています。前者は、固定した SHA-256 と照らしてから取り出す手順です(`docs/ci.md` 10-3 節)。
 
 ## 2. シークレットと変数
 
@@ -234,7 +234,7 @@ GitHub は、Issue の本文にある `@名前`・`#番号`・`GH-番号`・`own
 - 4 まで合格し、Actions の画面で `scheduled` を無効にしていたなら、**有効に戻します**(Actions → `scheduled` → `…` のメニューの Enable workflow。[公式](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows))。以後、6 時間おきに自動で動きます。
 - 頻度を変えるときは、`scheduled.yml` の `cron` の行(「ここを変えると頻度が変わる」の注記がある行)を編集して push します。
 - 公開リポジトリでは、60 日間リポジトリの動きが無いと定期実行が自動で無効になります。記録のブランチへの push がその動きに数えられるかは、確かめられていません(R12)。無効になったら、Actions の画面で有効にし直してください。
-- 結果(合格・不合格と、外れた行)は、`docs/ci.md` の R の表に書き足しておくと、次に読む人が分かります。
+- 結果(合格・不合格と、外れた行)は、`docs/ci.md` の R の表の「結果」の列と、10-6 節に書き足しておくと、次に読む人が分かります(最初の確かめの結果は 10-6 節にあります)。
 
 ## 8. 実機で確かめる項目と、この手順の対応
 
@@ -258,6 +258,7 @@ GitHub は、Issue の本文にある `@名前`・`#番号`・`GH-番号`・`own
 | R14 `write` が `read` を含む(非公開リポジトリで一覧が通る) | 4(Issue の一覧が通る) | 4 が緑 |
 | R15 直に取ったバイナリが `claude install` 無しで動く | 3・4 | R1 と同じ |
 | R17 待ちの置き換わりと、`queue: max` が使えるか | 5 の「待ちの動き」 | 真ん中の実行が `cancelled` |
+| R18 **欠番**(番号は詰めていません。`docs/ci.md` の表と同じ) | — | — |
 | R19 `actions/checkout`・`actions/setup-python` の版が動く | 1 の `ci`・3・4 | 緑 |
 | REST の API の版 `2026-03-10` が通るか(通らねば `2022-11-28` へ戻す) | 4-1 | 4 が緑 |
 | Issue の編集(`PATCH` の本文・状態)の応答 | 5 の「失敗の道」 | 本文の書き換えと、閉じるが通る |

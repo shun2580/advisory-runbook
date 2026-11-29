@@ -269,22 +269,22 @@ Issue の作成: "`labels` … NOTE: Only users with push access can set labels 
 
 ## 8. 実機が要る項目の一覧(`docs/first-run.md` の手順に回す物)
 
-| # | 何を確かめるか | 何を見るか(Actions のログ・本物の画面) |
-| --- | --- | --- |
-| R1 | ホステッドランナーで、10 節の手順(署名の検査 → SHA256 → `$RUNNER_TEMP/claude-bin/claude`)で入り、`claude --version` が `2.1.332 (Claude Code)` になる(2 節・10 節) | 手順 `Install Claude Code (pinned and verified)` の最後の行 `claude --version: 2.1.332 (Claude Code)` |
-| R2 | `~/.local/share/claude/versions/2.1.332` の SHA256 が署名を確かめた manifest の `linux-x64` の値(`a2df1f41…d026`)と一致する(2 節) | 検査の行 |
-| R3 | `$GITHUB_PATH` に足した `claude-bin` で、後の手順から `claude` が見つかる(10 節) | 手順 `Check that Claude Code did not change version` の行 |
-| R4 | `CLAUDE_CODE_OAUTH_TOKEN`(または `ANTHROPIC_API_KEY`)だけで、`claude.py` が組む引数(`--restricted` と `--plugin-dir` など)の `claude -p` が認証できる。公式の頁にこの組の例は無い(3 節) | 手動実行の記録(`--record-dir`)の `system/init` と終了コード・認証の失敗が出ていないこと |
-| R5 | `CLAUDE_CONFIG_DIR` に空のディレクトリを指して、`claude -p` が最後まで走る(3 節。`~/.claude.json` が置き場に従うかは頁に書かれていない) | 同上 |
-| R6 | `issues: write` と `contents: write` の `GITHUB_TOKEN` で、Issue の作成・編集・コメント・ラベルの作成と付与が通る。作った Issue にラベルが付く(「黙って捨てられる」条件に当たらない)(6 節) | 手動実行で作られた Issue のラベル。応答の `labels` の検査の行 |
-| R7 | 記録のブランチへの `git push`(`contents: write`)が通る。push が workflow を起こさない(6・7 節) | 初回の定期実行のログ・ブランチの中身 |
-| R8 | 他のリポジトリ(php-src の公開 GHSA・`apache/httpd-site` の一覧)を、この repo の `GITHUB_TOKEN` を付けて取れる(6 節) | 初回の実行で `state.json` に `php` と `apache` がある・失敗の項目なし |
-| R9 | 本文・コメントの上限の字数(公式に記述なし)。大きな本文を本物に送らずに、分ける規則(60,000 バイト)が正しいことだけを見る(6 節) | (確かめない。上限に当たれば 422 が失敗として出る) |
-| R10 | コードブロック・インラインコードの中の `@名前`・`#番号`・`owner/repo#番号` が、自動リンク・メンションにならず、通知も飛ばない(5 節) | 手動実行で作られた Issue の描画 |
-| R11 | 短い hash(7 字など)の自動リンクが働くか(5 節。働かぬなら処理は不要・働くなら T0-9 のとおり囲む) | 同上 |
-| R12 | public リポジトリで、記録のブランチへの commit が「repository activity」として定期実行の無効化(60 日)を止めるか(7 節) | 60 日後でなければ確かめられぬ。README に「無効化されたら Actions の画面で有効にする」と書く |
-| R13 | Slack の Webhook に、4 節の形で送ると `ok` が返り、`&` `<` `>` を含む題が字どおり表示される | Slack の画面・手動実行の通知の行 |
-| R14 | `write` が `read` を含むか(非公開リポジトリで一覧が通る)(6 節) | 初回の実行の一覧の行 |
+| # | 何を確かめるか | 何を見るか(Actions のログ・本物の画面) | 結果(2026-11-29・10-6) |
+| --- | --- | --- | --- |
+| R1 | ホステッドランナーで、10 節の手順(署名の検査 → SHA256 → `$RUNNER_TEMP/claude-bin/claude`)で入り、`claude --version` が `2.1.332 (Claude Code)` になる(2 節・10 節) | 手順 `Install Claude Code (pinned and verified)` の最後の行 `claude --version: 2.1.332 (Claude Code)` | 合格(手順 4) |
+| R2 | `~/.local/share/claude/versions/2.1.332` の SHA256 が署名を確かめた manifest の `linux-x64` の値(`a2df1f41…d026`)と一致する(2 節) | 検査の行 | 合格(手順 4) |
+| R3 | `$GITHUB_PATH` に足した `claude-bin` で、後の手順から `claude` が見つかる(10 節) | 手順 `Check that Claude Code did not change version` の行 | 合格(手順 4) |
+| R4 | `CLAUDE_CODE_OAUTH_TOKEN`(または `ANTHROPIC_API_KEY`)だけで、`claude.py` が組む引数(`--restricted` と `--plugin-dir` など)の `claude -p` が認証できる。公式の頁にこの組の例は無い(3 節) | 手動実行の記録(`--record-dir`)の `system/init` と終了コード・認証の失敗が出ていないこと | 合格(手順 4) |
+| R5 | `CLAUDE_CONFIG_DIR` に空のディレクトリを指して、`claude -p` が最後まで走る(3 節。`~/.claude.json` が置き場に従うかは頁に書かれていない) | 同上 | 合格(手順 4) |
+| R6 | `issues: write` と `contents: write` の `GITHUB_TOKEN` で、Issue の作成・編集・コメント・ラベルの作成と付与が通る。作った Issue にラベルが付く(「黙って捨てられる」条件に当たらない)(6 節) | 手動実行で作られた Issue のラベル。応答の `labels` の検査の行 | 合格(手順 4) |
+| R7 | 記録のブランチへの `git push`(`contents: write`)が通る。push が workflow を起こさない(6・7 節) | 初回の定期実行のログ・ブランチの中身 | 合格(手順 3) |
+| R8 | 他のリポジトリ(php-src の公開 GHSA・`apache/httpd-site` の一覧)を、この repo の `GITHUB_TOKEN` を付けて取れる(6 節) | 初回の実行で `state.json` に `php` と `apache` がある・失敗の項目なし | 合格(手順 3) |
+| R9 | 本文・コメントの上限の字数(公式に記述なし)。大きな本文を本物に送らずに、分ける規則(60,000 バイト)が正しいことだけを見る(6 節) | (確かめない。上限に当たれば 422 が失敗として出る) | 確かめない項目 |
+| R10 | コードブロック・インラインコードの中の `@名前`・`#番号`・`owner/repo#番号` が、自動リンク・メンションにならず、通知も飛ばない(5 節) | 手動実行で作られた Issue の描画 | 未確かめ |
+| R11 | 短い hash(7 字など)の自動リンクが働くか(5 節。働かぬなら処理は不要・働くなら T0-9 のとおり囲む) | 同上 | 未確かめ |
+| R12 | public リポジトリで、記録のブランチへの commit が「repository activity」として定期実行の無効化(60 日)を止めるか(7 節) | 60 日後でなければ確かめられぬ。README に「無効化されたら Actions の画面で有効にする」と書く | 未確かめ(60 日後) |
+| R13 | Slack の Webhook に、4 節の形で送ると `ok` が返り、`&` `<` `>` を含む題が字どおり表示される | Slack の画面・手動実行の通知の行 | 未確かめ(Slack 未設定) |
+| R14 | `write` が `read` を含むか(非公開リポジトリで一覧が通る)(6 節) | 初回の実行の一覧の行 | 合格(手順 4) |
 
 ## 9. 決めたこと(この文書で、字の足りなかった所。正確さを落とさぬ側)
 
@@ -307,7 +307,7 @@ Issue の作成: "`labels` … NOTE: Only users with push access can set labels 
 
 ## 10. workflow(T6)
 
-足した物: `.github/workflows/scheduled.yml`(定期実行)・`manual.yml`(手動実行)・`ci.yml`(既存。外部の action を hash で固定し、`persist-credentials: false` と `timeout-minutes` を足した)・`tests/test_workflows.py`。配線の流れは `docs/scheduled.md`(2 節)。ここは workflow の側の決めと、設定の一覧。
+足した物: `.github/workflows/scheduled.yml`(定期実行)・`manual.yml`(手動実行)・`ci.yml`(既存。外部の action を hash で固定し、`persist-credentials: false` と `timeout-minutes` を足した。のちに actionlint の 2 手順を足した。10-3 節)・`tests/test_workflows.py`。配線の流れは `docs/scheduled.md`(2 節)。ここは workflow の側の決めと、設定の一覧。
 
 ### 10-1. 作りの要点
 
@@ -338,7 +338,7 @@ Issue の作成: "`labels` … NOTE: Only users with push access can set labels 
 
 - 認証のシークレットが**1 つも無い・2 つ以上ある**回は、`run-scheduled` が Claude を呼ばず、取得と検知は走り、失敗用 Issue に載せて赤で終わる(T0-3・`docs/scheduled.md` 5 節)。
 - シークレットは、要る手順の `env:` にだけ置く(認証と通知は `Run`、`GITHUB_TOKEN` は記録のブランチの 2 手順と `Run`)。ジョブ全体の `env:` には置かず、Claude Code を入れる手順には渡さぬ。`set -x` は使わず、値を `echo` しない。
-- Bedrock・Vertex の変数は workflow に書かぬ(README に書くだけ・T0 の決めのまま)。
+- Bedrock・Vertex の変数は workflow に書かぬ(README に書くだけ・T0 の決めのまま)。道具の側には、変数の**名前**を渡す口がある: `runbook`・`run-scheduled`・`run-manual` の `--pass-env NAME`(繰り返せる)。名前だけで、値は渡さず・どこにも書かぬ。`NAME=値` の形や、渡せぬ名(`DISABLE_UPDATES` など `runbook/claude.py` の `FORBIDDEN_ENV_NAMES`)は、Claude を呼ぶ前に引数の誤り(終了コード 64)で止める。渡せぬ名の禁止は `build_env` の側にも残っている。
 
 ### 10-3. 外部の action と hash
 
@@ -350,6 +350,22 @@ Issue の作成: "`labels` … NOTE: Only users with push access can set labels 
 | `actions/setup-python` | `v7.1.0` | `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` |
 
 3 つの workflow の同じ行に、tag を行末の注記で書いた。
+
+#### actionlint(`ci.yml` の 2 手順)
+
+workflow のファイル自体を `actionlint` で検査する。公式の release(<https://github.com/rhysd/actionlint/releases>)から、版と SHA-256 を `ci.yml` に固定して取る。確かめた日時: 2026-11-30 00:53(JST)。
+
+| 項目 | 値 |
+| --- | --- |
+| 版 | `v1.7.12`(release の公開 2026-03-30。GitHub の API の `releases/latest` が返した最新) |
+| 取る物 | `actionlint_1.7.12_linux_amd64.tar.gz`(`https://github.com/rhysd/actionlint/releases/download/v1.7.12/…`) |
+| SHA-256 | `8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8` |
+| 値の出処 | release の `actionlint_1.7.12_checksums.txt` の行と、GitHub の API の `assets[].digest` の値が、**同じ**であることを手元で照らした。取ったアーカイブの `sha256sum` もこの値だった |
+
+- 手順: 取る(`curl --fail --proto '=https' --tlsv1.2`)→ `sha256sum --check --strict` で固定の値と照らす → 一致したときだけ `tar` で `actionlint` だけを取り出す → 版を表示する → 次の手順で走らせる。**照らす前に取り出さず・走らせず**、`| bash` も公式の `download-actionlint.bash` も使わぬ。照らしに失敗すれば `set -euo pipefail` で手順が止まる。
+- Python の版の組(3.12・3.13)のうち 3.12 の側だけで走らせる(workflow のファイルは Python の版に依らぬため)。`actions/checkout` は 1 つのまま。
+- 手元の確かめ(本物の Actions は管理者): 同じ版を取って(同じ SHA-256 で照合)、3 つの workflow に走らせ、指摘 0・終了コード 0。`shellcheck`(公式の release の v0.11.0)を PATH に置いた場合も同じ(actionlint は `run:` の中の shell を `shellcheck` があれば検査する)。本物のランナーに `shellcheck` が入っているかは確かめておらず(公式の頁に当たっていない)、入っていれば同じ検査が `run:` の shell にも及ぶ。本物の Actions での結果は、`docs/first-run.md` の 1 の `ci` で見る。
+- 版を上げるとき: 新しい release の `…_checksums.txt` の `linux_amd64` の行の値に、版と SHA-256 の 2 か所を書き換える。試験(`tests/test_ci_actionlint.py`)が、値の形・照らしが取り出しの前にあること・一致しないアーカイブは取り出されぬことを確かめる。
 
 ### 10-4. 決めたこと(T6-n。字の足りなかった所。正確さを落とさぬ側)
 
@@ -369,14 +385,38 @@ Issue の作成: "`labels` … NOTE: Only users with push access can set labels 
 
 ### 10-5. この文書で足した実機が要る項目
 
-| # | 何を確かめるか | 何を見るか |
-| --- | --- | --- |
-| R15 | ホステッドランナーで、`install.sh` を使わず直接取ったバイナリ(`claude-bin/claude`)が `claude install` 無しで動く(T6-1) | 手順の最後の行 `claude --version: 2.1.332 (Claude Code)` と、`run-manual` の `claude_called=1` |
-| R16 | `contents: write` の `GITHUB_TOKEN` を `http.<サーバ>/.extraheader` で渡した `git push` が記録のブランチへ通る(T6-4。R7 の具体) | 初回の定期実行の `Push the record` の行 `pushed the record to advisory-runbook-state` とブランチの中身 |
-| R17 | 待ちの置き換わり(T6-7): 実行中に手動実行と定期実行を続けて起こしたときの挙動。`queue: max` が使えるか | Actions の画面で、置き換わった実行が `cancelled` になること |
-| R19 | `actions/checkout` v7.0.1・`actions/setup-python` v7.1.0 が、`ci.yml` と 2 つの workflow で動く | CI の通過 |
+| # | 何を確かめるか | 何を見るか | 結果(2026-11-29・10-6) |
+| --- | --- | --- | --- |
+| R15 | ホステッドランナーで、`install.sh` を使わず直接取ったバイナリ(`claude-bin/claude`)が `claude install` 無しで動く(T6-1) | 手順の最後の行 `claude --version: 2.1.332 (Claude Code)` と、`run-manual` の `claude_called=1` | 合格(手順 4) |
+| R16 | `contents: write` の `GITHUB_TOKEN` を `http.<サーバ>/.extraheader` で渡した `git push` が記録のブランチへ通る(T6-4。R7 の具体) | 初回の定期実行の `Push the record` の行 `pushed the record to advisory-runbook-state` とブランチの中身 | 合格(手順 3) |
+| R17 | 待ちの置き換わり(T6-7): 実行中に手動実行と定期実行を続けて起こしたときの挙動。`queue: max` が使えるか | Actions の画面で、置き換わった実行が `cancelled` になること | 未確かめ |
+| R18 | **欠番**。番号は詰めない(詰めると、この文書・`docs/first-run.md`・過去の記録にある番号の参照が別の項目を指すおそれがあるため)。この番号の項目は無い | — | — |
+| R19 | `actions/checkout` v7.0.1・`actions/setup-python` v7.1.0 が、`ci.yml` と 2 つの workflow で動く | CI の通過 | 結果の記録に無い(`ci` #2 は緑) |
 
 実機が要らぬと確かめた物(この開発機で、ネットワークを手元だけにして試験した): 手動実行の入力の検査・Claude Code の入れ方の各分岐(署名が別の鍵・良い署名の行が無い・gpg が失敗・SHA256 が違う・manifest の版が違う・版の表示が違う・対応せぬ CPU)・記録のブランチの初回・2 回目・変わらぬ回・片方のファイルだけ・先の確かめの失敗。YAML は GitHub の公式の schema(`check-jsonschema` の `vendor.github-workflows`)に適合する。
+
+### 10-6. 本物の確かめの結果(2026-11-29)
+
+`docs/first-run.md` の 1・3・4 を、リポジトリの管理者が本物の GitHub の Actions の画面とログで確かめた。貼られたログの行を、この文書の期待と照らした。下の字がその記録で、ここに無い事は書き足していない。上の R の表の「結果」の列は、この節から写した。
+
+- 1 push: `ci` #2(e9b9d97)が緑
+- 3 初回の定期実行(scheduled #1・手動起動・緑): `advisory_runbook: scheduled run: events=0 claude_called=0 issues_created=0 comments=0 already_there=0 not_run=0 notices_sent=0 notices_failed=0 failing_items=0 state_written=true events_recorded=0`・`run-scheduled exit code: 0`・`pushed the record to advisory-runbook-state`。記録のブランチは 1 commit(fc89891・github-actions[bot]・`chore: update the processed record`)で、ファイルは `state.json` と `failures.json` だけ。`state.json` の `products` に nginx・apache・php・node の 4 つ → R7・R8・R16 合格
+- 4 手動実行 nginx 1.30.3(manual #1・緑・43 秒): `advisory_runbook: manual run: events=1 claude_called=1 issues_created=1 comments=0 already_there=0 not_run=0 notices_sent=0 notices_failed=0`・`run-manual exit code: 0`。Issue #1「[advisory-runbook] nginx 1.30.3 セキュリティリリース(CVE 2 件)」、ラベル advisory-runbook・product:nginx・needs-review。CVE の一覧に「アドバイザリ ID」の列は出ていない。手動実行の後も記録のブランチの先頭は fc89891 のまま → R1〜R6・R14・R15・REST の API の版・ラベルの作成 合格
+- Slack・汎用 Webhook は未設定(`notices_sent=0` は正常)。R13 は未確かめ
+- 4-4(メンション・自動リンクの実験)・5(失敗の道)は未実施。R10・R11・R17・PATCH・コメントの作成は未確かめのまま残す
+
+| 項目 | 結果 | 確かめた手順 |
+| --- | --- | --- |
+| R1〜R6・R14・R15 | 合格 | 4(手動実行) |
+| R7・R8・R16 | 合格 | 3(初回の定期実行) |
+| REST の API の版 | 合格 | 4(手動実行) |
+| ラベルの作成 | 合格 | 4(手動実行) |
+| R10・R11・R17 | 未確かめ | 4-4・5 が未実施 |
+| R13 | 未確かめ | Slack が未設定 |
+| Issue の編集(`PATCH`) | 未確かめ | 5 が未実施 |
+| コメントの作成 | 未確かめ | 5 が未実施 |
+
+R9(上限の字数)は確かめない項目、R12 は 60 日後でなければ確かめられぬ項目で、この確かめの対象ではない。R19 は、この確かめの記録に項目として挙がっていない(`ci` #2 は緑)。
 
 ## 出典
 
