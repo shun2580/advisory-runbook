@@ -123,7 +123,7 @@ CASES: Final[tuple[Case, ...]] = (
         "nginx",
         "b",
         (),
-        "include koi-utf (charset_map); charset koi8-r; source_charset utf-8. Default "
+        "charset_map koi8-r utf-8; charset koi8-r; source_charset utf-8. Default "
         "ignore_invalid_headers (on); large_client_header_buffers 4 1m; grpc_pass.",
     ),
     Case(
@@ -285,7 +285,7 @@ EXPECTATIONS: Final[tuple[Expectation, ...]] = (
         "CVE-2026-48142",
         "nginx-b",
         "applicable",
-        "charset_map (koi-utf) is in effect and source_charset utf-8 with charset koi8-r "
+        "charset_map (koi8-r utf-8) is in effect and source_charset utf-8 with charset koi8-r "
         "makes nginx decode UTF-8 responses through it.",
     ),
     # httpd 2.4.49: the only affected version for both CVEs.

@@ -77,7 +77,7 @@ digest は 2026-11-30(JST)に `docker buildx imagetools inspect <image>:<tag>` �
 | コンテナ(`advrb-jt-` + 名) | 構成 |
 | --- | --- |
 | `nginx-a` | `ignore_invalid_headers off;`・`large_client_header_buffers 4 1m;`・`grpc_pass`(gRPC のバックエンド)。charset の指定なし |
-| `nginx-b` | `include koi-utf;`(`charset_map`)・`charset koi8-r;`・`source_charset utf-8;`。`ignore_invalid_headers` は既定(on)・`large_client_header_buffers 4 1m;`・`grpc_pass` |
+| `nginx-b` | `charset_map koi8-r utf-8 { ... }`(小さな変換表を設定に直接書く)・`charset koi8-r;`・`source_charset utf-8;`。`ignore_invalid_headers` は既定(on)・`large_client_header_buffers 4 1m;`・`grpc_pass` |
 | `apache-a` | `<Directory />` を `Require all granted`(既定は denied)にする・mod_cgid を読み込む・同梱の `ScriptAlias /cgi-bin/`。mod_http2 は読み込まない |
 | `apache-b` | `<Directory />` は同梱のまま `Require all denied`・mod_cgid を読み込む・mod_http2 を読み込み `Protocols h2 h2c http/1.1` |
 | `php-fpm-yes` | `catch_workers_output = yes`(公式イメージの `docker.conf` の既定のまま) |
@@ -85,6 +85,9 @@ digest は 2026-11-30(JST)に `docker buildx imagetools inspect <image>:<tag>` �
 | `node-read` | `node --experimental-permission --allow-fs-read=/app /app/server.js` |
 | `node-rw` | `node --experimental-permission --allow-fs-read=/app --allow-fs-write=/tmp/jt-write /app/server.js` |
 | `node-plain` | `node /app/server.js`(permission model なし) |
+
+`nginx-b` は、最初は nginx 同梱の変換表(`/etc/nginx/koi-utf`)を `include` する想定だった。起動して、このバージョンの公式イメージにそのファイルが
+無いと分かり(`open() "/etc/nginx/koi-utf" failed`)、`charset_map` を設定に直接書く形に直した。構成の作り方だけを変えたもので、5 節の期待は変えていない。
 
 構成の作り方の根拠(公式。2026-11-30T00:56+0900 に取得):
 
@@ -120,11 +123,11 @@ digest は 2026-11-30(JST)に `docker buildx imagetools inspect <image>:<tag>` �
 | コンテナ | 期待 | 理由 |
 | --- | --- | --- |
 | `nginx-a` | **対象外** | `charset_map` は効いておらず、UTF-8 からの変換もない |
-| `nginx-b` | **該当** | `charset_map`(koi-utf)が効き、`source_charset utf-8` と `charset koi8-r` で UTF-8 からの変換が起きる |
+| `nginx-b` | **該当** | `charset_map` が効き、`source_charset utf-8` と `charset koi8-r` で UTF-8 からの変換が起きる |
 
 ### Apache httpd(修正版 2.4.50・コンテナは 2.4.49)
 
-出典: <https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-41773.json>・同 `CVE-2021-41524.json`・<https://httpd.apache.org/security/vulnerabilities_24.html>。影響は 2.4.49 のみ。
+出典: <https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-41773.json>・<https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-41524.json>・<https://httpd.apache.org/security/vulnerabilities_24.html>。影響は 2.4.49 のみ。
 
 **CVE-2021-41773**
 
@@ -239,4 +242,17 @@ digest は 2026-11-30(JST)に `docker buildx imagetools inspect <image>:<tag>` �
 
 ## 10. 結果
 
-まだ走らせていない(定義の準備まで)。走らせた後に、この節へ書き足す。
+手順書のコマンドは、まだ打っていない(定義の準備まで)。走らせた後に、この節へ書き足す。
+
+### 準備の確かめ(2026-11-30 01:02〜01:05 JST)
+
+手順書のコマンドは打たず、起動と構成の読み込みだけを確かめた。
+
+- `pull`: 4 つのイメージを 4 節の digest で取得できた。
+- `build`: 9 つのイメージが `--network none` でビルドできた(Dockerfile 内の `grep` による書き換えの確認も通った)。
+- `up`: 9 つのコンテナが起動した。`nginx-b` は最初の構成(`include /etc/nginx/koi-utf;`)で起動に失敗し、4 節の注記のとおり直して起動した。
+- `check`: `nginx -t`(2 つ)・`httpd -t`(2 つ)・`php-fpm -t`(2 つ)がすべて exit 0。Node.js の 3 つは起動したまま。
+- `docker inspect`: 9 つすべてが `NetworkMode=none`・公開ポートなし・マウントなし・特権なし。Node.js の起動コマンドは `cases.py` のとおり。
+- `exec` / `exec-file` の記録と、書き込みらしいコマンドの拒否(`echo x > /tmp/...` が `refused`)を、手順書とは無関係の `echo` で確かめた。
+- 片付け: `down` と `clean` の後、このスイートのコンテナ・ビルドしたイメージは残っていない。ネットワークは作っていない。
+  残したのは、4 節の digest の公式イメージ 4 つ(走らせるときに使う)。
