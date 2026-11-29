@@ -25,11 +25,13 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import NoReturn
+from typing import Any, NoReturn
 
 from advisory_runbook.commit import (
     EXIT_COMMIT_INPUT,
@@ -50,6 +52,7 @@ from advisory_runbook.run import (
     run_check,
     run_release,
 )
+from advisory_runbook.runbook.claude import FORBIDDEN_ENV_NAMES, ClaudeConfig, ClaudeResult
 from advisory_runbook.runbook.pipeline import (
     DEFAULT_TIMEOUT_S,
     EXIT_BAD_INPUT,
@@ -72,6 +75,12 @@ DEFAULT_PLUGIN_DIR = Path(__file__).resolve().parents[2] / "plugin"
 #: Where the rule files are, inside the plugin.
 RULES_SUBDIR = Path("skills") / "advisory-runbook" / "references"
 OUTPUT_HELP = "write the JSON report here (default: stdout)"
+_ENV_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+PASS_ENV_HELP = (
+    "name of an environment variable to copy into the environment of the skill call (repeat the "
+    "option for more); the name only, never a value. Use it for the variables that select "
+    "Bedrock or Vertex, for example"
+)
 
 
 class _Parser(argparse.ArgumentParser):
@@ -95,6 +104,18 @@ def _date(value: str) -> date:
         return date.fromisoformat(value)
     except ValueError:
         raise argparse.ArgumentTypeError(f"not a YYYY-MM-DD date: {value!r}") from None
+
+
+def _env_name(value: str) -> str:
+    """A name of an environment variable the skill call may be handed. The error never repeats
+    the argument, since a value typed here by mistake must not reach a log."""
+    if not _ENV_NAME_RE.fullmatch(value):
+        raise argparse.ArgumentTypeError(
+            "this is not an environment variable name (give the name only, not NAME=value)"
+        )
+    if value in FORBIDDEN_ENV_NAMES:
+        raise argparse.ArgumentTypeError(f"environment variable may not be passed on: {value}")
+    return value
 
 
 def _positive_seconds(value: str) -> float:
@@ -167,6 +188,14 @@ def build_parser() -> argparse.ArgumentParser:
     rb.add_argument(
         "--result", "-o", type=Path, help="write the JSON result here (default: stdout)"
     )
+    rb.add_argument(
+        "--pass-env",
+        action="append",
+        default=[],
+        type=_env_name,
+        metavar="NAME",
+        help=PASS_ENV_HELP,
+    )
 
     cs = sub.add_parser(
         "commit-state",
@@ -225,6 +254,47 @@ def _add_run_arguments(sub: argparse.ArgumentParser) -> None:
         default=DEFAULT_PLUGIN_DIR,
         help="the plugin (default: plugin/ of this checkout)",
     )
+    sub.add_argument(
+        "--pass-env",
+        action="append",
+        default=[],
+        type=_env_name,
+        metavar="NAME",
+        help=PASS_ENV_HELP,
+    )
+
+
+def _with_passed_env(components: Components, names: Sequence[str]) -> Components:
+    """``components`` whose skill call also copies the variables ``names`` (names only).
+
+    The names are added to the settings of every call; ``build_env`` still refuses a name it may
+    not pass on, so the ban on those names is not changed here."""
+    if not names:
+        return components
+    inner = components.run_claude
+
+    def run_claude(
+        workdir: Path,
+        prompt: str,
+        plugin_dir: Path,
+        *,
+        config: ClaudeConfig,
+        json_schema: Mapping[str, Any],
+        record_dir: Path | None,
+        record_name: str,
+    ) -> ClaudeResult:
+        more = tuple(n for n in dict.fromkeys(names) if n not in config.pass_env_names)
+        return inner(
+            workdir,
+            prompt,
+            plugin_dir,
+            config=replace(config, pass_env_names=(*config.pass_env_names, *more)),
+            json_schema=json_schema,
+            record_dir=record_dir,
+            record_name=record_name,
+        )
+
+    return replace(components, run_claude=run_claude)
 
 
 def _commit_state(args: argparse.Namespace) -> int:
@@ -289,7 +359,7 @@ def _run_chain(
     services = Services(
         client=client or UrllibClient(),
         registry=registry,
-        components=components or default_components(),
+        components=_with_passed_env(components or default_components(), args.pass_env),
         api=github,
         notifiers=(
             notifiers if notifiers is not None else notifiers_from_env(environ, lang=args.lang)
@@ -351,7 +421,7 @@ def _runbook(args: argparse.Namespace, components: Components | None, now: datet
         lang=args.lang,
         plugin_dir=args.plugin_dir,
         rules=rules,
-        components=components or default_components(),
+        components=_with_passed_env(components or default_components(), args.pass_env),
         now=now,
         timeout_s=args.timeout,
         record_dir=args.record_dir,
