@@ -37,3 +37,26 @@ jobs:
         run: mypy --strict
       - name: pytest
         run: pytest
+      # actionlint checks the workflow files themselves. It is taken from the official release of
+      # https://github.com/rhysd/actionlint at a fixed version, and the archive is checked against
+      # a SHA-256 written here before anything in it is unpacked or run (nothing is piped to a
+      # shell). One matrix entry is enough: the workflow files do not depend on the Python version.
+      - name: Install actionlint (pinned and verified)
+        if: matrix.python-version == '3.12'
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          # actionlint_1.7.12_linux_amd64.tar.gz; the same value is in the release's checksums file
+          ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+        run: |
+          set -euo pipefail
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          url="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archive}"
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 \
+            --output "${RUNNER_TEMP}/${archive}" "${url}"
+          echo "${ACTIONLINT_SHA256}  ${RUNNER_TEMP}/${archive}" | sha256sum --check --strict -
+          mkdir "${RUNNER_TEMP}/actionlint-bin"
+          tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}/actionlint-bin" actionlint
+          "${RUNNER_TEMP}/actionlint-bin/actionlint" -version
+      - name: actionlint
+        if: matrix.python-version == '3.12'
+        run: '"${RUNNER_TEMP}/actionlint-bin/actionlint" -color'
