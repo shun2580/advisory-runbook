@@ -68,6 +68,9 @@ run-scheduled --state-dir record/ --out-dir out/
       作った回だけ  failure_issue の通知   再通知の対象に  failure_renotify の通知
       scheduled.add_late_failures(…)       … この 2 つの通知の失敗と、失敗用 Issue を書けなかった
                                               失敗を、同じ記録に足す(§5)
+      scheduled.clear_delivered_notify_items(…)
+                                           … 失敗用 Issue を書け、その送り先への後の通知がすべて届いたなら、
+                                              その送り先の notify の項目を記録から外す(§5。docs/notify.md 8 節)
 
   ⑤ 記録
       failures.save_failures(record/failures.json)          ★ 変わった時だけ書く
@@ -134,7 +137,8 @@ run-manual --product php --version 8.4.28 --out-dir out/
 - **通知**: Issue を作った(`created`・`update_issue_created`)ときは `issue_created`、更新のコメントを書いた(`commented`)ときは `update_commented`。`already_exists` などでは送らぬ。更新だけの Issue(`update_issue_created`)も「Issue を作った」ので `issue_created` で送る。通知の失敗は成否に入れず(記録は進む)、`publish.json` の `notifications` と `notify` の項目に載せる。再試行はしない。
 - **失敗用 Issue の通知(`failure_issue`・`failure_renotify`)は、失敗用 Issue を書いた後に送る**ので、その失敗は `update_failures` の後に分かる。そこで `add_late_failures` が、同じ回の `failures.json` に `notify` の項目として足す(続けた回数は前回の記録を引き継ぐ。この回にもう載っている項目は足さぬ)。失敗用 Issue の本文には次の回に出る(本文の書き換えは次回でよい)。
 - **失敗用 Issue を書けなかった回**(`sync_failure_issue` が失敗): `issue` の項目(段 `failure_issue`)を同じ回の記録に足す。指す URL が無いので、再通知は送らず、その項目の `renotified` を偽に戻して次の回に試す。
-- **`notify` の項目は、その送り先へ後で 1 度でも送れるまで消えぬ**(`docs/state.md` §8.3)。通知が 1 度失敗した後、イベントが無く何も送らぬ期間が続くと、その項目と失敗用 Issue、赤い終了が続く。送り先が直ったことを確かめる手段が「次の送信の成功」しか無いための帰結。
+- **`notify` の項目が消える時**(決めと理由は `docs/notify.md` 8 節): 次のどちらかで、その送り先の項目が記録から外れる。(1) 次の回以降に、その送り先へ何かが実際に送れた(`docs/state.md` §8.3)。(2) **同じ回の中で**、失敗用 Issue を書けて(`sync_error` が無く URL がある)、その後に送った失敗用 Issue の通知・24 時間の再通知のうち、その送り先へ送った物が**すべて**届いた。(2) では、この回の項目も前の回から持ち越した項目も、その送り先の `notify` の項目はすべて外れる。ほかの送り先の項目・ほかの種類の項目は外れぬ(Slack が届いても、汎用の項目は外れぬ)。同じ送り先への後の通知に 1 つでも落ちた物があれば外れぬ。失敗用 Issue を書けなかった回は、後の通知も送られぬので外れぬ。失敗用 Issue が既に開いている回は、新しい失敗用 Issue の通知を送らぬので、効くのは再通知が届いた回だけ(再通知は 1 項目に 1 度)。
+- **通知を落とした回は赤のまま**: 終了コードは、保存した記録に項目があるか、**その回に落ちた通知が 1 つでもあれば** 8。項目を外した回も、通知を失った事実を Actions の画面で隠さぬため赤にする。項目が無くなった次の回で 0 に戻り、失敗用 Issue は「回復した」とコメントして閉じる。
 - **手動実行**: 取得に失敗した・版が取得元に無い・手順書が失敗した・Issue が失敗した・通知が失敗した・認証の道が 0 個か 2 個以上(Issue が既にあって何も作らずに済んだ時も)、のどれかがあれば終了コード 8。セキュリティ修正の無い版はイベントが無く、標準エラーに注記を出して 0。記録も要人手の数も触れぬ(要人手の数は次の定期実行が印の Issue を見て消す)。
 - **認証の有無だけを見る**: `CLAUDE_CODE_OAUTH_TOKEN`・`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN` と `CLAUDE_CODE_USE_*` の値は、空でないかを調べるだけで、ログ・記録・Issue・通知・例外のどこにも出さぬ(出るのは名前だけ)。通知の送り先の URL・鍵も同じ。
 - **作業用の置き場**(`--out-dir`)の `pending.json` などは、記録のブランチの外に置く。記録のブランチに commit するのは `state.json` と `failures.json` だけ(workflow の側でパスを明示する)。
@@ -144,7 +148,7 @@ run-manual --product php --version 8.4.28 --out-dir out/
 | 値 | 意味 | どのコマンドか |
 | --- | --- | --- |
 | 0 | 最後まで済み、失敗している項目が無い | `run-scheduled`・`run-manual` |
-| 8 | 最後まで済んだが、失敗した・失敗が続いている物がある(取得できぬ製品・手順書や Issue を作れぬ・通知できぬ・認証の道が 0 個か 2 個以上・要人手)。workflow を赤にする | 両方 |
+| 8 | 最後まで済んだが、失敗した・失敗が続いている物がある(取得できぬ製品・手順書や Issue を作れぬ・通知できぬ・認証の道が 0 個か 2 個以上・要人手)。`run-scheduled` では、保存した記録に項目がある時のほか、**その回に落ちた通知が 1 つでもある時**(その送り先の項目を同じ回で外した時も)。workflow を赤にする | 両方 |
 | 9 | 何も処理しなかった: 記録(`state.json`・`failures.json`)が読めぬ・ルール集が読めぬ・GitHub が設定されていない・作業用の置き場が書けぬ | 両方 |
 | 10 | 最後まで済んだが、記録を保存できなかった(`failures.json` が書けぬ・`commit-state` の入力が合わぬ・`state.json` が書けぬ)。旧い記録はそのまま | `run-scheduled` |
 | 64 | 引数の誤り | 両方(共通) |

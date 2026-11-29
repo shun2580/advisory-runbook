@@ -348,6 +348,38 @@ def add_late_failures(
     return record.model_copy(update={"items": tuple(ordered)})
 
 
+def clear_delivered_notify_items(
+    record: Failures, late_records: Sequence[NotificationRecord], *, issue_written: bool
+) -> Failures:
+    """Drop the ``notify`` items of a destination that the notices about the failures reached.
+
+    ``late_records`` are the notices sent after the failures Issue was written (the new failures
+    Issue, the reminders). A destination is cleared only when **all three** hold:
+
+    1. the failures Issue was written (``issue_written``): the items are already in its body, so
+       nothing is hidden by dropping them from the record;
+    2. at least one of those notices went to that destination and **every** one of them to it was
+       ``sent`` (a ``failed`` among them, or none at all, keeps the items);
+    3. the items are of that destination only: a Slack notice that arrived does not clear the
+       items of the generic webhook, and the other way round.
+
+    Every ``notify`` item of that destination goes, the ones of this run and the ones carried over
+    from an earlier run. Items of any other kind are never touched. This does not change the exit
+    code: a run in which a notice failed stays red (see ``run_scheduled``).
+    """
+    if not issue_written:
+        return record
+    reached = {n.target for n in late_records if n.status == "sent"}
+    broken = {n.target for n in late_records if n.status != "sent"}
+    clear = reached - broken
+    if not clear:
+        return record
+    kept = tuple(i for i in record.items if not (i.kind == "notify" and i.stage in clear))
+    if len(kept) == len(record.items):
+        return record
+    return record.model_copy(update={"items": kept})
+
+
 # ---------------------------------------------------------------------------
 # the scheduled run
 # ---------------------------------------------------------------------------
@@ -525,6 +557,9 @@ def run_scheduled(
     notifications.extend(late_records)
     late.extend(_notify_failures(late_records, {event_key(e): e for e in report.events}))
     record = add_late_failures(prev, record, late, now)
+    record = clear_delivered_notify_items(
+        record, late_records, issue_written=sync_error is None and url is not None
+    )
     for n in late_records:
         if n.status == "failed":
             _log(f"run-scheduled: a {n.kind} notice to {n.target} failed: {n.reason}")
@@ -562,7 +597,10 @@ def run_scheduled(
     _log(_summary("scheduled", report, gen, notifications, record, state_written, advanced))
     if not_recorded:
         return EXIT_NOT_RECORDED
-    return EXIT_FAILED if record.items else EXIT_OK
+    # red when something is still failing, and also when a notice was lost in this very run, even
+    # if its items were just cleared: the loss must not be hidden from the Actions screen
+    lost = any(n.status == "failed" for n in notifications)
+    return EXIT_FAILED if record.items or lost else EXIT_OK
 
 
 def _sync(

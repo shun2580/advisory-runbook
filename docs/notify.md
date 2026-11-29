@@ -45,7 +45,7 @@ for notifier in notifiers:
 | One line | `slack: HTTP 500`, `generic: timed out after 10s`, `slack: request failed (URLError)` … |
 
 A failed notice does not stop the record from being updated; the caller reports it as a failure
-item (kind `notify`).
+item (kind `notify`). What happens to that item afterwards is in section 8.
 
 ## 3. Slack
 
@@ -227,3 +227,61 @@ Answers queued with `respond` are used in order, one per request, whatever the p
 queue is empty the default (`200 ok`) is used. `hook.requests` is every request so far (a copy).
 `tests/fake_webhook/notices.py` has `make_notice(...)` to build a `Notice` with plain defaults.
 No request ever leaves the machine.
+
+## 8. After a notice was lost
+
+A notice is not retried (section 2), so a lost one becomes a failure item (kind `notify`, one per
+destination: `slack` or `generic`). This section says when that item goes, what stays red, and why.
+The code is `clear_delivered_notify_items` and the exit code in `src/advisory_runbook/scheduled.py`;
+`docs/scheduled.md` section 5 and `docs/state.md` section 8.3 have the surrounding rules.
+
+### 8.1 The decision
+
+1. **An item goes when a later send to its destination worked.** That is the rule from before: the
+   only way to know a destination works again is a send that arrives.
+2. **A send later in the same run counts.** After the failures Issue is written, two kinds of notice
+   go out: "a failures Issue was made" (`failure_issue`) and the 24-hour reminder
+   (`failure_renotify`). If every one of them sent to a destination arrived, the `notify` items of
+   that destination are dropped from the record at the end of the run, the ones of this run and the
+   ones carried over from an earlier run. Three conditions, all of them:
+   * the failures Issue was written in this run (the items are already in its body, so nothing is
+     hidden by dropping them from the record);
+   * every notice sent to that destination after it arrived (one `failed` among them keeps the
+     items; so does no notice at all);
+   * only that destination: Slack arriving does not clear the generic webhook's items, and the
+     other way round. Items of other kinds are never touched.
+3. **The run is still red.** The exit code is 8 when the saved record has an item, or when a notice
+   was lost in this very run. A run that dropped its items is red all the same; the next run, with
+   nothing failing, is green, and the failures Issue is closed with a "recovered" comment then.
+
+### 8.2 Why
+
+* Before, the notices about the failures Issue were sent and could arrive, but the arrival was
+  thrown away: the items stayed until a notice about a *new event* reached that destination, and
+  there is no limit to how long a quiet period can last. A red run that repeats every six hours
+  stops being looked at, and a real new failure then hides in it.
+* The ground for dropping an item is the same as before (a send that arrived); nothing is guessed.
+* Nothing is silenced. Before an item is dropped it is in the failures Issue, and a notice pointing
+  at that Issue reached the same destination. The run is red, and the Issue stays open until the
+  next run.
+* No new kind of notice, no change to the body the generic webhook receives, no extra send.
+
+### 8.3 What stays as it was
+
+* A failures Issue that is already open sends no "a failures Issue was made" notice. Items then go
+  only in a run where the reminder arrives, and a reminder is sent once per item.
+* A destination that stays broken stays red. Fixing it, or removing its secret (it is then no
+  longer configured), is what ends the red.
+
+### 8.4 Forms not taken
+
+* **Keep it as it was** (drop an item only after a notice about a new event arrived): the quiet-period
+  red above, with the evidence in hand and thrown away.
+* **Send a "the destination works again" notice every run** while an item stays: that is a new kind
+  of notice, visible to whoever receives the generic webhook, and it needs a decision about
+  `schema_version` (section 4.1). A receiver that answers non-2xx but posts anyway would collect one
+  every run. Left for a decision of its own, if the red is still long after this change.
+* **Drop an item after a time or a number of runs**: it would record "no failure" without having
+  observed that the destination works.
+* **Make a run green when only a notice failed**: with Slack broken, GitHub's own failure message
+  is the only one left; hiding the run hides the failure.
