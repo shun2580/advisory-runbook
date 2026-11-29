@@ -273,6 +273,28 @@ def test_an_update_of_an_advisory_on_an_issue_is_a_comment_and_a_notice(
     assert len(world.gh.comments_of(number)) == 1 and len(hook.requests) == 1
 
 
+def test_the_summary_counts_a_comment_that_brought_a_found_issue_up_to_date(
+    world: World, capsys: pytest.CaptureFixture[str], hook: FakeWebhook
+) -> None:
+    baseline(world)
+    capsys.readouterr()
+    world.serve(nginx_new=True)
+    # an Issue of the release made earlier, with no mark of its content: the change is said
+    number = world.gh.seed(
+        f"{markers.event_key_mark(NGINX_KEY)}\n"
+        f"{markers.advisory_mark('nginx', 'CVE-2026-100002')}\n\nmade earlier\n"
+    )
+    assert world.scheduled(notifiers=hook_notifiers(hook, slack=False)) == EXIT_OK
+    assert world.claude.calls == []
+    assert len(world.gh.comments_of(number)) == 1
+    assert [r.json()["kind"] for r in hook.requests] == ["update_commented"]
+    (line,) = [x for x in capsys.readouterr().err.splitlines() if "scheduled run:" in x]
+    fields = line.split()
+    # the comment is counted though the event is also one that was already there
+    assert "comments=1" in fields and "issues_created=0" in fields
+    assert "already_there=1" in fields and "notices_sent=1" in fields
+
+
 # ---------------------------------------------------------------------------
 # a run with nothing to do touches GitHub as little as it can
 # ---------------------------------------------------------------------------

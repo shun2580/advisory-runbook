@@ -134,7 +134,7 @@ run-manual --product php --version 8.4.28 --out-dir out/
   - 数えるのは道の数だけで、Bedrock などの設定(AWS の資格情報・地域)が足りているかは見ぬ。足りなければ子の Claude の側で失敗し、手順書の失敗として載る。
 - **認証の道が 0 個の回**: 取得と検知は走り、`advisory_update`(Claude を使わぬ)は Issue・コメントまで進む。`new_release` / `new_cve` は Claude を呼ばず(`attempted=False`・生成の失敗の数は増えぬ)、`auth` の項目を載せる。Claude を呼ぶかどうかは、手順書を作る前には `prepare_input` の結果(渡せる CVE があるか)を見ぬと分からぬので、`new_release` / `new_cve` は一律に止める。
 - **Issue の一覧が読めぬ回**(`list_issues` が `GitHubError`): 何も作らぬ(確かめずに作ると二重になりうる)。全イベントを `issue` の失敗として載せ、記録は旧いまま。
-- **通知**: Issue を作った(`created`・`update_issue_created`)ときは `issue_created`、更新のコメントを書いた(`commented`)ときは `update_commented`。`already_exists` などでは送らぬ。更新だけの Issue(`update_issue_created`)も「Issue を作った」ので `issue_created` で送る。通知の失敗は成否に入れず(記録は進む)、`publish.json` の `notifications` と `notify` の項目に載せる。再試行はしない。
+- **通知**: Issue を作った(`created`・`update_issue_created`)ときは `issue_created`、更新のコメントを書いた(`commented`)ときは `update_commented`。`already_exists` でも、見つかった Issue に追いついて更新のコメントを書いた回(`caught_up_urls` がある)は `update_commented` を送る。それ以外の `already_exists` など(コメントが無い・欠けた片だけを足した・すでにあるコメントが見つかった)では送らぬ。更新だけの Issue(`update_issue_created`)も「Issue を作った」ので `issue_created` で送る。通知の失敗は成否に入れず(記録は進む)、`publish.json` の `notifications` と `notify` の項目に載せる。再試行はしない。
 - **失敗用 Issue の通知(`failure_issue`・`failure_renotify`)は、失敗用 Issue を書いた後に送る**ので、その失敗は `update_failures` の後に分かる。そこで `add_late_failures` が、同じ回の `failures.json` に `notify` の項目として足す(続けた回数は前回の記録を引き継ぐ。この回にもう載っている項目は足さぬ)。失敗用 Issue の本文には次の回に出る(本文の書き換えは次回でよい)。
 - **失敗用 Issue を書けなかった回**(`sync_failure_issue` が失敗): `issue` の項目(段 `failure_issue`)を同じ回の記録に足す。指す URL が無いので、再通知は送らず、その項目の `renotified` を偽に戻して次の回に試す。
 - **`notify` の項目が消える時**(決めと理由は `docs/notify.md` 8 節): 次のどちらかで、その送り先の項目が記録から外れる。(1) 次の回以降に、その送り先へ何かが実際に送れた(`docs/state.md` §8.3)。(2) **同じ回の中で**、失敗用 Issue を書けて(`sync_error` が無く URL がある)、その後に送った失敗用 Issue の通知・24 時間の再通知のうち、その送り先へ送った物が**すべて**届いた。(2) では、この回の項目も前の回から持ち越した項目も、その送り先の `notify` の項目はすべて外れる。ほかの送り先の項目・ほかの種類の項目は外れぬ(Slack が届いても、汎用の項目は外れぬ)。同じ送り先への後の通知に 1 つでも落ちた物があれば外れぬ。失敗用 Issue を書けなかった回は、後の通知も送られぬので外れぬ。失敗用 Issue が既に開いている回は、新しい失敗用 Issue の通知を送らぬので、効くのは再通知が届いた回だけ(再通知は 1 項目に 1 度)。
@@ -169,8 +169,8 @@ advisory_runbook: scheduled run: events=0 claude_called=0 issues_created=0 comme
 | --- | --- |
 | `events` | 検知したイベントの数 |
 | `claude_called` | Claude を呼んだイベントの数 |
-| `issues_created`・`comments` | 作った Issue・書いた更新コメントの数 |
-| `already_there` | 照らしで印の Issue が見つかり、何も作らなかったイベントの数 |
+| `issues_created`・`comments` | 作った Issue の数・更新のコメントを書いたイベントの数。`comments` には、見つかった Issue に追いついて更新のコメントを書いた回(`already_exists`)も入る(`update_commented` の通知の数と同じ数え方)。続きの片や欠けた片を足しただけの回は入らぬ |
+| `already_there` | 照らしで印の Issue が見つかり、何も作らなかったイベントの数(追いついて更新のコメントを書いたイベントも含む。`comments` にも入る) |
 | `not_run` | 手順書を作らず止めたイベントの数(要人手・認証なし) |
 | `notices_sent`・`notices_failed` | 通知の送信の成功・失敗(送り先ごとに数える) |
 | `failing_items` | この回の最後の `failures.json` の項目の数(`run-scheduled` だけ) |

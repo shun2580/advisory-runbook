@@ -627,7 +627,9 @@ def _summary(
     ``claude_called=0`` and ``issues_created=0``."""
     items = gen.publish.results
     created = sum(1 for i in items if i.action in ("created", "update_issue_created"))
-    commented = sum(1 for i in items if i.action == "commented")
+    # an update comment written on an Issue found for the event (``already_exists`` brought up to
+    # date) is a comment too: it is counted with ``commented``, as the notices count it
+    commented = sum(1 for i in items if i.action == "commented" or i.caught_up_urls)
     called = sum(1 for r in gen.result.results if r.claude_called)
     sent = sum(1 for n in notifications if n.status == "sent")
     lost = sum(1 for n in notifications if n.status == "failed")
