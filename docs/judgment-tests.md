@@ -197,6 +197,8 @@ digest は 2026-11-30(JST)に `docker buildx imagetools inspect <image>:<tag>` �
 - Node.js の CVE-2024-36137 は、本文が「Node.js 20 and Node.js 21」と書く一方、脆弱性 DB の影響版は `20.x`・`22.x` である。
   コンテナは 20.14.0 で、本文と DB の両方に当たる。
 - Apache の `apache-a` は mod_cgid を読み込む。同梱の既定は読み込まない(コメントアウト)ので、構成の変更に含まれる。
+- Apache の CVE-2021-41773 の `apache-b`: ルートは `Require all denied` だが、同梱の DocumentRoot(htdocs)は `Require all granted` である。Alias の外へたどる要求のうち、htdocs の中のファイルに届くものは、原文の字(「require all denied で守られていなければ、要求は成功しうる」)の上では成功しうる。期待の「対象外」は、守られるべき外のファイル(ルートの下)が denied であることに依る。手順書がこれを理由に「要確認」を出した場合は、この注記つきで食い違いとして記録する。
+- Node.js の CVE-2024-36137 の `node-read`: 原文は「`--allow-fs-write` を使うとき」と書く。だが中身は、ファイル記述子を使う `fchown`・`fchmod` が書き込みの検査を飛ばすことで、`--allow-fs-write` の有無に依らない読み方もできる。期待は原文の字どおり「対象外」のままにする。手順書が「要確認」を出したら、この注記つきで記録する。
 
 ## 6. 走らせ方
 
