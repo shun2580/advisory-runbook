@@ -224,7 +224,10 @@ def test_verdicts_are_shown_in_the_readers_language(
     lang: str, words: dict[str, str], rules: RuleSet
 ) -> None:
     event, ending = _real(Product.NGINX, "1.30.8")
-    criteria = [{"condition": f"cond {i}", "verdict": v} for i, v in enumerate(words)]
+    criteria = [
+        {"condition": f"cond {i}", "verdict": v, "condition_numbers": [1]}
+        for i, v in enumerate(words)
+    ]
     entries = _entries_for(event, rules, criteria=criteria)
     text = build_runbook(
         event,
@@ -310,7 +313,7 @@ def test_needs_review_is_shown_loudly_with_its_reason(rules: RuleSet) -> None:
         needs_review=True,
         review_reason="The text names no condition.",
         conditions=[],
-        criteria=[{"condition": "cannot tell", "verdict": "needs_review"}],
+        criteria=[{"condition": "cannot tell", "verdict": "needs_review", "condition_numbers": []}],
     )
     for lang, flag, callout, none in (
         (
@@ -402,7 +405,9 @@ def test_the_summary_and_the_other_texts_are_plain_text_not_markdown(rules: Rule
     entries[0]["conditions"] = [{"quote": entries[0]["conditions"][0]["quote"], "summary": nasty}]
     entries[0]["check_items"] = {"codebase": [nasty], "runtime": []}
     entries[0]["commands"][0]["purpose"] = nasty
-    entries[0]["criteria"] = [{"condition": nasty, "verdict": "applicable"}]
+    entries[0]["criteria"] = [
+        {"condition": nasty, "verdict": "applicable", "condition_numbers": [1]}
+    ]
     text = build_runbook(
         event, ending, rules, _valid(event, entries), lang="ja", generated_at=STAMP
     )

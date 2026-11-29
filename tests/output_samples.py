@@ -22,7 +22,13 @@ def cve_entry(
             "runtime": ["Look at the live value."],
         },
         "commands": [{"command": "nginx -v", "purpose": "Show the version.", "where": "runtime"}],
-        "criteria": [{"condition": "The directive is on.", "verdict": "applicable"}],
+        "criteria": [
+            {
+                "condition": "The directive is on.",
+                "verdict": "applicable",
+                "condition_numbers": [1],
+            }
+        ],
         "evidence_urls": [URL],
     }
 

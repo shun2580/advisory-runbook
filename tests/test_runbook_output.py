@@ -42,7 +42,9 @@ def test_the_three_verdicts_and_two_places_are_all_there_is() -> None:
     assert WHERE_VALUES == ("codebase", "runtime")
     for verdict in VERDICT_VALUES:
         doc = document(cve_entry())
-        doc["cves"][0]["criteria"] = [{"condition": "c", "verdict": verdict}]
+        doc["cves"][0]["criteria"] = [
+            {"condition": "c", "verdict": verdict, "condition_numbers": [1]}
+        ]
         parse(doc)
     for where in WHERE_VALUES:
         doc = document(cve_entry())
@@ -105,6 +107,7 @@ def test_a_missing_cve_field_is_refused(name: str) -> None:
         (("commands", 0), "where"),
         (("criteria", 0), "condition"),
         (("criteria", 0), "verdict"),
+        (("criteria", 0), "condition_numbers"),
     ],
 )
 def test_a_missing_nested_field_is_refused(path: tuple[str | int, ...], name: str) -> None:
@@ -193,6 +196,13 @@ BAD_VALUES: list[tuple[str, Callable[[dict[str, Any]], None]]] = [
     ("command with a carriage return", lambda e: e["commands"][0].update(command="a\rb")),
     ("purpose blank", lambda e: e["commands"][0].update(purpose="")),
     ("criterion condition blank", lambda e: e["criteria"][0].update(condition="")),
+    ("condition number zero", lambda e: e["criteria"][0].update(condition_numbers=[0])),
+    ("condition number negative", lambda e: e["criteria"][0].update(condition_numbers=[-1])),
+    ("condition number as a string", lambda e: e["criteria"][0].update(condition_numbers=["1"])),
+    ("condition number as a float", lambda e: e["criteria"][0].update(condition_numbers=[1.5])),
+    ("condition number as a bool", lambda e: e["criteria"][0].update(condition_numbers=[True])),
+    ("condition numbers not a list", lambda e: e["criteria"][0].update(condition_numbers=1)),
+    ("condition numbers null", lambda e: e["criteria"][0].update(condition_numbers=None)),
     ("check item blank", lambda e: e["check_items"].update(codebase=[""])),
     ("check item not a string", lambda e: e["check_items"].update(runtime=[1])),
     ("evidence_urls empty", lambda e: e.update(evidence_urls=[])),
@@ -282,7 +292,11 @@ def test_the_schema_names_exactly_the_fields_of_the_models() -> None:
     assert set(cve["properties"]["conditions"]["items"]["properties"]) == {"quote", "summary"}
     command = cve["properties"]["commands"]["items"]
     assert set(command["properties"]) == {"command", "purpose", "where"}
-    assert set(cve["properties"]["criteria"]["items"]["properties"]) == {"condition", "verdict"}
+    assert set(cve["properties"]["criteria"]["items"]["properties"]) == {
+        "condition",
+        "verdict",
+        "condition_numbers",
+    }
 
 
 def test_the_schema_has_no_field_for_severity_or_versions() -> None:
@@ -297,6 +311,10 @@ def test_the_schema_carries_the_fixed_words_and_the_limits_of_the_models() -> No
     criterion = cve["properties"]["criteria"]["items"]["properties"]
     assert tuple(command["where"]["enum"]) == WHERE_VALUES
     assert tuple(criterion["verdict"]["enum"]) == VERDICT_VALUES
+    numbers = criterion["condition_numbers"]
+    assert numbers["type"] == "array"
+    assert numbers["items"]["type"] == "integer"
+    assert numbers["items"]["minimum"] == 1
     assert cve["properties"]["needs_review"]["type"] == "boolean"
     assert cve["properties"]["evidence_urls"]["minItems"] == 1
     assert cve["properties"]["conditions"]["items"]["properties"]["quote"]["minLength"] == 1

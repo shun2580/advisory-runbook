@@ -146,7 +146,11 @@ def _scenarios() -> dict[str, tuple[NewRelease | NewCve, dict[str, Any], bool]]:
         "no criterion": (release, {"criteria": []}, True),
         "verdict needs_review": (
             release,
-            {"criteria": [{"condition": "unclear", "verdict": "needs_review"}]},
+            {
+                "criteria": [
+                    {"condition": "unclear", "verdict": "needs_review", "condition_numbers": []}
+                ]
+            },
             True,
         ),
         "cve event, series known": (

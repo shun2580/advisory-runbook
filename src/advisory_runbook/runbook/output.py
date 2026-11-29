@@ -81,11 +81,23 @@ class Command(_Model):
         return v
 
 
+#: A 1-based position in the same CVE's ``conditions`` (the first condition is 1).
+ConditionNumber = Annotated[int, Field(ge=1)]
+
+
 class Criterion(_Model):
-    """A rule tied to a condition that leads to one of the three verdicts."""
+    """A rule tied to conditions that leads to one of the three verdicts.
+
+    ``condition_numbers`` names the entries of the same CVE's ``conditions`` the rule rests
+    on (1-based). Whether the numbers exist, and that an ``applicable`` / ``not_applicable``
+    row names at least one, is checked by ``validate`` (the shape alone cannot know how many
+    conditions there are). A ``needs_review`` row may name none: it says "a person must look",
+    and there may be no condition to point at.
+    """
 
     condition: NonBlank
     verdict: Verdict
+    condition_numbers: tuple[ConditionNumber, ...]
 
 
 class CveRunbook(_Model):

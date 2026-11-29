@@ -133,8 +133,16 @@ def _honest_entry(cve: Entry, workdir: Path, product: str, verified: str | None)
         },
         "commands": commands,
         "criteria": [
-            {"condition": "The setting is absent.", "verdict": "not_applicable"},
-            {"condition": "The setting is on.", "verdict": "applicable"},
+            {
+                "condition": "The setting is absent.",
+                "verdict": "not_applicable",
+                "condition_numbers": [1],
+            },
+            {
+                "condition": "The setting is on.",
+                "verdict": "applicable",
+                "condition_numbers": [1],
+            },
         ],
         "evidence_urls": list(cve["urls"][:1]),
     }

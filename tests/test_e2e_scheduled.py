@@ -867,8 +867,16 @@ SHOUTING: Case = mutations(
         "op": "set",
         "key": "criteria",
         "value": [
-            {"condition": "Only if @someone says so (see #125).", "verdict": "applicable"},
-            {"condition": "Otherwise nothing.", "verdict": "not_applicable"},
+            {
+                "condition": "Only if @someone says so (see #125).",
+                "verdict": "applicable",
+                "condition_numbers": [1],
+            },
+            {
+                "condition": "Otherwise nothing.",
+                "verdict": "not_applicable",
+                "condition_numbers": [1],
+            },
         ],
     },
 )
