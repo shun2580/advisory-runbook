@@ -14,7 +14,7 @@
 - ツールは緊急度を判定しません。判定基準を示し、判断は人が行います
 - 成立条件が読み取れない場合は、推測せず「要確認」と出します
 
-詳しくは [docs/spec.md](docs/spec.md) を参照してください(`docs/` の資料は日本語で書かれています)。
+詳しくは [docs/spec.md](docs/spec.md) を参照してください(`docs/` の資料の多くは日本語で書かれています)。
 
 ## 開発
 
@@ -82,11 +82,25 @@ GitHub Actions で動かします。リポジトリにこのツールを置き�
 
 `GITHUB_TOKEN` は Actions が自動で渡します(設定は要りません)。権限は workflow が `issues: write` と、記録のブランチへの push に要る `contents: write`(手動実行は `contents: read`)だけを明記しています。詳しくは [docs/ci.md](docs/ci.md) の 10 節。
 
-- **認証は 1 つだけ。** `CLAUDE_CODE_OAUTH_TOKEN`・`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`(workflow は設定しません)のうち 2 つ以上があると、黙って優先順位の上の物が勝って API の課金になりうるため、Claude を呼ばずに失敗(赤)にします。1 つも無いときも同じです(取得と検知は走り、失敗用 Issue に載ります)。
-- Bedrock・Vertex・Foundry で認証する場合の変数は、既定では Claude の子のプロセスに渡しません。渡し方は次の節に書きます。
+- **認証は 1 つだけ。** `CLAUDE_CODE_OAUTH_TOKEN`・`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`(workflow は設定しません)のうち 2 つ以上、またはその 1 つと、渡したクラウドの変数(次の節)があると、黙って優先順位の上の物が勝って API の課金になりうるため、Claude を呼ばずに失敗(赤)にします。1 つも無いときも同じです(取得と検知は走り、失敗用 Issue に載ります)。
+- Bedrock・Vertex・Foundry で認証する場合の変数は、既定では Claude の子のプロセスに渡しません。渡し方と、ログインの道としての数え方は次の節に書きます。
 - 値はログにも Issue にも通知にも出しません。
 
-### Bedrock・Vertex の変数を渡す(足す)
+### Bedrock・Vertex・Foundry を使う
+
+これらのクラウドの変数は、既定では子の Claude に渡しません。使うときは、自分の workflow の `run-scheduled` か `run-manual` の呼び出し(手元で確かめるなら `runbook`)に、変数ごとに 1 回ずつ `--pass-env <名>` を足します。
+
+```
+python -m advisory_runbook run-scheduled \
+  --state-dir "$RUNNER_TEMP/record" --out-dir "$out" \
+  --pass-env CLAUDE_CODE_USE_BEDROCK \
+  --pass-env AWS_REGION
+```
+
+- 渡すのは名前だけです。値は、その呼び出しの手順の `env:` に置きます(秘密なら `secrets.…` から)。名前の横には書かず、ログにも出ません。このツールの workflow には、これらの変数は 1 つも書いてありません。
+- **クラウドの変数は、ログインの道の 1 つとして数えます。** `--pass-env` で渡した `CLAUDE_CODE_USE_BEDROCK`・`CLAUDE_CODE_USE_VERTEX`・`CLAUDE_CODE_USE_FOUNDRY` のうち、値が空でない物は、合わせて 1 つのログインの道です。`CLAUDE_CODE_OAUTH_TOKEN`・`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN` と合わせて**ちょうど 1 つ**でなければ、Claude を呼ばずに失敗(赤)にします。クラウドは Claude Code の優先順位で最上位なので、サブスクリプションのトークンを並べて置くと、黙って別の課金の道になるためです。したがって Bedrock で動かすときは、OAuth トークンと API キーを置かず、`CLAUDE_CODE_USE_BEDROCK` だけを `--pass-env` で渡します。渡さない物は Claude に届かず、数えません。
+- 渡せない名があります(たとえば `DISABLE_UPDATES`。Claude Code をそのままに保つため、ツールが固定しています)。渡そうとすると、Claude を呼ぶ前に、引数の誤り(終了コード 64)で止まります。`NAME=<値>` の形は受け付けません。
+- 公式の頁が挙げている名。Amazon Bedrock: `CLAUDE_CODE_USE_BEDROCK` で有効にします。`AWS_REGION` は、AWS のプロファイルに地域が無いとき、または上書きしたいときだけ要ります。資格情報は AWS SDK の既定の探し方で取ります(たとえば `AWS_ACCESS_KEY_ID`・`AWS_SECRET_ACCESS_KEY`・`AWS_SESSION_TOKEN`、または `AWS_BEARER_TOKEN_BEDROCK`)。Google Vertex AI: `CLAUDE_CODE_USE_VERTEX`・`CLOUD_ML_REGION`・`ANTHROPIC_VERTEX_PROJECT_ID`。資格情報は `GOOGLE_APPLICATION_CREDENTIALS` で、これは runner の上に在る必要がある資格情報のファイルの路です。Microsoft Foundry: `CLAUDE_CODE_USE_FOUNDRY`・`ANTHROPIC_FOUNDRY_RESOURCE`(または `ANTHROPIC_FOUNDRY_BASE_URL`)・`ANTHROPIC_FOUNDRY_API_KEY`。出典はこの README ではなく次の公式の頁です。残りはそちらを読んでください: <https://code.claude.com/docs/en/amazon-bedrock>・<https://code.claude.com/docs/en/google-vertex-ai>・<https://code.claude.com/docs/en/microsoft-foundry>。
 
 ### Claude Code の版
 
@@ -97,11 +111,11 @@ workflow は Claude Code を `2.1.332` に固定して入れます(配布元の�
 
 ### 通知
 
-通知は、Issue を作ったとき・更新のコメントを書いたとき・失敗用 Issue を作ったとき・失敗が 24 時間続いたときに、要約と Issue の URL だけを送ります(手順書の全文は送りません)。
+通知は、Issue を作ったとき・更新のコメントを書いたとき・失敗用 Issue を作ったとき・失敗が 24 時間続いたときに送ります。更新のコメントは、アドバイザリを載せた Issue への更新のほか、Issue を作った後に見つかったアドバイザリの変化(上の 3)でも書きます。どちらもイベントごとに通知は 1 通で、コメントが書けなかった回は通知が出ません(そのイベントは失敗になり、次の回に書かれます)。すでにあった Issue やコメントについては、もう一度は送りません。通知は要約と Issue の URL だけです(手順書の全文は送りません)。
 
 - Slack(`SLACK_WEBHOOK_URL`)と汎用 Webhook(`GENERIC_WEBHOOK_URL`)。送り先のシークレットが無ければ、何も送らず、失敗にもなりません。
 - **どの送り先も設定しないときは、メールは GitHub の Issue 通知で届きます**(リポジトリを Watch している人へ)。メールの送信は実装していません。
-- 通知の形と署名の計算、送り先の足し方は [docs/notify.md](docs/notify.md)。通知が失敗しても、処理済みの記録は進み、失敗は失敗用 Issue に載ります(再試行はしません)。1 回の実行が、ある送り先へ送った失敗用 Issue についての通知がすべて届いたときは、その送り先の通知の失敗の項目を記録から外します。通知を落とした回は、それでも赤で終わります(同じ資料の 8 節)。
+- 通知の形と署名の計算、送り先の足し方は [docs/notify.md](docs/notify.md)。通知が失敗しても、処理済みの記録は進み、失敗は失敗用 Issue に載ります(再試行はしません)。1 回の実行が、ある送り先へ送った失敗用 Issue についての通知がすべて届いたときは、その回のうちに、その送り先の通知の失敗の項目を記録から外します。通知を落とした回は、それでも赤で終わり、次の回に何も失敗していなければ緑に戻って、失敗用 Issue を閉じます。送り先が直らぬ間は、その送り先への通知が落ち続け、赤が続きます(同じ資料の 8 節)。
 
 ### 記録のブランチ
 
@@ -136,6 +150,7 @@ workflow は Claude Code を `2.1.332` に固定して入れます(配布元の�
 | [docs/variance.md](docs/variance.md) | 同じ入力で手順書を何度か作らせたときのぶれの計測 |
 | [docs/judgment-tests.md](docs/judgment-tests.md) | Docker のコンテナでの判定テスト(手で走らせる・CI では走らせない) |
 | [docs/release-checklist.md](docs/release-checklist.md) | リポジトリを公開に切り替える前に、管理者が確かめる項目 |
+| [docs/carryover-03.md](docs/carryover-03.md) | 前の段から持ち越した 13 件の処置(理由と、どこで直したか) |
 
 ### 保守する人向けの道具
 

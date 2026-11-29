@@ -14,8 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from advisory_runbook.runbook.claude import BUILTIN_PLUGINS
+from advisory_runbook.runbook.claude import BUILTIN_PLUGINS, FORBIDDEN_ENV_NAMES
 from advisory_runbook.runbook.header import DISCLAIMER_EN, DISCLAIMER_JA
+from advisory_runbook.scheduled import CLOUD_ROUTES, LOGIN_SECRETS
 
 ROOT = Path(__file__).resolve().parent.parent
 EN_PATH = ROOT / "README.md"
@@ -268,17 +269,37 @@ def test_the_visibility_note_gives_the_reason_for_a_private_repository() -> None
     assert "#04" not in EN
 
 
-def test_the_section_on_passing_cloud_variables_is_a_marked_heading_with_no_text_yet() -> None:
-    en = re.search(
-        r"^### Passing Bedrock and Vertex variables \(to be added\)\n(.*?)(?=^### )",
-        EN,
-        re.M | re.S,
-    )
-    ja = re.search(r"^### Bedrock・Vertex の変数を渡す\(足す\)\n(.*?)(?=^### )", JA, re.M | re.S)
-    assert en is not None
-    assert ja is not None
-    assert en.group(1).strip() == ""
-    assert ja.group(1).strip() == ""
+def _section(text: str, heading: str) -> str:
+    found = re.search(rf"^### {re.escape(heading)}\n(.*?)(?=^#{{1,3}} )", text, re.M | re.S)
+    assert found is not None, heading
+    return found.group(1)
+
+
+def test_the_section_on_passing_cloud_variables_is_written_in_both_languages() -> None:
+    en = _section(EN, "Using Bedrock, Vertex or Foundry")
+    ja = _section(JA, "Bedrock・Vertex・Foundry を使う")
+    for text in (en, ja):
+        assert "--pass-env" in text
+        assert "AWS_REGION" in text  # a name the official page gives for the region
+        assert "CLOUD_ML_REGION" in text and "ANTHROPIC_VERTEX_PROJECT_ID" in text
+        assert "https://code.claude.com/docs/en/amazon-bedrock" in text
+        assert "https://code.claude.com/docs/en/google-vertex-ai" in text
+        assert "DISABLE_UPDATES" in text  # a name that cannot be passed
+    assert "(to be added)" not in EN and "(足す)" not in JA
+    # the old sentence that said there was no way yet is gone
+    assert "no way yet" not in EN and "まだ口がありません" not in JA
+
+
+def test_the_readme_names_the_cloud_variables_that_the_code_counts_as_a_way_to_log_in() -> None:
+    en = _section(EN, "Using Bedrock, Vertex or Foundry")
+    ja = _section(JA, "Bedrock・Vertex・Foundry を使う")
+    for name in (*CLOUD_ROUTES, *LOGIN_SECRETS):
+        assert f"`{name}`" in en, name
+        assert f"`{name}`" in ja, name
+
+
+def test_a_name_the_readme_says_cannot_be_passed_is_refused_by_the_code() -> None:
+    assert "DISABLE_UPDATES" in FORBIDDEN_ENV_NAMES
 
 
 # ---- no internal words, no secrets, no judgment of urgency ----

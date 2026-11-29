@@ -14,7 +14,7 @@ Existing vulnerability scanners only tell you whether a version is affected. Thi
 - The tool does not rate urgency. It shows the criteria and leaves the judgment to a person
 - When the conditions for an attack cannot be read from the source, it says "needs review" instead of guessing
 
-See [docs/spec.md](docs/spec.md) for the details (the documents under `docs/` are written in Japanese).
+See [docs/spec.md](docs/spec.md) for the details (most of the documents under `docs/` are written in Japanese).
 
 ## Development
 
@@ -82,11 +82,25 @@ Set them under Settings → "Secrets and variables" → Actions in the repositor
 
 `GITHUB_TOKEN` is passed by Actions automatically (nothing to set). The workflows state only the permissions they need: `issues: write`, and `contents: write` for pushing to the record branch (`contents: read` for the manual run). See section 10 of [docs/ci.md](docs/ci.md).
 
-- **Use one authentication only.** If two or more of `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` (which the workflow does not set) are present, the one higher in the order of precedence would silently win and could turn into API billing, so the run fails (red) without calling Claude. The same happens when none is present (fetching and detection still run, and the failure shows in the failures Issue).
-- Variables for authenticating with Bedrock, Vertex or Foundry are not passed to the child process by default. The next section is where passing them will be described.
+- **Use one authentication only.** If two or more of `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` (which the workflow does not set), or one of them together with a cloud variable passed on (next section), are present, the one higher in the order of precedence would silently win and could turn into API billing, so the run fails (red) without calling Claude. The same happens when none is present (fetching and detection still run, and the failure shows in the failures Issue).
+- Variables for authenticating with Bedrock, Vertex or Foundry are not passed to the child process by default. The next section describes how to pass them, and how they count as a way to log in.
 - Values never appear in logs, Issues or notices.
 
-### Passing Bedrock and Vertex variables (to be added)
+### Using Bedrock, Vertex or Foundry
+
+The tool does not hand the variables of these clouds to the child Claude by default. To use one, add `--pass-env <NAME>` to the `run-scheduled` or `run-manual` call in your own workflow (and to `runbook` when you check by hand), once for each variable:
+
+```
+python -m advisory_runbook run-scheduled \
+  --state-dir "$RUNNER_TEMP/record" --out-dir "$out" \
+  --pass-env CLAUDE_CODE_USE_BEDROCK \
+  --pass-env AWS_REGION
+```
+
+- Only the name is passed on. Set the value in the `env:` of the step that makes the call (from `secrets.…` if it is secret). It is not written next to the name and does not appear in logs. The workflows of this tool carry none of these variables.
+- **A cloud variable counts as one way to log in.** Of `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` and `CLAUDE_CODE_USE_FOUNDRY` that you pass with `--pass-env`, those with a non-empty value count together as one way to log in. Together with `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` there must be **exactly one**; otherwise Claude is not called and the run fails (red). The cloud comes first in Claude Code's order of precedence, so a subscription token set beside it would silently turn into another way of being billed. To run on Bedrock, therefore, leave the OAuth token and the API key unset and pass only `CLAUDE_CODE_USE_BEDROCK` (with `--pass-env`). One that you do not pass never reaches Claude and is not counted.
+- Some names cannot be passed (for example `DISABLE_UPDATES`, which the tool fixes to keep Claude Code as it is). Passing one stops the run with a usage error (exit code 64) before Claude is called. A `NAME=<value>` form is not accepted.
+- The names the official pages give. Amazon Bedrock: `CLAUDE_CODE_USE_BEDROCK` turns it on; `AWS_REGION` is needed only when your AWS profile has no region or you want to override it; credentials come from the AWS SDK default chain (for example `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN`, or `AWS_BEARER_TOKEN_BEDROCK`). Google Vertex AI: `CLAUDE_CODE_USE_VERTEX`, `CLOUD_ML_REGION` and `ANTHROPIC_VERTEX_PROJECT_ID`; credentials by `GOOGLE_APPLICATION_CREDENTIALS`, which is the path of a credentials file that has to exist on the runner. Microsoft Foundry: `CLAUDE_CODE_USE_FOUNDRY`, `ANTHROPIC_FOUNDRY_RESOURCE` (or `ANTHROPIC_FOUNDRY_BASE_URL`) and `ANTHROPIC_FOUNDRY_API_KEY`. These pages are the source, not this README; read them for the rest: <https://code.claude.com/docs/en/amazon-bedrock>, <https://code.claude.com/docs/en/google-vertex-ai>, <https://code.claude.com/docs/en/microsoft-foundry>.
 
 ### Claude Code version
 
@@ -97,11 +111,11 @@ The workflows install Claude Code pinned to `2.1.332` (the signature and SHA-256
 
 ### Notices
 
-A notice is sent when an Issue is created, when an update comment is written, when a failures Issue is created and when a failure has lasted 24 hours. It carries only a summary and the Issue URL (never the full runbook).
+A notice is sent when an Issue is created, when an update comment is written, when a failures Issue is created and when a failure has lasted 24 hours. An update comment is written for an advisory update on an Issue that has the advisory, and also for a change of an advisory that is found after its Issue was made (step 3 above); each gives one notice per event, and a comment that could not be written gives none (the event fails and the next run writes it). Nothing is sent again for an Issue or a comment that was already there. A notice carries only a summary and the Issue URL (never the full runbook).
 
 - Slack (`SLACK_WEBHOOK_URL`) and a generic webhook (`GENERIC_WEBHOOK_URL`). If the secret for a destination is missing, nothing is sent to it and that is not a failure.
 - **If you set no destination, email arrives through GitHub's own Issue notifications** (to people watching the repository). Sending email is not implemented.
-- [docs/notify.md](docs/notify.md) has the shape of a notice, how the signature is computed and how to add a destination. A notice that fails is not retried and does not hold back the processed record; the failure is listed in the failures Issue. If every notice about the failures Issue that a run sends to a destination arrives, that destination's failed-notice items are dropped from the record; the run in which a notice was lost is still red (section 8 of that document).
+- [docs/notify.md](docs/notify.md) has the shape of a notice, how the signature is computed and how to add a destination. A notice that fails is not retried and does not hold back the processed record; the failure is listed in the failures Issue. If every notice about the failures Issue that a run sends to a destination arrives, that destination's failed-notice items are dropped from the record in the same run. The run in which a notice was lost is still red, and the next run, with nothing failing, is green and closes the failures Issue. While a destination stays broken, the notices to it keep failing and the runs stay red (section 8 of that document).
 
 ### The record branch
 
@@ -136,6 +150,7 @@ The processed record (`state.json`) and the failure record (`failures.json`) are
 | [docs/variance.md](docs/variance.md) | Measuring how much the runbook varies between runs of the same input |
 | [docs/judgment-tests.md](docs/judgment-tests.md) | Judgment tests in Docker containers (run by hand; not run in CI) |
 | [docs/release-checklist.md](docs/release-checklist.md) | Items the administrator checks before switching the repository to public |
+| [docs/carryover-03.md](docs/carryover-03.md) | How each item left over from the earlier stage was handled, with the reason and where |
 
 ### Tools for maintainers
 
