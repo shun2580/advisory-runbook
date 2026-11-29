@@ -404,8 +404,14 @@ def test_a_cve_that_needs_no_review_has_no_review_mark(rules: RuleSet) -> None:
 
 NASTY_QUOTE = (
     "# not a heading\n- not a list <script>alert(1)</script> & &amp; | pipe\n"
-    "```\nnot the end\n````\n*stars* _under_ [link](http://x.invalid) @user #12 $x$"
+    "```\nnot the end\n````\n*stars* _under_ [link](http://x.invalid) @user #12 $x$ Done. "
+    "```not a fence``` ~~~ Then @team? ## not a heading either"
 )
+# What the block shows: only the spaces after "Done." and "@team?" are line breaks.
+NASTY_SHOWN = NASTY_QUOTE.replace("Done. ", "Done.\n").replace("@team? ", "@team?\n")
+
+
+_JA_QUOTE_NOTE = "表示のため、文の切れ目と長い行の空白を改行に置き換えてある"
 
 
 def _nasty_event() -> NewRelease:
@@ -420,7 +426,12 @@ def _nasty_event() -> NewRelease:
     )
 
 
-def test_a_quote_with_markdown_specials_is_shown_character_for_character(rules: RuleSet) -> None:
+def test_a_quote_with_markdown_specials_changes_only_spaces_into_line_breaks(
+    rules: RuleSet,
+) -> None:
+    # The quote used to be shown character for character. It still is, except that a space may
+    # be a line break (the block is read without scrolling sideways), so the test states that
+    # form: same length, and each position is the same character or a space turned into "\n".
     event = _nasty_event()
     entries = _entries_for(event, rules)
     entries[0]["conditions"] = [{"quote": NASTY_QUOTE, "summary": "the summary"}]
@@ -429,7 +440,13 @@ def test_a_quote_with_markdown_specials_is_shown_character_for_character(rules: 
     assert len(blocks) == 1
     block = blocks[0]
     assert block.splitlines()[0] == "`````text"  # longer than the ```` inside the quote
-    assert block == f"`````text\n{NASTY_QUOTE}\n`````"
+    assert block == f"`````text\n{NASTY_SHOWN}\n`````"
+    shown = block[len("`````text\n") : -len("\n`````")]
+    assert len(shown) == len(NASTY_QUOTE)
+    for original, now in zip(NASTY_QUOTE, shown, strict=True):
+        assert now == original or (original == " " and now == "\n")
+    # the fixed line under the label says so, and sits outside the block
+    assert _JA_QUOTE_NOTE in text and _JA_QUOTE_NOTE not in block
     # nothing of it leaks out of the block
     outside = _outside_fences(text)
     for leak in ("<script>", "not a heading", "&amp;", "@user", "$x$"):

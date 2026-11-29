@@ -22,7 +22,10 @@ How the skill's words are shown
 The skill's text is data (it was written after reading an external text) and must not change the
 Markdown around it:
 
-* a ``quote`` is shown **character for character** in a fenced block (see ``mdtext.fenced``);
+* a ``quote`` is shown in a fenced block (see ``mdtext.fenced``) **character for character**,
+  except that some spaces are line breaks, so that the block can be read without scrolling
+  sideways (``mdtext.fold``; the check of the quotation is made on the JSON ``quote``, not on
+  this text);
 * ``summary``, check items, purposes, criteria and reasons are plain text: Markdown specials are
   escaped, so a backtick or an asterisk is shown as itself and starts nothing;
 * a command is shown in a ``sh`` fenced block, exactly as the skill wrote it.
@@ -37,7 +40,7 @@ from typing import Final
 from advisory_runbook.events import EndingSeries, NewCve, NewRelease
 from advisory_runbook.models import Advisory, Product
 from advisory_runbook.runbook.header import PRODUCT_NAMES, Lang, build_header
-from advisory_runbook.runbook.mdtext import code, fenced, inline, link_or_code
+from advisory_runbook.runbook.mdtext import code, fenced, fold, inline, link_or_code
 from advisory_runbook.runbook.output import (
     Criterion,
     CveRunbook,
@@ -66,6 +69,7 @@ class _Words:
     review_callout: str  # {reason}
     advisory_label: str
     quote_label: str
+    quote_note: str  # fixed line under the label of a quotation: its line breaks are for display
     summary_label: str
     conditions_none: str
     where_codebase: str
@@ -104,6 +108,7 @@ _JA = _Words(
     review_callout="**要確認**: {reason}",
     advisory_label="アドバイザリ",
     quote_label="原文の引用:",
+    quote_note="表示のため、文の切れ目と長い行の空白を改行に置き換えてある(改行の所は、原文では空白のことがある)。",
     summary_label="要約",
     conditions_none="読み取れなかった(要確認)",
     where_codebase="コードベース側",
@@ -146,6 +151,10 @@ _EN = _Words(
     review_callout="**Needs review**: {reason}",
     advisory_label="Advisory",
     quote_label="Quotation from the source:",
+    quote_note=(
+        "For display, the spaces at sentence ends and in long lines were replaced with line breaks"
+        " (a line break here may be a space in the source)."
+    ),
     summary_label="Summary",
     conditions_none="could not be read (needs review)",
     where_codebase="Codebase",
@@ -236,7 +245,8 @@ def _conditions(cve: CveRunbook, w: _Words) -> list[str]:
             "\n\n".join(
                 [
                     f"**{i}.** {w.quote_label}",
-                    fenced(cond.quote),
+                    w.quote_note,
+                    fenced(fold(cond.quote)),
                     f"{w.summary_label}: {inline(cond.summary)}",
                 ]
             )
