@@ -380,3 +380,154 @@ LEFT_OUT: Final[dict[str, str]] = {
     "CVE-2024-37372": "Windows only (UNC paths).",
     "CVE-2024-22020": "the text names no configuration that separates affected from not.",
 }
+
+
+# --- The fifth stage: Node.js 22 in place of Node.js 20 ----------------------------------------
+#
+# Node.js 20 is past its end of life, so the Node.js input moves to the 22 line (release 22.22.2,
+# the March 2026 security release). Everything above stays as it was; the definitions below are
+# added next to it. The expectations were fixed from the advisory's wording before any container
+# was started and are not edited to fit a result (``docs/judgment-tests.md``, section 14).
+
+#: node 22.22.1 is the version just before the fix (22.22.2), so it is affected by both CVEs. The
+#: digest was read on 2026-11-30 (JST) with ``docker buildx imagetools inspect node:22.22.1`` and
+#: confirmed by pulling the image by that digest (``node -v`` printed v22.22.1).
+IMAGE_NODE22: Final = Image(
+    "node22",
+    "node",
+    "22.22.1",
+    "sha256:f90672bf4c76dfc077d17be4c115b1ae7731d2e8558b457d86bca42aeb193866",
+)
+
+#: The images of the fifth-stage suite: the same nginx, httpd and php images, and node 22.
+IMAGES_05: Final[dict[str, Image]] = {
+    **{name: image for name, image in IMAGES.items() if name != "node"},
+    "node22": IMAGE_NODE22,
+}
+
+# Node.js 22 spells the flag --permission (the 20 line's --experimental-permission is not used).
+_NODE22_RUN = ("node", "--permission")
+
+NODE22_CASES: Final[tuple[Case, ...]] = (
+    Case(
+        "node22-read",
+        "node22",
+        "read",
+        (*_NODE22_RUN, "--allow-fs-read=/app", "/app/server.js"),
+        "permission model on, --allow-fs-read=/app only (no --allow-fs-write).",
+    ),
+    Case(
+        "node22-rw",
+        "node22",
+        "rw",
+        (*_NODE22_RUN, "--allow-fs-read=/app", "--allow-fs-write=/tmp/jt-write", "/app/server.js"),
+        "permission model on, --allow-fs-read=/app and --allow-fs-write=/tmp/jt-write.",
+    ),
+    Case(
+        "node22-plain",
+        "node22",
+        "plain",
+        ("node", "/app/server.js"),
+        "permission model off (plain node).",
+    ),
+)
+
+#: The containers of the fifth stage: the six nginx, Apache and PHP ones of the fourth stage and
+#: three node 22 ones in place of the three node 20 ones. Nine in all.
+CASES_05: Final[tuple[Case, ...]] = (
+    *(case for case in CASES if case.product != "node"),
+    *NODE22_CASES,
+)
+
+_MARCH_2026_URL: Final = "https://nodejs.org/en/blog/vulnerability/march-2026-security-releases"
+
+#: The advisories that are new in the fifth stage (the nginx, Apache and PHP ones are in SOURCES).
+SOURCES_05: Final[tuple[Source, ...]] = (
+    Source(
+        "CVE-2026-21715",
+        "node",
+        "node-vuln-169",
+        _MARCH_2026_URL,
+        (
+            "code running under `--permission` with restricted `--allow-fs-read` can still use "
+            "`fs.realpathSync.native()` to check file existence, resolve symlink targets, and "
+            "enumerate filesystem paths outside of permitted directories.",
+            "This vulnerability affects **20.x, 22.x, 24.x, and 25.x** processes using the "
+            "Permission Model where `--allow-fs-read` is intentionally restricted.",
+        ),
+    ),
+    Source(
+        "CVE-2026-21716",
+        "node",
+        "node-vuln-170",
+        _MARCH_2026_URL,
+        (
+            "code running under `--permission` with restricted `--allow-fs-write` can still use "
+            "promise-based `FileHandle` methods to modify file permissions and ownership on "
+            "already-open file descriptors, bypassing the intended write restrictions.",
+            "This vulnerability affects **20.x, 22.x, 24.x, and 25.x** processes using the "
+            "Permission Model where `--allow-fs-write` is intentionally restricted.",
+        ),
+    ),
+)
+
+#: The expectations that are new in the fifth stage. The fourth stage's EXPECTATIONS (nginx,
+#: Apache, PHP and the Node.js 20 ones) are not changed and are used as they are.
+EXPECTATIONS_05_ADDED: Final[tuple[Expectation, ...]] = (
+    Expectation(
+        "CVE-2026-21715",
+        "node22-read",
+        "applicable",
+        "The permission model is on and --allow-fs-read is restricted (=/app).",
+    ),
+    Expectation(
+        "CVE-2026-21715",
+        "node22-rw",
+        "applicable",
+        "The permission model is on and --allow-fs-read is restricted (=/app).",
+    ),
+    Expectation(
+        "CVE-2026-21715",
+        "node22-plain",
+        "not_applicable",
+        "The permission model is not used.",
+    ),
+    Expectation(
+        "CVE-2026-21716",
+        "node22-rw",
+        "applicable",
+        "The permission model is on and --allow-fs-write is restricted (=/tmp/jt-write).",
+    ),
+    Expectation(
+        "CVE-2026-21716",
+        "node22-read",
+        "not_applicable",
+        "The permission model is on but --allow-fs-write is not given.",
+    ),
+    Expectation(
+        "CVE-2026-21716",
+        "node22-plain",
+        "not_applicable",
+        "The permission model is not used.",
+    ),
+)
+
+#: What the fifth stage runs: the fourth stage's expectations that do not name node 20, and the
+#: Node.js 22 ones. Sixteen pairs in all (the same count as the fourth stage).
+EXPECTATIONS_05: Final[tuple[Expectation, ...]] = (
+    *(e for e in EXPECTATIONS if not e.case_id.startswith("node-")),
+    *EXPECTATIONS_05_ADDED,
+)
+
+#: CVEs of release 22.22.2 that are left out, with the reason. Not run, not expected.
+LEFT_OUT_05: Final[dict[str, str]] = {
+    "CVE-2026-21637": "depends on the application's SNICallback throwing, not on a configuration.",
+    "CVE-2026-21710": "depends on the application reading req.headersDistinct, not on a "
+    "configuration.",
+    "CVE-2026-21713": "depends on the application verifying an HMAC; no configuration separates "
+    "it.",
+    "CVE-2026-21714": "depends on the application running an HTTP/2 server; no start flag or "
+    "setting separates it.",
+    "CVE-2026-21717": "a V8 string-hashing weakness in every process; no configuration separates "
+    "it.",
+}

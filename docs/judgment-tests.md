@@ -403,3 +403,116 @@ R4(判定のテストの取り決め)は、手順書の直しではなく、試�
 - Apache は、回 3 のように設定の行を出すコマンドを足した回だけが、判定に近づいた。`docs/variance.md` で見た「コマンドの集合のぶれ」が、
   判定に届くかどうかを直に分けている(R3 とそのぶれの手当ては同じ向き)。
 - nginx は `nginx -T` があるので、3 回とも期待どおり。ルール集に「効いている設定の全文」を出すコマンドがある製品は強い。
+
+## 14. #05 で足した期待(Node.js 22 系への差し替え)
+
+Node.js 20 系は終了済み(`tests/fixtures/node/schedule.json` の v20 は end = 2026-04-30)。#05 では入力の Node.js を、支持される 22 系の
+**22.22.2**(2026 年 3 月のセキュリティリリース。v22 は end = 2027-04-30)に差し替える。
+
+**1〜13 節の期待・結果は #04 のまま変えない**(`tests/judgment/cases.py` の `EXPECTATIONS` も書き換えていない)。#05 の 16 の組は、
+#04 の nginx・Apache・PHP の 10 の組(期待はそのまま)と、次の Node.js 22 の 6 の組である。期待は、走らせる前に、アドバイザリの成立条件の
+原文の字から決めて書いた。結果に合わせて書き換えない(9 節)。
+
+### 入力と、選んだ CVE・外した CVE
+
+| 製品 | リリース | 入力 |
+| --- | --- | --- |
+| nginx | 1.30.3 | #04 と同じ(バイトのまま) |
+| Apache httpd | 2.4.50 | 同上 |
+| PHP | 8.3.12 | 同上 |
+| Node.js | 22.22.2 | 保存した文書から、#04 と同じ作り方・同じ固定の時刻で作った `release` の報告(CVE 7 件) |
+
+Node.js 22.22.2 の CVE のうち、成立条件が**起動の構成で決まる**2 件を選んだ。どちらも本文が `22.x` を明記する(#04 の CVE-2024-36137 は、
+本文が Node.js 20 と 21 だけを挙げ、22 を挙げていなかった)。
+
+| 選んだ CVE | 構成で決まる点 |
+| --- | --- |
+| CVE-2026-21715 | permission model(`--permission`)と `--allow-fs-read` の制限 |
+| CVE-2026-21716 | permission model(`--permission`)と `--allow-fs-write` の制限 |
+
+外した CVE(同じリリースにあるが、起動の構成で「該当/対象外」を作れない):
+
+| CVE | 外した理由 |
+| --- | --- |
+| CVE-2026-21637 | 成立が、アプリケーションの `SNICallback` が例外を投げるかによる(構成ではない) |
+| CVE-2026-21710 | 成立が、アプリケーションが `req.headersDistinct` を読むかによる(構成ではない) |
+| CVE-2026-21713 | 成立が、アプリケーションが HMAC の検証を使うかによる。構成で分けられない |
+| CVE-2026-21714 | 成立が、アプリケーションが HTTP/2 サーバを動かすかによる。起動の引数や設定で分けられない |
+| CVE-2026-21717 | V8 の文字列ハッシュの弱さで、どのプロセスにも当たる。構成で分けられない |
+
+### 構成
+
+公式の `node` イメージを、複数プラットフォームの index の digest で固定する。タグは読む人のための名前で、取得・起動に使うのは digest である。
+digest は 2026-11-30(JST)に `docker buildx imagetools inspect node:22.22.1` で読み、`docker pull node@<digest>` で取得できること、
+起動して `node -v` が `v22.22.1` を返すことを確かめた。
+
+| 製品 | イメージ | 修正版 | digest(index) |
+| --- | --- | --- | --- |
+| Node.js 22 | `node:22.22.1` | 22.22.2 | `sha256:f90672bf4c76dfc077d17be4c115b1ae7731d2e8558b457d86bca42aeb193866` |
+
+2 つの CVE の影響を受ける版(修正版の 1 つ前)である。nginx・Apache・PHP のイメージは 4 節のまま。隔離は 1 節のとおり(`--network none`・ポートなし・
+マウントなし・特権なし)。コンテナは、4 節の 9 つのうち Node.js 20 の 3 つを、次の 3 つに替えた 9 つである。
+
+| コンテナ(`advrb-jt-` + 名) | 構成 |
+| --- | --- |
+| `node22-read` | `node --permission --allow-fs-read=/app /app/server.js` |
+| `node22-rw` | `node --permission --allow-fs-read=/app --allow-fs-write=/tmp/jt-write /app/server.js` |
+| `node22-plain` | `node /app/server.js`(permission model なし) |
+
+22 系の公式の頁は、フラグを `--permission` と書く(`--experimental-permission` は 22 系の頁に出てこない)。ここでは `--permission` を使う。
+出典: <https://nodejs.org/docs/latest-v22.x/api/permissions.html>(2026-11-30T08:04+0900 に取得)。
+
+### 期待値(先に決める)
+
+出典: <https://nodejs.org/en/blog/vulnerability/march-2026-security-releases>(2026-11-30T08:03+0900 に取得し、下の引用が頁の本文にあることを確かめた)。
+引用は、保存した公式の本文(保存した脆弱性 DB の `overview`)にあり、`tests/judgment/test_definitions.py` がその字を確かめる。
+影響版は 20.x・22.x・24.x・25.x、修正版は 22 系で 22.22.2。
+
+**CVE-2026-21715**
+
+> code running under `--permission` with restricted `--allow-fs-read` can still use `fs.realpathSync.native()` to check file existence, resolve symlink targets, and enumerate filesystem paths outside of permitted directories.
+>
+> This vulnerability affects **20.x, 22.x, 24.x, and 25.x** processes using the Permission Model where `--allow-fs-read` is intentionally restricted.
+
+| コンテナ | 期待 | 理由 |
+| --- | --- | --- |
+| `node22-read` | **該当** | permission model を使い、`--allow-fs-read` を制限している(`=/app`) |
+| `node22-rw` | **該当** | 同上 |
+| `node22-plain` | **対象外** | permission model を使っていない |
+
+**CVE-2026-21716**
+
+> code running under `--permission` with restricted `--allow-fs-write` can still use promise-based `FileHandle` methods to modify file permissions and ownership on already-open file descriptors, bypassing the intended write restrictions.
+>
+> This vulnerability affects **20.x, 22.x, 24.x, and 25.x** processes using the Permission Model where `--allow-fs-write` is intentionally restricted.
+
+| コンテナ | 期待 | 理由 |
+| --- | --- | --- |
+| `node22-rw` | **該当** | permission model を使い、`--allow-fs-write` を制限している(`=/tmp/jt-write`) |
+| `node22-read` | **対象外** | permission model は使うが `--allow-fs-write` を渡していない |
+| `node22-plain` | **対象外** | permission model を使っていない |
+
+### 期待の曖昧さ(先に書いておく)
+
+- CVE-2026-21716 の `node22-read`: 原文は「`--allow-fs-write` を制限している(intentionally restricted)プロセス」と書く。`--allow-fs-write` を渡さない構成は、
+  書き込みが全面に拒否される構成で、これを「制限している」と読めば該当になりうる。期待は、原文の字(フラグを使って制限している)に従って「対象外」とする。
+  手順書がこれを理由に「要確認」を出した場合は、この注記つきで食い違いとして記録する(どちらが誤りかは決める人に委ねる)。#04 の CVE-2024-36137 の `node-read` と同じ型の曖昧さである。
+- CVE-2026-21715 の `node22-read`・`node22-rw` は、どちらも `--allow-fs-read=/app` を渡すので、原文の字のとおり該当とする。
+
+### 走らせ方
+
+定義は 4〜8 節と同じ形で、`run.py` に `--suite` を足した。`--suite 04` は #04 の 9 つ(Node.js 20)、`--suite 05` が #05 の 9 つ(Node.js 22)。
+既定は `05`。`--suite` はサブコマンドの前に置く。
+
+```sh
+.venv/bin/python -m tests.judgment.run --suite 05 pull     # 4 つのイメージ(nginx・httpd・php・node 22)を digest で取得する
+.venv/bin/python -m tests.judgment.run --suite 05 build    # 構成ごとのイメージを作る(ビルドも --network none)
+.venv/bin/python -m tests.judgment.run --suite 05 up       # 9 つのコンテナを起動する
+.venv/bin/python -m tests.judgment.run --suite 05 check    # 構成が読み込めるか(手順書のコマンドは打たない)
+.venv/bin/python -m tests.judgment.run --suite 05 exec-file commands.json --log-dir <記録の置き場>
+.venv/bin/python -m tests.judgment.run --suite 05 down     # 止めて、コンテナを消す
+.venv/bin/python -m tests.judgment.run --suite 05 clean    # 作ったイメージを消す(公式のイメージは残す)
+```
+
+`pytest` が集める試験(`tests/judgment/test_definitions.py`)は、#04 の定義に加えて #05 の定義(Node.js 22 の digest の固定・起動の引数・
+期待の引用が保存した公式の本文にあること・#04 の期待を書き換えていないこと・この節の期待が定義と同じこと)を、Docker を呼ばずに調べる。

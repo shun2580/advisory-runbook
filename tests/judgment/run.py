@@ -21,10 +21,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
-from tests.judgment.cases import CASES, IMAGES, LABEL, NAME_PREFIX, Case
+from tests.judgment.cases import CASES, CASES_05, IMAGES, IMAGES_05, LABEL, NAME_PREFIX, Case
 
 DOCKER_DIR: Final = Path(__file__).parent / "docker"
 EXEC_TIMEOUT: Final = 60
+
+#: The suites that can be run. "04" is the fourth stage's nine containers (Node.js 20); "05" is
+#: the fifth stage's (the same, with Node.js 22 in place of Node.js 20). ``--suite`` picks one.
+SUITES: Final[dict[str, tuple[Case, ...]]] = {"04": CASES, "05": CASES_05}
+IMAGE_SETS: Final = {"04": IMAGES, "05": IMAGES_05}
+DEFAULT_SUITE: Final = "05"
 
 #: What ``check`` runs: only reading the configuration back, never a runbook command.
 CONFIG_CHECKS: Final[dict[str, str]] = {
@@ -72,16 +78,19 @@ def write_reason(command: str) -> str | None:
     return None
 
 
-def case_by_id(case_id: str) -> Case:
-    for case in CASES:
+def case_by_id(case_id: str, suite: str = DEFAULT_SUITE) -> Case:
+    cases = SUITES[suite]
+    for case in cases:
         if case.case_id == case_id:
             return case
-    raise SystemExit(f"unknown case: {case_id} (known: {', '.join(c.case_id for c in CASES)})")
+    raise SystemExit(
+        f"unknown case: {case_id} in suite {suite} (known: {', '.join(c.case_id for c in cases)})"
+    )
 
 
 def docker_args(action: str, case: Case) -> list[str]:
     """The ``docker`` command line of ``build`` or ``run`` for one case."""
-    image = IMAGES[case.product]
+    image = {**IMAGES, **IMAGES_05}[case.product]
     if action == "build":
         return [
             "docker",
@@ -139,18 +148,18 @@ def _labelled(*, all_states: bool = True) -> list[str]:
     return [n for n in names if n.startswith(f"{NAME_PREFIX}-")]
 
 
-def cmd_pull(_: argparse.Namespace) -> int:
+def cmd_pull(args: argparse.Namespace) -> int:
     rc = 0
-    for image in IMAGES.values():
+    for image in IMAGE_SETS[args.suite].values():
         result = _docker(["docker", "pull", image.reference])
         _show(result)
         rc |= result.returncode
     return rc
 
 
-def cmd_build(_: argparse.Namespace) -> int:
+def cmd_build(args: argparse.Namespace) -> int:
     rc = 0
-    for case in CASES:
+    for case in SUITES[args.suite]:
         result = _docker(docker_args("build", case))
         print(f"build {case.image_name}: exit {result.returncode}")
         if result.returncode != 0:
@@ -159,9 +168,9 @@ def cmd_build(_: argparse.Namespace) -> int:
     return rc
 
 
-def cmd_up(_: argparse.Namespace) -> int:
+def cmd_up(args: argparse.Namespace) -> int:
     rc = 0
-    for case in CASES:
+    for case in SUITES[args.suite]:
         result = _docker(docker_args("run", case))
         print(f"run {case.container}: exit {result.returncode}")
         if result.returncode != 0:
@@ -187,10 +196,10 @@ def cmd_status(_: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_check(_: argparse.Namespace) -> int:
+def cmd_check(args: argparse.Namespace) -> int:
     """Is each container running, and does its configuration load. No runbook command."""
     rc = 0
-    for case in CASES:
+    for case in SUITES[args.suite]:
         running = _docker(
             ["docker", "inspect", "--format", "{{.State.Running}}", case.container]
         ).stdout.strip()
@@ -217,9 +226,9 @@ def cmd_down(_: argparse.Namespace) -> int:
     return rc
 
 
-def cmd_clean(_: argparse.Namespace) -> int:
+def cmd_clean(args: argparse.Namespace) -> int:
     rc = 0
-    for case in CASES:
+    for case in SUITES[args.suite]:
         result = _docker(["docker", "rmi", case.image_name])
         print(f"rmi {case.image_name}: exit {result.returncode}")
         rc |= 0 if result.returncode == 0 else 1
@@ -265,7 +274,7 @@ def _print_record(record: dict[str, object]) -> None:
 
 
 def cmd_exec(args: argparse.Namespace) -> int:
-    record = run_in_container(case_by_id(args.case), args.command, args.log_dir)
+    record = run_in_container(case_by_id(args.case, args.suite), args.command, args.log_dir)
     _print_record(record)
     return 0 if record["status"] == "ran" else 1
 
@@ -274,7 +283,9 @@ def cmd_exec_file(args: argparse.Namespace) -> int:
     items = json.loads(args.file.read_text(encoding="utf-8"))
     rc = 0
     for item in items:
-        record = run_in_container(case_by_id(item["case"]), item["command"], args.log_dir)
+        record = run_in_container(
+            case_by_id(item["case"], args.suite), item["command"], args.log_dir
+        )
         _print_record(record)
         rc |= 0 if record["status"] == "ran" else 1
     return rc
@@ -282,6 +293,12 @@ def cmd_exec_file(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m tests.judgment.run", description=__doc__)
+    parser.add_argument(
+        "--suite",
+        choices=sorted(SUITES),
+        default=DEFAULT_SUITE,
+        help="04 = the fourth stage (Node.js 20); 05 = the fifth stage (Node.js 22). Default: 05",
+    )
     sub = parser.add_subparsers(dest="command_name", required=True)
     for name, func, help_ in (
         ("pull", cmd_pull, "pull the four official images by digest"),
