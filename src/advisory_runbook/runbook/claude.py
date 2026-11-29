@@ -22,7 +22,8 @@ Short version:
   - ``system/init``: ``tools`` is a subset of the tools that were allowed (plus
     ``STRUCTURED_OUTPUT_TOOL`` when a JSON Schema is handed over, see below), ``mcp_servers`` is
     empty, our plugin is in ``plugins`` and **every** entry of ``plugins`` is either our plugin
-    or one of the built-in plugins in ``BUILTIN_PLUGINS`` (see below), there is no
+    or one of the built-in plugins in ``BUILTIN_PLUGINS`` (see below) in the shape a real
+    record has (an object with ``path`` ``builtin`` and ``source`` ``<name>@builtin``), there is no
     ``plugin_errors``;
   - no ``tool_use`` of a tool that was not allowed, anywhere in the conversation;
   - no ``permission_denials`` and no ``permission_denied`` message (a trace of an attempt to
@@ -168,6 +169,8 @@ FORBIDDEN_ENV_NAMES: Final[frozenset[str]] = frozenset(
 
 #: The suffix of the id of a built-in plugin (``<name>@builtin``), as ``source`` shows it.
 BUILTIN_SUFFIX: Final[str] = "@builtin"
+#: The ``path`` of a built-in plugin in ``system/init`` (every real record shows ``builtin``).
+BUILTIN_PATH: Final[str] = "builtin"
 
 #: A directory that holds project settings for Claude Code. The working directory must not.
 PROJECT_CONFIG_NAMES: Final[tuple[str, ...]] = (
@@ -175,6 +178,7 @@ PROJECT_CONFIG_NAMES: Final[tuple[str, ...]] = (
     ".mcp.json",
     "CLAUDE.md",
     "CLAUDE.local.md",
+    "AGENTS.md",
 )
 
 #: The arguments that must be in the command, whatever else changes. Checked before the start.
@@ -679,21 +683,29 @@ def _plugin_entry_name(entry: object) -> str | None:
 
 
 def _check_plugin_entry(entry: object, plugin_name: str, builtin_plugins: frozenset[str]) -> None:
-    """Accept our plugin or a listed built-in one (exact name); refuse any other plugin."""
+    """Accept our plugin or a listed built-in one in the shape a real record has; refuse the rest.
+
+    A real record lists a built-in plugin as an object with ``name``, ``path`` ``builtin`` and
+    ``source`` ``<name>@builtin``. Anything else for a listed name (a string, a missing or
+    another ``source``, another ``path``) is a shape that was not seen, so it fails.
+    """
     if _plugin_is(entry, plugin_name):
         return
     name = _plugin_entry_name(entry)
     if name is None:
         raise ClaudeError("system/init lists a plugin without a name")
-    bare = name.removesuffix(BUILTIN_SUFFIX) if isinstance(entry, str) else name
-    if bare in builtin_plugins:
-        source = entry.get("source") if isinstance(entry, dict) else None
-        if source is None or source == f"{bare}{BUILTIN_SUFFIX}":
-            return
-        raise ClaudeError(
-            f"system/init lists plugin {_shown(name)} with another source: {_shown(str(source))}"
-        )
-    raise ClaudeError(f"system/init lists a plugin that is not allowed: {_shown(name)}")
+    if name not in builtin_plugins:
+        raise ClaudeError(f"system/init lists a plugin that is not allowed: {_shown(name)}")
+    if not isinstance(entry, dict):
+        raise ClaudeError(f"system/init lists plugin {_shown(name)} as a string, not as an object")
+    source = entry.get("source")
+    if source != f"{name}{BUILTIN_SUFFIX}":
+        shown = "none" if source is None else _shown(str(source))
+        raise ClaudeError(f"system/init lists plugin {_shown(name)} with another source: {shown}")
+    path = entry.get("path")
+    if path != BUILTIN_PATH:
+        shown = "none" if path is None else _shown(str(path))
+        raise ClaudeError(f"system/init lists plugin {_shown(name)} with another path: {shown}")
 
 
 def _count(value: object) -> str:

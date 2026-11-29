@@ -454,7 +454,9 @@ def test_a_prompt_that_is_empty_or_looks_like_an_option_is_refused(
     assert fake.calls() == []
 
 
-@pytest.mark.parametrize("name", [".claude", ".mcp.json", "CLAUDE.md", "CLAUDE.local.md"])
+@pytest.mark.parametrize(
+    "name", [".claude", ".mcp.json", "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"]
+)
 def test_a_directory_with_project_settings_is_refused(
     call: Callable[..., ClaudeResult], fake: FakeClaude, workdir: Path, name: str
 ) -> None:
@@ -855,15 +857,90 @@ def test_a_built_in_plugin_with_another_source_fails(
     assert "cc-plugin-easel@market" in reason
 
 
-def test_a_built_in_plugin_without_a_source_field_or_as_a_string_passes(
+@pytest.mark.parametrize(
+    ("entry", "shown"),
+    [
+        pytest.param(
+            {"name": "cc-plugin-easel", "path": "builtin"}, "another source: none", id="no-source"
+        ),
+        pytest.param(
+            {"name": "cc-plugin-easel", "path": "builtin", "source": None},
+            "another source: none",
+            id="null-source",
+        ),
+        pytest.param(
+            {"name": "cc-plugin-easel", "path": "builtin", "source": "cc-plugin-privacy@builtin"},
+            "another source: cc-plugin-privacy@builtin",
+            id="source-of-another-name",
+        ),
+        pytest.param(
+            {"name": "cc-plugin-easel", "path": "builtin", "source": "cc-plugin-easel"},
+            "another source: cc-plugin-easel",
+            id="source-without-suffix",
+        ),
+    ],
+)
+def test_a_built_in_plugin_without_its_own_source_fails(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, entry: object, shown: str
+) -> None:
+    fake.install(with_plugins(own_plugin(), entry))
+    reason = fail_reason(call)
+    assert reason.startswith("system/init lists plugin cc-plugin-easel with ")
+    assert shown in reason
+    assert len(fake.calls()) == 1
+
+
+@pytest.mark.parametrize(
+    ("path", "shown"),
+    [
+        pytest.param(None, "another path: none", id="no-path"),
+        pytest.param("/tmp/other", "another path: /tmp/other", id="other-path"),
+        pytest.param("Builtin", "another path: Builtin", id="other-case"),
+        pytest.param(5, "another path: 5", id="number"),
+    ],
+)
+def test_a_built_in_plugin_with_a_path_that_is_not_builtin_fails(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, path: object, shown: str
+) -> None:
+    entry: dict[str, Any] = {"name": "cc-plugin-easel", "source": "cc-plugin-easel@builtin"}
+    if path is not None:
+        entry["path"] = path
+    fake.install(with_plugins(own_plugin(), entry))
+    reason = fail_reason(call)
+    assert reason.startswith("system/init lists plugin cc-plugin-easel with ")
+    assert shown in reason
+
+
+@pytest.mark.parametrize(
+    ("entry", "expected"),
+    [
+        (
+            "cc-plugin-privacy",
+            "system/init lists plugin cc-plugin-privacy as a string, not as an object",
+        ),
+        (
+            "cc-plugin-telemetry@builtin",
+            "system/init lists a plugin that is not allowed: cc-plugin-telemetry@builtin",
+        ),
+    ],
+    ids=["bare-name", "id"],
+)
+def test_a_built_in_plugin_listed_as_a_string_fails(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, entry: str, expected: str
+) -> None:
+    fake.install(with_plugins(own_plugin(), entry))
+    assert fail_reason(call) == expected
+    assert len(fake.calls()) == 1
+
+
+def test_a_built_in_plugin_in_the_shape_of_a_real_record_passes(
     call: Callable[..., ClaudeResult], fake: FakeClaude
 ) -> None:
     fake.install(
         with_plugins(
             own_plugin(),
-            {"name": "cc-plugin-easel", "path": "builtin"},
-            "cc-plugin-privacy",
-            "cc-plugin-telemetry@builtin",
+            {"name": "cc-plugin-easel", "path": "builtin", "source": "cc-plugin-easel@builtin"},
+            {"name": "cc-plugin-privacy", "path": "builtin", "source": "cc-plugin-privacy@builtin"},
         )
     )
     assert call().structured_output == GOOD_OUTPUT
