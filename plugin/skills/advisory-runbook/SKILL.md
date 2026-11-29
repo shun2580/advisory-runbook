@@ -114,11 +114,12 @@ Rules for the whole object:
   text. Such a sentence is not a condition; leave it out of `conditions`. Examples, all copied
   from official texts:
 
-  - A condition (a setting): "(see GHSA-94p6-54jq-9mwp at https://github.com/php/php-src/security/advisories/GHSA-94p6-54jq-9mwp):"
-  - A condition (an input): "(see GHSA-865w-9rf3-2wh5 at https://github.com/php/php-src/security/advisories/GHSA-865w-9rf3-2wh5)."
-  - Not a condition (an effect): "(see GHSA-9pqp-7h25-4f32 at https://github.com/php/php-src/security/advisories/GHSA-9pqp-7h25-4f32)."
-  - Not a condition (an effect): "(see GHSA-94p6-54jq-9mwp at https://github.com/php/php-src/security/advisories/GHSA-94p6-54jq-9mwp)."
+  - A condition (a setting): "A vulnerability has been identified in Node.js, affecting users of the experimental permission model when the --allow-fs-read flag is used."
+  - A condition (an environment): "This vulnerability affects all users of `child_process.spawn` and `child_process.spawnSync` on Windows in all active release lines."
   - Not a condition (a mechanism): "This flaw arises from an inadequate permission model that fails to restrict file stats through the `fs.lstat` API."
+  - Not a condition (a mechanism): "Node.js Permission Model do not operate on file descriptors, however, operations such as `fs.fchown` or `fs.fchmod` can use a "read-only" file descriptor to change the owner and permissions of a file."
+  - Not a condition (an effect): "A malicious command line argument can inject arbitrary commands and achieve code execution even if the shell option is not enabled."
+  - Not a condition (an effect): "A security flaw in Node.js allows a bypass of network import restrictions."
 
   A sentence that states a condition and an effect together (for example "if X is set, then Y
   can happen") is a condition: quote the whole sentence.
@@ -203,9 +204,17 @@ Rules for the whole object:
   met. Use `applicable` only when every condition the text requires is met. Use `needs_review`
   when the result of a check cannot settle it.
 - **Never make an `applicable` or a `not_applicable` criterion out of a condition that the text
-  does not state.** If the text does not say what happens when a setting is off, when a feature
-  is not used or when a flag is absent, that case is `needs_review`, not `not_applicable`; if
-  the text does not say under which setting the flaw applies, no setting makes it `applicable`.
+  does not state.** Two cases look alike; tell them apart:
+  - The text states a condition X (a sentence in `conditions`: "the flaw applies when X"), and
+    the output of a check shows that X is absent. Then `not_applicable` is right: it rests on
+    the text. Name the number of X in `condition_numbers`.
+  - The text states no condition for the case at all (for example it never says which setting,
+    flag or feature makes the flaw apply). Then you must not make up a condition and then
+    judge by it: no setting makes it `applicable`, and its absence does not make it
+    `not_applicable`. That case is `needs_review`. A bad example: a text that only says that the
+    flaw allows a bypass of the network import restrictions (and says nothing about how network
+    imports are turned on) does not support the criterion "if network imports are not used, it
+    is not applicable"; the text never states that condition.
   Do not fill the gap from your general knowledge of the product. Each `applicable` and
   `not_applicable` criterion rests on a condition of 4.1, that is, on a sentence that the text
   really contains.

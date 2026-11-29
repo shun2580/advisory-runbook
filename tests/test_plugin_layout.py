@@ -195,9 +195,14 @@ def test_skill_limits_quotes_to_sentences_and_urls_to_the_same_cve() -> None:
 _EXAMPLE_LINE = re.compile(
     r'^  - (A condition|Not a condition) \(([a-z ]+)\): "(.*)"$', re.MULTILINE
 )
-_EXAMPLE_FIXTURES = (
-    Path(__file__).resolve().parent / "fixtures" / "php" / "ghsa_php_src_p1.json",
-    Path(__file__).resolve().parent / "fixtures" / "node" / "vuln_core_index.json",
+_FIXTURES = Path(__file__).resolve().parent / "fixtures"
+_EXAMPLE_FIXTURES = (_FIXTURES / "node" / "vuln_core_index.json",)
+#: Stored official texts of the products whose releases are measured in the fifth stage: a
+#: SKILL.md example must not be a sentence of these, or the measure would test a taught answer.
+_MEASURED_FIXTURES = tuple(
+    sorted(
+        f for product in ("nginx", "apache", "php") for f in (_FIXTURES / product).glob("*.json")
+    )
 )
 
 
@@ -284,3 +289,32 @@ def test_skill_tells_the_model_how_to_write_condition_numbers() -> None:
     assert '"condition_numbers": [1]' in body
     checklist = body[body.index("## 6. Before you answer") :]
     assert "every criterion has `condition_numbers`" in checklist
+
+
+def test_skill_examples_are_not_sentences_of_the_other_measured_products() -> None:
+    # The examples come from one product (Node.js 20.15.1 texts). The releases measured later
+    # are nginx, Apache and PHP, and Node.js 22: none of their stored texts may hold an example.
+    _, body = _split_skill()
+    examples = [_norm(text) for _, _, text in _EXAMPLE_LINE.findall(body)]
+    assert examples
+    for fixture in _MEASURED_FIXTURES:
+        corpus = _norm("\n".join(_strings(json.loads(fixture.read_text("utf-8")))))
+        taught = [e for e in examples if e in corpus]
+        assert taught == [], f"{fixture.name} holds SKILL.md examples: {taught}"
+
+
+def test_skill_separates_a_stated_condition_from_a_missing_one() -> None:
+    body = _norm(_split_skill()[1])
+    # (i) a condition the text states and a check shows absent: not_applicable, with its number.
+    assert "The text states a condition X" in body
+    assert "shows that X is absent" in body
+    assert "Then `not_applicable` is right" in body
+    assert "Name the number of X in `condition_numbers`" in body
+    # (ii) a case for which the text states no condition: needs_review, no condition invented.
+    assert "The text states no condition for the case at all" in body
+    assert "you must not make up a condition" in body
+    assert "That case is `needs_review`" in body
+    # The bad example is the network-import case; the old blanket rule about absent settings
+    # (which would turn a stated condition's absence into needs_review) is gone.
+    assert "if network imports are not used, it is not applicable" in body
+    assert "when a feature is not used or when a flag is absent" not in body
