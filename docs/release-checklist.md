@@ -114,7 +114,7 @@ git check-ignore -v "$D"                                          # 手元で追
    grep -rnE '^\s+(CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|SLACK_WEBHOOK_URL|GENERIC_WEBHOOK_URL|GENERIC_WEBHOOK_SECRET|GITHUB_TOKEN):' .github/workflows | grep -v 'secrets\.' ; echo "rc=$?"
    ```
 
-   `rc=1` が期待。あわせて、ログインの道を選ぶ名(クラウド経由の `CLAUDE_CODE_USE_BEDROCK`・`CLAUDE_CODE_USE_VERTEX`・`CLAUDE_CODE_USE_FOUNDRY`)が workflow に書かれていないことも見る(値は秘匿ではないが、書かれると認証の道が 2 つになり、実行が失敗する。`docs/ci.md` の T0-3)。
+   `rc=1` が期待。あわせて、ログインの道を選ぶ名(クラウド経由の `CLAUDE_CODE_USE_BEDROCK`・`CLAUDE_CODE_USE_VERTEX`・`CLAUDE_CODE_USE_FOUNDRY`)が workflow に書かれていないことも見る(値は秘匿ではない。`docs/ci.md` の T0-3 の決めで、配る workflow には書かぬ。書いて `--pass-env` で渡し、シークレットもあれば、認証の道が 2 つになり、Claude を呼ばず失敗する)。
 
    ```sh
    grep -rnE 'CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY)' .github/workflows ; echo "rc=$?"
