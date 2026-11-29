@@ -21,7 +21,7 @@
       "review_reason": null,
       "check_items": { "codebase": ["コードベース側の確認項目"], "runtime": ["サーバー・タスク内側の確認項目"] },
       "commands": [{ "command": "nginx -T", "purpose": "目的", "where": "runtime" }],
-      "criteria": [{ "condition": "判定の条件", "verdict": "applicable" }],
+      "criteria": [{ "condition": "判定の条件", "verdict": "applicable", "condition_numbers": [1] }],
       "evidence_urls": ["https://example.com/advisory"]
     }
   ]
@@ -36,12 +36,13 @@
 | `review_reason` | 文字列または `null` | `needs_review` が真のときだけ理由を書く。偽のときは `null` |
 | `check_items` | `{codebase, runtime}` | それぞれ文字列の配列(空でもよい)。`codebase` はリポジトリ内、`runtime` は動いている環境の中 |
 | `commands` | `{command, purpose, where}` の配列 | `command` は **1 行**(改行を含めば失敗)。`where` は `"codebase"` か `"runtime"` |
-| `criteria` | `{condition, verdict}` の配列 | `verdict` は `"not_applicable"`・`"applicable"`・`"needs_review"` の 3 つだけ |
+| `criteria` | `{condition, verdict, condition_numbers}` の配列 | `verdict` は `"not_applicable"`・`"applicable"`・`"needs_review"` の 3 つだけ。`condition_numbers` は、その行が依る `conditions` の位置(1 始まり・整数の配列。欄は必須で、空の配列はよい)。中身の規則は検証 4 |
 | `evidence_urls` | 文字列の配列 | 1 件以上 |
 
 - どのオブジェクトも、**知らない欄を持てない**。必須の欄が無い、型が違う(文字列を数値にするような変換もしない)場合も失敗する。
 - `where` と `verdict` は、手順書の言語に依らない固定の英語の語。読む人に見せる語(対象外・該当・要確認 など)への変換はスクリプトが行う。
 - 緊急度・優先度を表す欄は無い。`verdict` は成立条件に結び付いた 3 つの判定だけである。
+- `condition_numbers` は、判定基準の各行が**どの成立条件(同じ CVE の `conditions` の何番目)に依るか**を答えに書かせる欄。本文に無い条件で該当・対象外を作った行を、番号を挙げられぬことで見つけるために置く(§2 の検証 4)。番号は 1 始まりで、`conditions` の 1 つ目が 1 である。0・負・小数・文字列・真偽値は形の検証(検証 1)で落ちる。
 - JSON 以外の文字(説明の文・コードフェンス)が前後にあれば、JSON として読めず失敗する。
 
 ## 2. 検証
@@ -54,13 +55,28 @@
 | 1 | 形が合う(必須の欄がある・型が合う・知らない欄が無い・JSON として読める) | 欄の欠け、`verdict` が 3 つ以外、JSON でない |
 | 2 | 入力の CVE が**すべて**あり、入力に無い CVE が無く、同じ CVE が 2 つ無い | CVE が 1 つ欠ける、入力に無い CVE |
 | 3 | 各 `quote` が、**その CVE の**公式の本文の中に文字どおりある | 1 文字違い、別の CVE の本文からの引用 |
-| 4 | `needs_review` が偽なら `conditions` が 1 つ以上、真なら `review_reason` がある(偽のときに理由があるのも矛盾として失敗) | 偽で `conditions` が空 |
+| 4 | `needs_review` が偽なら `conditions` が 1 つ以上、真なら `review_reason` がある(偽のときに理由があるのも矛盾として失敗)。あわせて、判定基準が実在する条件に依る(下の「判定基準と成立条件の結び付き」) | 偽で `conditions` が空、番号の無い該当の行、存在しない番号、条件が無いのに該当と書いた |
 | 5 | 各 CVE の `evidence_urls` の各 URL が、**その CVE に**渡した URL のどれかと**完全に**同じ | 渡していない URL、別の CVE に渡した URL、末尾の `/` の違い |
 | 6 | 深刻度・影響バージョン・修正バージョンの欄が無い | `severity` を含む |
 
 - 形(検証 1 と 6)が崩れていれば、中身を読めないので、他の検証はしない。形が合えば検証 2〜5 はすべて走り、落ちた検証をすべて返す(検証の番号の順・1 つの検証につき 1 件)。先頭の 1 件が、その手順書の失敗の理由になる。
 - 検証 6 は、モデルが深刻度・影響バージョン・修正バージョン(`severity`・`affected_versions`・`fixed_versions` とその別名)の欄を持たないことで実現している。これらが出力にあれば「知らない欄」として形の検証で見つかり、検証 6 として報告する。
 - 検証に落ちた出力を手で直して通すことはしない。
+
+### 判定基準と成立条件の結び付き(検証 4 の後半)
+
+判定基準の各行の `condition_numbers` を、その CVE の `conditions` の数 N と照らす。落ちた行は「CVE・何行目・理由」を 1 行にして返す(理由は検証 4 の理由に並ぶ)。
+
+| 規則 | 落ちる例 |
+| --- | --- |
+| `verdict` が `applicable`・`not_applicable` の行は、番号を 1 つ以上持つ。**番号の無い行は落ちる** | `{"verdict": "applicable", "condition_numbers": []}` |
+| どの行も、持つ番号がすべて 1〜N の中にある。**存在しない番号は、`needs_review` の行でも落ちる** | N が 1 なのに `[2]` |
+| `conditions` が空(N が 0)なら、`needs_review` は真(上の検証 4 の規則)で、判定基準は `needs_review` の行だけである。**空の `conditions` で該当・対象外を書けば落ちる**(そのときは、番号の有無・存在は問わずこの 1 件だけを返す) | 空の `conditions` で `applicable` |
+
+- **`needs_review` の行は、番号が空でもよい。** この行は「人が確かめる」と言う行で、指す条件が本文に無いこともある(条件が読み取れぬ・本文が構成を述べぬ、など)。番号を必須にすると、指す先の無い行に無理に番号を付けさせ、かえって見当違いの番号を生む。番号があれば、存在することだけは見る。
+- 見るのは**番号の有無と実在だけ**で、番号が指す条件が行の中身に合うかは見ない(見当違いの番号は機械では捕まえられぬ。手順書の読み手が、番号の下の引用と照らす)。同じ番号が重なっても落とさず、見せるときは重ならぬように並べ直す。
+- `needs_review` が真で `conditions` が 1 つ以上ある CVE の判定基準は、これまでどおり縛らぬ(該当・対象外の行は上の規則に従う)。
+- 検証の番号は 1〜6 のままで、新しい番号は足さない(落ちた検証の番号を数える道具が `check 1`〜`check 6` を前提にしているため)。この規則に落ちた理由は、`check 4:` で始まる行の中に、`criterion N` を含む文として出る。
 
 ### 入力の CVE の数え方(検証 2)
 
@@ -119,7 +135,7 @@ CVE ごとに渡した URL は、その CVE を持つアドバイザリ(スキ�
 
 `output.output_json_schema()` が、`RunbookOutput` のモデルから 1 つの文字列(詰めた JSON・鍵は昇順)を作る。モデルから作るので、欄名・固定語・必須の欄がモデルとずれることは無い。
 
-- どのオブジェクトにも `"additionalProperties": false`(モデルが知らぬ欄を許さぬのと同じ)と、`required`(全欄)が付く。`where`・`verdict` は `enum`。`needs_review` は `boolean`、`review_reason` は文字列か `null`、`evidence_urls` は 1 件以上(`minItems: 1`)、空白だけの文字列は不可(`minLength: 1`・`pattern: \S`)。
+- どのオブジェクトにも `"additionalProperties": false`(モデルが知らぬ欄を許さぬのと同じ)と、`required`(全欄)が付く。`where`・`verdict` は `enum`。`condition_numbers` は `type: array`・`items: {type: integer, minimum: 1}`(何番まで在るかは Schema に出ぬので、実在は検証 4 だけが見る)。`needs_review` は `boolean`、`review_reason` は文字列か `null`、`evidence_urls` は 1 件以上(`minItems: 1`)、空白だけの文字列は不可(`minLength: 1`・`pattern: \S`)。
 - 深刻度・影響バージョン・修正バージョンの欄は Schema にも無い。
 - `$ref` は展開してあり(`$defs` なし)、説明文(`title`・`description`)は付けない。
 - Schema は答えの形を絞るだけで、**検証(§2)の代わりにはならない**。スクリプトは Schema が効いたことを信じず、返ってきた物をすべて検証する。`cve_id` の形(`CVE-YYYY-NNNN…`)・`command` が 1 行であること・引用の照合など、Schema に出ぬ規則は検証だけが見る。

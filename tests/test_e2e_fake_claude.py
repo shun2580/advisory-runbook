@@ -446,6 +446,42 @@ VALIDATE_CASES = [
     ),
     pytest.param(
         NGINX,
+        mutations(
+            {
+                "op": "set",
+                "key": "criteria",
+                "value": [{"condition": "c", "verdict": "applicable", "condition_numbers": []}],
+            }
+        ),
+        ("check 4", "criterion 1 is applicable but names no condition"),
+        id="an applicable criterion that names no condition",
+    ),
+    pytest.param(
+        NGINX,
+        mutations(
+            {
+                "op": "set",
+                "key": "criteria",
+                "value": [
+                    {"condition": "c", "verdict": "not_applicable", "condition_numbers": [9]}
+                ],
+            }
+        ),
+        ("check 4", "criterion 1 names condition 9 but the CVE has 1 condition"),
+        id="a criterion that names a condition that does not exist",
+    ),
+    pytest.param(
+        NGINX,
+        mutations(
+            {"op": "set", "key": "conditions", "value": []},
+            {"op": "set", "key": "needs_review", "value": True},
+            {"op": "set", "key": "review_reason", "value": "The text states no condition."},
+        ),
+        ("check 4", "is applicable but the CVE has no condition"),
+        id="applicable written for a CVE that has no condition",
+    ),
+    pytest.param(
+        NGINX,
         {"literal": {"cves": "none"}},
         ("check 1",),
         id="a document of the wrong shape",

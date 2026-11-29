@@ -38,7 +38,13 @@ from advisory_runbook.events import EndingSeries, NewCve, NewRelease
 from advisory_runbook.models import Advisory, Product
 from advisory_runbook.runbook.header import PRODUCT_NAMES, Lang, build_header
 from advisory_runbook.runbook.mdtext import code, fenced, inline, link_or_code
-from advisory_runbook.runbook.output import CveRunbook, RunbookOutput, Verdict, Where
+from advisory_runbook.runbook.output import (
+    Criterion,
+    CveRunbook,
+    RunbookOutput,
+    Verdict,
+    Where,
+)
 from advisory_runbook.runbook.rules import RuleSet
 from advisory_runbook.runbook.validate import SkippedAdvisory, claude_input
 
@@ -71,6 +77,9 @@ class _Words:
     commands_none: str
     criteria_none: str
     criterion_line: str  # {condition} {verdict}
+    based_on_one: str  # {numbers}: appended to a criterion line that rests on one condition
+    based_on_many: str  # {numbers}: ... on several conditions
+    numbers_sep: str
     verdicts: dict[Verdict, str]
     no_cves: str
     skipped_line: str  # {advisory} {reasons}
@@ -106,6 +115,9 @@ _JA = _Words(
     commands_none="なし(スキルの出力に無い)",
     criteria_none="示されなかった(要確認)",
     criterion_line="- {condition} → **{verdict}**",
+    based_on_one="(条件 {numbers} に依る)",
+    based_on_many="(条件 {numbers} に依る)",
+    numbers_sep="・",
     verdicts={"not_applicable": "対象外", "applicable": "該当", "needs_review": "要確認"},
     no_cves="確認できる CVE 番号が、このリリースの記録に無かった(要確認)",
     skipped_line="- {advisory}: {reasons}",
@@ -148,6 +160,9 @@ _EN = _Words(
     commands_none="none (not in the skill's output)",
     criteria_none="none were given (needs review)",
     criterion_line="- {condition} → **{verdict}**",
+    based_on_one="(based on condition {numbers})",
+    based_on_many="(based on conditions {numbers})",
+    numbers_sep=", ",
     verdicts={
         "not_applicable": "Not applicable",
         "applicable": "Applicable",
@@ -266,13 +281,20 @@ def _criteria(cve: CveRunbook, w: _Words) -> list[str]:
     if not cve.criteria:
         blocks.append(w.criteria_none)
         return blocks
-    blocks.append(
-        "\n".join(
-            w.criterion_line.format(condition=inline(c.condition), verdict=w.verdicts[c.verdict])
-            for c in cve.criteria
-        )
-    )
+    blocks.append("\n".join(_criterion_line(c, w) for c in cve.criteria))
     return blocks
+
+
+def _criterion_line(criterion: Criterion, w: _Words) -> str:
+    line = w.criterion_line.format(
+        condition=inline(criterion.condition), verdict=w.verdicts[criterion.verdict]
+    )
+    numbers = sorted(set(criterion.condition_numbers))
+    if not numbers:
+        return line  # a needs_review row may rest on no condition: nothing is shown
+    shown = w.numbers_sep.join(str(n) for n in numbers)
+    template = w.based_on_one if len(numbers) == 1 else w.based_on_many
+    return f"{line} {template.format(numbers=shown)}"
 
 
 def _evidence(cve: CveRunbook, w: _Words) -> list[str]:

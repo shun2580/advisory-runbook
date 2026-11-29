@@ -114,7 +114,38 @@ def test_a_subset_of_a_cves_own_urls_passes() -> None:
 
 def test_needs_review_true_with_a_reason_passes_without_conditions() -> None:
     doc = good_document()
-    doc["cves"][1].update(conditions=[], needs_review=True, review_reason="No condition stated.")
+    doc["cves"][1].update(
+        conditions=[],
+        needs_review=True,
+        review_reason="No condition stated.",
+        criteria=[
+            {"condition": "Cannot tell.", "verdict": "needs_review", "condition_numbers": []}
+        ],
+    )
+    assert isinstance(run(doc), Valid)
+
+
+def test_a_needs_review_criterion_may_name_no_condition_or_an_existing_one() -> None:
+    doc = good_document()
+    doc["cves"][0]["criteria"] = [
+        {"condition": "Unclear.", "verdict": "needs_review", "condition_numbers": []},
+        {"condition": "Unclear too.", "verdict": "needs_review", "condition_numbers": [1]},
+    ]
+    assert isinstance(run(doc), Valid)
+
+
+def test_a_criterion_may_name_several_conditions() -> None:
+    doc = good_document()
+    second = {"quote": "crashes when the directive", "summary": "Another part."}
+    doc["cves"][0]["conditions"].append(second)
+    doc["cves"][0]["criteria"] = [
+        {"condition": "Both hold.", "verdict": "applicable", "condition_numbers": [1, 2]},
+        {
+            "condition": "The second does not.",
+            "verdict": "not_applicable",
+            "condition_numbers": [2],
+        },
+    ]
     assert isinstance(run(doc), Valid)
 
 
@@ -345,6 +376,76 @@ def test_a_reason_with_needs_review_false_fails_check_4() -> None:
     doc = good_document()
     doc["cves"][0]["review_reason"] = "Not sure."
     assert checks(run(doc)) == [4]
+
+
+@pytest.mark.parametrize("verdict", ["applicable", "not_applicable"])
+def test_a_criterion_that_names_no_condition_fails_check_4(verdict: str) -> None:
+    doc = good_document()
+    doc["cves"][0]["criteria"] = [{"condition": "x", "verdict": verdict, "condition_numbers": []}]
+    result = failed(run(doc))
+    assert checks(result) == [4]
+    assert f"{CVE_A} criterion 1 is {verdict} but names no condition" in result.reason
+
+
+@pytest.mark.parametrize("verdict", ["applicable", "not_applicable", "needs_review"])
+def test_a_criterion_that_names_a_missing_condition_fails_check_4(verdict: str) -> None:
+    doc = good_document()
+    doc["cves"][0]["criteria"] = [{"condition": "x", "verdict": verdict, "condition_numbers": [2]}]
+    result = failed(run(doc))
+    assert checks(result) == [4]
+    assert f"{CVE_A} criterion 1 names condition 2 but the CVE has 1 condition" in result.reason
+
+
+def test_one_good_number_does_not_hide_a_missing_one() -> None:
+    doc = good_document()
+    doc["cves"][0]["criteria"][0]["condition_numbers"] = [1, 3, 4]
+    result = failed(run(doc))
+    assert checks(result) == [4]
+    assert "names condition 3, 4 but the CVE has 1 condition" in result.reason
+
+
+def test_the_numbers_start_at_one() -> None:
+    """Zero is refused by the shape (check 1), so a 0-based answer cannot pass by luck."""
+    doc = good_document()
+    doc["cves"][0]["criteria"][0]["condition_numbers"] = [0]
+    assert checks(run(doc)) == [1]
+
+
+@pytest.mark.parametrize("verdict", ["applicable", "not_applicable"])
+def test_no_condition_and_a_verdict_other_than_needs_review_fails_check_4(verdict: str) -> None:
+    doc = good_document()
+    doc["cves"][1].update(conditions=[], needs_review=True, review_reason="No condition stated.")
+    doc["cves"][1]["criteria"] = [
+        {"condition": "x", "verdict": verdict, "condition_numbers": [1]},
+        {"condition": "y", "verdict": "needs_review", "condition_numbers": []},
+    ]
+    result = failed(run(doc))
+    assert checks(result) == [4]
+    assert f"{CVE_B} criterion 1 is {verdict} but the CVE has no condition" in result.reason
+    assert "criterion 2" not in result.reason
+
+
+def test_no_condition_with_needs_review_false_still_fails_check_4() -> None:
+    doc = good_document()
+    doc["cves"][0]["conditions"] = []
+    doc["cves"][0]["criteria"] = [
+        {"condition": "x", "verdict": "needs_review", "condition_numbers": []}
+    ]
+    result = failed(run(doc))
+    assert checks(result) == [4]
+    assert "needs_review is false but conditions is empty" in result.reason
+
+
+def test_criteria_of_another_cve_are_not_judged_by_this_cves_conditions() -> None:
+    """CVE_B has two conditions, CVE_A one: number 2 is good for B and missing for A."""
+    doc = good_document()
+    doc["cves"][1]["conditions"].append({"quote": "can read memory.", "summary": "s"})
+    doc["cves"][1]["criteria"][0]["condition_numbers"] = [2]
+    doc["cves"][0]["criteria"][0]["condition_numbers"] = [2]
+    result = failed(run(doc))
+    assert checks(result) == [4]
+    assert CVE_A in result.reason
+    assert CVE_B not in result.reason
 
 
 # ---------------------------------------------------------------------------

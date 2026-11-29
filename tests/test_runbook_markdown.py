@@ -237,9 +237,57 @@ def test_verdicts_are_shown_in_the_readers_language(
         lang=lang,  # type: ignore[arg-type]
         generated_at=STAMP,
     )
+    basis = "(条件 1 に依る)" if lang == "ja" else "(based on condition 1)"
     for i, shown in enumerate(words.values()):
-        assert f"- cond {i} → **{shown}**\n" in text
+        assert f"- cond {i} → **{shown}** {basis}\n" in text
     assert "not_applicable" not in text and "needs_review" not in text
+
+
+@pytest.mark.parametrize(
+    ("lang", "two", "none"),
+    [
+        ("ja", "- both → **該当** (条件 1・2 に依る)\n", "- unsure → **要確認**\n"),
+        (
+            "en",
+            "- both → **Applicable** (based on conditions 1, 2)\n",
+            "- unsure → **Needs review**\n",
+        ),
+    ],
+)
+def test_a_criterion_shows_the_condition_numbers_it_rests_on(
+    lang: str, two: str, none: str, rules: RuleSet
+) -> None:
+    event, ending = _real(Product.NGINX, "1.30.8")
+    entries = _entries_for(event, rules)
+    for entry in entries:
+        entry["conditions"].append({"quote": entry["conditions"][0]["quote"], "summary": "same"})
+        # given out of order and twice: the reader sees them once, in order
+        entry["criteria"] = [
+            {"condition": "both", "verdict": "applicable", "condition_numbers": [2, 1, 2]},
+            {"condition": "unsure", "verdict": "needs_review", "condition_numbers": []},
+        ]
+    text = build_runbook(
+        event,
+        ending,
+        rules,
+        _valid(event, entries),
+        lang=lang,  # type: ignore[arg-type]
+        generated_at=STAMP,
+    )
+    assert two in text
+    assert none in text  # a row that rests on no condition shows no number
+
+
+def test_the_condition_numbers_point_at_the_numbered_conditions_of_the_same_cve(
+    rules: RuleSet,
+) -> None:
+    event, ending = _real(Product.NGINX, "1.30.8")
+    entries = _entries_for(event, rules)
+    text = build_runbook(
+        event, ending, rules, _valid(event, entries), lang="ja", generated_at=STAMP
+    )
+    assert "**1.** 原文の引用:" in text
+    assert "(条件 1 に依る)" in text
 
 
 def test_commands_the_rule_files_do_not_hold_are_marked_and_the_others_are_not(
@@ -428,7 +476,12 @@ def test_the_summary_and_the_other_texts_are_plain_text_not_markdown(rules: Rule
 def test_the_reason_a_cve_needs_review_is_escaped(rules: RuleSet) -> None:
     event, ending = _real(Product.NGINX, "1.30.8")
     entries = _entries_for(
-        event, rules, needs_review=True, review_reason="<img src=x> *why*", conditions=[]
+        event,
+        rules,
+        needs_review=True,
+        review_reason="<img src=x> *why*",
+        conditions=[],
+        criteria=[{"condition": "unclear", "verdict": "needs_review", "condition_numbers": []}],
     )
     text = build_runbook(
         event, ending, rules, _valid(event, entries), lang="en", generated_at=STAMP

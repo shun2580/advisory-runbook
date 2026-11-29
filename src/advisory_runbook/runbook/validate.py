@@ -7,6 +7,10 @@ means: no runbook, and a failure that says which check and why (one line).
 2. every CVE that was handed in is present, none that was not, none twice;
 3. every ``quote`` is found literally in the official text of **that** CVE;
 4. ``needs_review`` false -> at least one condition; true -> a reason (and a reason only then);
+   and the criteria rest on conditions that exist: every number a criterion names is a position
+   in its CVE's ``conditions``; an ``applicable`` / ``not_applicable`` criterion names at least
+   one; with no condition at all, ``needs_review`` is true and every criterion is
+   ``needs_review`` (nothing can be called applicable or not applicable without a condition);
 5. every evidence URL of a CVE is one of the URLs that were handed in **for that CVE** (a URL
    handed in for another CVE is refused: a CVE's evidence must not be another CVE's page);
 6. severity, affected versions and fixed versions are not in the output (the script puts them
@@ -48,7 +52,7 @@ from typing import Final, Literal
 from pydantic import ValidationError
 
 from advisory_runbook.events import NewCve, NewRelease
-from advisory_runbook.runbook.output import RunbookOutput
+from advisory_runbook.runbook.output import CveRunbook, RunbookOutput
 
 #: Field names whose presence is reported as check 6 (the script supplies these facts).
 FORBIDDEN_FIELDS: Final[frozenset[str]] = frozenset(
@@ -271,6 +275,30 @@ def _check_quotes(output: RunbookOutput, claude_in: ClaudeInput) -> list[Failure
     return [Failure(3, _join(problems))] if problems else []
 
 
+def _check_criteria(cve: CveRunbook) -> list[str]:
+    """The criteria of one CVE against its conditions (a part of check 4)."""
+    problems: list[str] = []
+    count = len(cve.conditions)
+    for i, crit in enumerate(cve.criteria, start=1):
+        where = f"{cve.cve_id} criterion {i}"
+        if crit.verdict != "needs_review" and count == 0:
+            problems.append(
+                f"{where} is {crit.verdict} but the CVE has no condition "
+                "(only needs_review can be said without one)"
+            )
+            continue
+        missing = sorted({n for n in crit.condition_numbers if n > count})
+        if missing:
+            numbers = ", ".join(str(n) for n in missing)
+            problems.append(
+                f"{where} names condition {numbers} but the CVE has {count} condition"
+                f"{'' if count == 1 else 's'}"
+            )
+        if crit.verdict != "needs_review" and not crit.condition_numbers:
+            problems.append(f"{where} is {crit.verdict} but names no condition")
+    return problems
+
+
 def _check_review(output: RunbookOutput) -> list[Failure]:
     problems: list[str] = []
     for cve in output.cves:
@@ -282,6 +310,7 @@ def _check_review(output: RunbookOutput) -> list[Failure]:
                 problems.append(f"{cve.cve_id}: needs_review is false but conditions is empty")
             if cve.review_reason is not None:
                 problems.append(f"{cve.cve_id}: a reason is given but needs_review is false")
+        problems.extend(_check_criteria(cve))
     return [Failure(4, _join(problems))] if problems else []
 
 
