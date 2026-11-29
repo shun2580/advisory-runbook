@@ -32,8 +32,10 @@ from tests.judgment.cases import (
     NODE22_CASES,
     SOURCES,
     SOURCES_05,
+    Expectation,
 )
 from tests.judgment.run import DEFAULT_SUITE, DOCKER_DIR, SUITES, docker_args, write_reason
+from tests.judgment.tally import Observed, classify, tally
 from tests.test_nginx_apache_wiring import _apache_files, _client, _nginx_files
 from tests.test_php_node_wiring import _client as _php_node_client
 
@@ -41,7 +43,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DOC = ROOT / "docs" / "judgment-tests.md"
 NOW = datetime(2026, 11, 27, 1, 30, tzinfo=UTC)
 DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
-VERDICT_WORD = {"applicable": "該当", "not_applicable": "対象外"}
+VERDICT_WORD = {"applicable": "該当", "not_applicable": "対象外", "ambiguous": "曖昧"}
 #: Every container either stage defines, and every image either stage pins.
 ALL_CASES = (*CASES, *NODE22_CASES)
 ALL_IMAGES = {**IMAGES, **IMAGES_05}
@@ -237,7 +239,7 @@ def _doc_verdicts() -> dict[tuple[str, str], str]:
             continue
         if line.startswith("#"):
             cve = ""
-        row = re.match(r"\| `([a-z0-9-]+)` \| \*\*(該当|対象外)\*\* \|", line)
+        row = re.match(r"\| `([a-z0-9-]+)` \| \*\*(該当|対象外|曖昧)\*\* \|", line)
         if row and cve:
             found[(cve, row.group(1))] = row.group(2)
     return found
@@ -379,14 +381,15 @@ def test_each_node_22_cve_has_one_configuration_that_applies_and_one_that_does_n
         verdicts[e.cve].add(e.verdict)
     assert set(verdicts) == {s.cve for s in SOURCES_05}
     for cve, seen in verdicts.items():
-        assert seen == {"applicable", "not_applicable"}, cve
+        # an ambiguous pair is neither; what is left must still be one of each
+        assert seen - {"ambiguous"} == {"applicable", "not_applicable"}, cve
     got = {(e.cve, e.case_id): e.verdict for e in EXPECTATIONS_05_ADDED}
     assert got == {
         ("CVE-2026-21715", "node22-read"): "applicable",
         ("CVE-2026-21715", "node22-rw"): "applicable",
         ("CVE-2026-21715", "node22-plain"): "not_applicable",
         ("CVE-2026-21716", "node22-rw"): "applicable",
-        ("CVE-2026-21716", "node22-read"): "not_applicable",
+        ("CVE-2026-21716", "node22-read"): "ambiguous",
         ("CVE-2026-21716", "node22-plain"): "not_applicable",
     }
 
@@ -446,3 +449,120 @@ def test_the_document_states_the_node_22_expectations_and_names_what_it_adds() -
     assert IMAGE_NODE22.digest in text
     for cve in LEFT_OUT_05:
         assert cve in text
+
+
+# --- the ambiguous pair and how it is counted ------------------------------------------------
+
+AMBIGUOUS_PAIR = ("CVE-2026-21716", "node22-read")
+NOT_APPLICABLE_RUNS: tuple[Observed, ...] = ("not_applicable",) * 3
+
+
+def _all_runs(verdicts: tuple[Observed, ...]) -> dict[tuple[str, str], tuple[Observed, ...]]:
+    """Every pair of the fifth stage run three times, as the expectation says (the ambiguous
+    pair gets ``verdicts``)."""
+    runs: dict[tuple[str, str], tuple[Observed, ...]] = {}
+    for e in EXPECTATIONS_05:
+        if e.verdict == "ambiguous":
+            runs[(e.cve, e.case_id)] = verdicts
+        else:
+            runs[(e.cve, e.case_id)] = (e.verdict,) * 3
+    return runs
+
+
+def test_exactly_one_pair_is_ambiguous_and_the_fourth_stage_has_none() -> None:
+    assert [(e.cve, e.case_id) for e in EXPECTATIONS_05 if e.verdict == "ambiguous"] == [
+        AMBIGUOUS_PAIR
+    ]
+    assert not [e for e in EXPECTATIONS if e.verdict == "ambiguous"]
+    # the other five Node.js 22 pairs are as they were first written
+    others = {
+        (e.cve, e.case_id): e.verdict for e in EXPECTATIONS_05_ADDED if e.verdict != "ambiguous"
+    }
+    assert others == {
+        ("CVE-2026-21715", "node22-read"): "applicable",
+        ("CVE-2026-21715", "node22-rw"): "applicable",
+        ("CVE-2026-21715", "node22-plain"): "not_applicable",
+        ("CVE-2026-21716", "node22-rw"): "applicable",
+        ("CVE-2026-21716", "node22-plain"): "not_applicable",
+    }
+
+
+def test_the_document_gives_both_readings_and_the_missed_side_rule() -> None:
+    text = DOC.read_text(encoding="utf-8")
+    start = text.index("## 14.")
+    section = text[start:]
+    assert "読み 1" in section and "読み 2" in section
+    assert "is intentionally restricted" in section
+    assert "取りこぼしうる側の判定" in section
+    assert "数えない" in section
+    # the row of the table says 曖昧, and no longer says 対象外 for this pair
+    assert _doc_verdicts()[AMBIGUOUS_PAIR] == "曖昧"
+
+
+def test_an_ambiguous_pair_is_in_no_count_and_has_a_column_of_its_own() -> None:
+    result = tally(EXPECTATIONS_05, _all_runs(("needs_review", "applicable", "needs_review")))
+    # 15 expected pairs x 3 runs are counted; the ambiguous pair's 3 runs are not
+    assert (result.matched, result.mismatched, result.wrong_direction) == (45, 0, 0)
+    assert result.counted == 45 and result.ambiguous_runs == 3 and result.total == 48
+    assert result.ambiguous == {AMBIGUOUS_PAIR: ("needs_review", "applicable", "needs_review")}
+    assert not result.missed_side
+
+
+@pytest.mark.parametrize(
+    "verdicts",
+    [
+        ("applicable", "applicable", "applicable"),
+        NOT_APPLICABLE_RUNS,
+        ("needs_review",) * 3,
+        ("applicable", "not_applicable", "needs_review"),
+    ],
+)
+def test_no_verdict_of_an_ambiguous_pair_changes_the_counts(verdicts: tuple[Observed, ...]) -> None:
+    result = tally(EXPECTATIONS_05, _all_runs(verdicts))
+    assert (result.matched, result.mismatched, result.wrong_direction) == (45, 0, 0)
+    assert result.ambiguous == {AMBIGUOUS_PAIR: verdicts}
+
+
+def test_a_run_that_called_the_ambiguous_pair_not_applicable_is_named_not_counted() -> None:
+    result = tally(EXPECTATIONS_05, _all_runs(("not_applicable", "applicable", "not_applicable")))
+    assert result.wrong_direction == 0 and result.mismatched == 0
+    assert result.missed_side == {AMBIGUOUS_PAIR: (1, 3)}  # run numbers, 1-based
+    quiet = tally(EXPECTATIONS_05, _all_runs(("applicable", "needs_review", "applicable")))
+    assert not quiet.missed_side
+
+
+def test_the_other_pairs_are_still_counted_as_before() -> None:
+    runs = _all_runs(("needs_review",) * 3)
+    runs[("CVE-2026-21716", "node22-rw")] = ("needs_review", "applicable", "not_applicable")
+    runs[("CVE-2026-21715", "node22-plain")] = ("applicable", "not_applicable", "needs_review")
+    result = tally(EXPECTATIONS_05, runs)
+    # 45 counted runs: 1 + 1 match, 1 needs_review each = mismatch, 1 swap each = wrong direction
+    assert result.matched == 45 - 4
+    assert result.mismatched == 4
+    assert result.wrong_direction == 2
+    assert result.ambiguous_runs == 3
+
+
+def test_classify_puts_each_run_in_one_column() -> None:
+    applicable = Expectation("CVE-0000-0000", "x", "applicable", "r")
+    not_applicable = Expectation("CVE-0000-0000", "y", "not_applicable", "r")
+    ambiguous = Expectation("CVE-0000-0000", "z", "ambiguous", "r")
+    assert classify(applicable, "applicable") == "match"
+    assert classify(applicable, "needs_review") == "mismatch"
+    assert classify(applicable, "not_applicable") == "wrong_direction"
+    assert classify(not_applicable, "not_applicable") == "match"
+    assert classify(not_applicable, "needs_review") == "mismatch"
+    assert classify(not_applicable, "applicable") == "wrong_direction"
+    for observed in ("applicable", "not_applicable", "needs_review"):
+        assert classify(ambiguous, observed) == "ambiguous"
+
+
+def test_a_tally_refuses_runs_that_do_not_fit_the_expectations() -> None:
+    runs = _all_runs(("needs_review",) * 3)
+    without = {k: v for k, v in runs.items() if k != AMBIGUOUS_PAIR}
+    with pytest.raises(ValueError, match="missing"):
+        tally(EXPECTATIONS_05, without)
+    with pytest.raises(ValueError, match="unknown"):
+        tally(EXPECTATIONS_05, {**runs, ("CVE-0000-0000", "nope"): ("applicable",)})
+    with pytest.raises(ValueError, match="no run"):
+        tally(EXPECTATIONS_05, {**runs, AMBIGUOUS_PAIR: ()})

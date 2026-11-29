@@ -16,7 +16,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final, Literal
 
-Verdict = Literal["applicable", "not_applicable"]
+#: ``ambiguous`` is for a pair whose advisory wording reads two ways (``docs/judgment-tests.md``,
+#: section 14). It is counted in neither the matches nor the mismatches; see ``tally.py``.
+Verdict = Literal["applicable", "not_applicable", "ambiguous"]
 
 #: Prefix of every container and image this suite creates, and the label it puts on them.
 NAME_PREFIX: Final = "advrb-jt"
@@ -498,11 +500,19 @@ EXPECTATIONS_05_ADDED: Final[tuple[Expectation, ...]] = (
         "applicable",
         "The permission model is on and --allow-fs-write is restricted (=/tmp/jt-write).",
     ),
+    # The advisory's words read two ways for this pair: restricted by passing --allow-fs-write
+    # with a path, or restricted because nothing is allowed to be written (no flag given). It was
+    # first written as "not_applicable" (commit f8157df) and was changed to "ambiguous" before any
+    # container was started; no other expectation was touched.
     Expectation(
         "CVE-2026-21716",
         "node22-read",
-        "not_applicable",
-        "The permission model is on but --allow-fs-write is not given.",
+        "ambiguous",
+        "The permission model is on and --allow-fs-write is not given. Read 1: the flag has to be "
+        "passed with a path, so this is not affected. Read 2: writes are refused everywhere, the "
+        "strictest restriction, and the flaw (chmod/chown on an already-open descriptor skipping "
+        "the write check) can hold for a descriptor opened by read permission. The advisory's "
+        '"--allow-fs-write is intentionally restricted" does not choose between them.',
     ),
     Expectation(
         "CVE-2026-21716",
