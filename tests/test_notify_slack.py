@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from advisory_runbook.issues.layout import TITLE_PREFIX
 from advisory_runbook.notify import NotifyError
 from advisory_runbook.notify.base import Lang, NoticeKind
 from advisory_runbook.notify.slack import (
@@ -141,6 +142,14 @@ def test_the_prefix_appears_once_when_the_title_carries_it(lang: Lang, kind: Not
     assert text.count("[advisory-runbook]") == 1
     assert text.splitlines()[0].startswith("[advisory-runbook] ")
     assert "nginx 1.30.3 security release" in text.splitlines()[1]
+
+
+@pytest.mark.parametrize("lang", ["ja", "en"])
+def test_the_slack_prefix_is_the_issue_title_prefix(lang: Lang) -> None:
+    title = TITLE_PREFIX + " nginx 1.30.3 security release"
+    text = build_text(make_notice(kind="issue_created", title=title), lang)
+    assert text.splitlines()[0].startswith(TITLE_PREFIX + " ")
+    assert text.count(TITLE_PREFIX) == 1
 
 
 def test_a_title_without_the_prefix_is_left_as_it_is() -> None:

@@ -14,6 +14,7 @@ import re
 from collections import Counter
 from collections.abc import Mapping
 
+from advisory_runbook.issues.layout import TITLE_PREFIX
 from advisory_runbook.models import Severity
 from advisory_runbook.notify.base import (
     DEFAULT_TIMEOUT_SECONDS,
@@ -32,8 +33,8 @@ MAX_TITLE_CHARS = 300
 MAX_TEXT_CHARS = 3000
 #: Slack's own error words are lower snake case; only such a word is ever repeated in an error.
 _ERROR_WORD = re.compile(r"^[a-z][a-z_]{0,59}$")
-#: The prefix on the first line of every message (the same as the Issue title prefix).
-_PREFIX = "[advisory-runbook]"
+#: The prefix on the first line of every message: the same constant as the Issue title prefix.
+_PREFIX = TITLE_PREFIX
 
 _HEADER: dict[Lang, dict[NoticeKind, str]] = {
     "ja": {
