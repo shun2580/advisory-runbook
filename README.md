@@ -1,20 +1,22 @@
 # advisory-runbook
 
-> この手順書は公式アドバイザリをもとに自動生成した判断の補助です。正確さは保証しません。最終的な判断は、根拠のリンク先の原文を確認したうえで行ってください。
+English | [日本語](README.ja.md)
 
-## 目的
+> This runbook is an aid to judgment, generated automatically from the official advisories. Its accuracy is not guaranteed. Make the final judgment only after reading the original text at the linked sources.
 
-脆弱性を修正したバージョンアップが発表されたとき、既存システムで攻撃が成立しうるか(緊急対応が必要か)を調べるには、「何を、どう確認すればいいか」が要ります。この手間を減らすため、公式のリリース情報の更新をきっかけに、確認項目と確認方法を手順書として自動で提示するツールです。対象は nginx、Apache httpd、PHP、Node.js です。
+## Purpose
 
-既存の脆弱性スキャナーは「該当バージョンかどうか」までしか出しません。このツールは、成立条件を自分の構成で確かめる手順を出す点で役割が異なります。
+When a release that fixes a vulnerability is announced, you need to know "what to check, and how" to find out whether an attack could work against your existing systems. This tool reduces that work: when an official release feed is updated, it automatically puts the checks and how to run them in front of you as a runbook. It covers nginx, Apache httpd, PHP and Node.js.
 
-- 根拠は公式情報のみ(ブログなどの二次情報は使いません)
-- ツールは緊急度を判定しません。判定基準を示し、判断は人が行います
-- 成立条件が読み取れない場合は、推測せず「要確認」と出します
+Existing vulnerability scanners only tell you whether a version is affected. This tool differs in what it gives you: steps to check, against your own setup, whether the conditions for an attack are met.
 
-詳しくは [docs/spec.md](docs/spec.md) を参照してください。
+- The only sources are official ones (no blogs or other secondary sources)
+- The tool does not rate urgency. It shows the criteria and leaves the judgment to a person
+- When the conditions for an attack cannot be read from the source, it says "needs review" instead of guessing
 
-## 開発
+See [docs/spec.md](docs/spec.md) for the details (the documents under `docs/` are written in Japanese).
+
+## Development
 
 ```
 python3 -m venv .venv
@@ -23,7 +25,7 @@ python3 -m venv .venv
 .venv/bin/ruff check . && .venv/bin/mypy --strict && .venv/bin/pytest
 ```
 
-依存の固定は pip-tools(`pip-compile`)で行い、`requirements.txt`(実行に必要なもの)と `requirements-dev.txt`(開発用を含む)に置いています。pip-tools は開発用の依存には含めず、固定を作り直すときだけ別に入れます。
+Dependencies are pinned with pip-tools (`pip-compile`) into `requirements.txt` (what running needs) and `requirements-dev.txt` (including development tools). pip-tools is not one of the development dependencies; install it separately only when you regenerate the pins.
 
 ```
 pip install pip-tools
@@ -31,104 +33,125 @@ pip-compile --generate-hashes --strip-extras -o requirements.txt pyproject.toml
 pip-compile --generate-hashes --strip-extras --extra dev -o requirements-dev.txt pyproject.toml
 ```
 
-## 使い方
+CI (`.github/workflows/ci.yml`) also checks the workflow files with actionlint, downloaded at a pinned version and checked against a pinned SHA-256 before it runs. To change the version, see section 10-3 of [docs/ci.md](docs/ci.md).
 
-GitHub Actions で動かします。リポジトリにこのツールを置き、シークレットを設定すると、公式のリリース情報を定期的に調べ、セキュリティ修正を含む新しいリリースが出たときだけ、確認手順書を GitHub の Issue として出します。実際に動かす最初の手順は [docs/first-run.md](docs/first-run.md) にあります(先にそれを読んでください)。
+## Usage
 
-### 仕組み
+It runs on GitHub Actions. Put this tool in a repository and set the secrets. It then checks the official release feeds on a schedule and, only when a new release that contains a security fix appears, publishes a checking runbook as a GitHub Issue. The first steps to run it for real are in [docs/first-run.md](docs/first-run.md) (read it first).
 
-1 回の定期実行の流れ:
+### How it works
 
-1. 4 製品(nginx・Apache httpd・PHP・Node.js)の公式情報を取り、処理済みの記録と比べて新着を出す(取得に失敗した製品は記録を変えず、次回もう一度取る)
-2. 新着のイベントごとに、Claude Code(`claude -p`)で手順書を作り、検証する(検証に落ちた手順書は Issue にしない)
-3. リリース 1 つにつき Issue を 1 つ作る。すでにあるアドバイザリの更新は、その Issue へのコメントで足す
-4. 通知(Slack・汎用 Webhook)を送る
-5. 失敗があれば、失敗用 Issue を 1 つだけ立てて(続く間は本文だけを書き換える)、実行を赤で終える
-6. 成功したイベントだけ、処理済みの記録を進める
+One scheduled run goes like this:
 
-道具を置いて**最初の実行**は、公開済みの分を記録するだけで、Issue も Claude の呼び出しも出しません。
+1. Fetch the official information for the 4 products (nginx, Apache httpd, PHP, Node.js) and compare it with the processed record to find what is new (a product whose fetch failed leaves the record unchanged and is fetched again next time)
+2. For each new event, build a runbook with Claude Code (`claude -p`) and validate it (a runbook that fails validation does not become an Issue)
+3. Create one Issue per release. An update to an advisory that already has an Issue is added as a comment on that Issue. If the content of an advisory changes after its Issue was made, that change is also added as a comment. When an old Issue is replaced by a new one and closed, the closed Issue gets a comment with the URL of the new one
+4. Send notices (Slack, generic webhook)
+5. If anything failed, open a single failures Issue (while the failure lasts, only its body is rewritten) and end the run red
+6. Advance the processed record only for the events that succeeded
 
-### 定期実行と手動実行
+The **first run** after you put the tool in place only records what is already published; it creates no Issue and does not call Claude.
 
-| 口 | workflow | 中身 |
+### Scheduled and manual runs
+
+| Entry | Workflow | What it runs |
 | --- | --- | --- |
-| 定期実行 | `.github/workflows/scheduled.yml`(既定は 6 時間おき・手動でも起動できる) | `python -m advisory_runbook run-scheduled --state-dir <記録のブランチの置き場> --out-dir <作業用> --lang ja` |
-| 手動実行 | `.github/workflows/manual.yml`(Actions の「Run workflow」) | `python -m advisory_runbook run-manual --product php --version 8.4.28 --out-dir <作業用>` |
+| Scheduled | `.github/workflows/scheduled.yml` (every 6 hours by default; can also be started by hand) | `python -m advisory_runbook run-scheduled --state-dir <record branch checkout> --out-dir <work dir> --lang ja` |
+| Manual | `.github/workflows/manual.yml` (Actions, "Run workflow") | `python -m advisory_runbook run-manual --product php --version 8.4.28 --out-dir <work dir>` |
 
-- 手動実行は、製品(nginx・apache・php・node のどれか)と版(`8.4.28` のような 3 つの数字)を指定して、そのリリースの手順書と Issue を作ります。導入時の動作確認と、取りこぼしの補完に使います。**処理済みの記録には触れません**。
-- 2 つの workflow は同時には走りません(同じ組で、走り中の物は止めず、次が待ちます)。
-- 配線と各段のファイルは [docs/scheduled.md](docs/scheduled.md)、終了コードの表もそこ(6 節)です。終了コード 8(失敗がある・続いている)で workflow を赤にし、GitHub の Actions の失敗の通知を最後の砦にします。
+- A manual run takes a product (one of nginx, apache, php, node) and a version (three numbers such as `8.4.28`) and makes the runbook and Issue for that release. Use it to check a new setup and to fill in a release that was missed. **It does not touch the processed record**.
+- The two workflows never run at the same time (they share one group; a running one is not stopped, the next one waits).
+- [docs/scheduled.md](docs/scheduled.md) describes the wiring and the files of each stage; the table of exit codes is there too (section 6). Exit code 8 (there are failures, or they continue) turns the workflow red, and GitHub's own Actions failure notice is the last line of defence.
 
-### 実行の頻度を変える
+### Changing how often it runs
 
-`.github/workflows/scheduled.yml` の `cron` の行を編集します(行の上に「ここを変えると頻度が変わる」と注記があります)。既定は `23 */6 * * *`(6 時間おき・UTC)です。公開リポジトリでは、60 日間リポジトリの動きが無いと定期実行が自動で無効になります。無効になったら Actions の画面で有効にし直してください。
+Edit the `cron` line in `.github/workflows/scheduled.yml` (a comment above the line says that changing it changes the frequency). The default is `23 */6 * * *` (every 6 hours, UTC). In a public repository, scheduled runs are disabled automatically after 60 days without repository activity. If that happens, enable the workflow again on the Actions page.
 
-### シークレットと変数
+### Secrets and variables
 
-リポジトリの Settings →「Secrets and variables」→ Actions で設定します。
+Set them under Settings → "Secrets and variables" → Actions in the repository.
 
-| 名 | 種別 | 要るか | 使い道 |
+| Name | Kind | Needed | Use |
 | --- | --- | --- | --- |
-| `CLAUDE_CODE_OAUTH_TOKEN` | シークレット | 認証は**どちらか 1 つ** | `claude setup-token` で作るトークン(1 年で切れる。サブスクリプションが要り、作った人の契約に結び付く) |
-| `ANTHROPIC_API_KEY` | シークレット | 同上 | API キー(API の課金になる) |
-| `SLACK_WEBHOOK_URL` | シークレット | 任意 | Slack の Incoming Webhook の URL |
-| `GENERIC_WEBHOOK_URL` | シークレット | 任意 | 汎用 Webhook の URL |
-| `GENERIC_WEBHOOK_SECRET` | シークレット | 任意 | あれば、本文の HMAC-SHA256 をヘッダーに付ける |
-| `ADVISORY_RUNBOOK_LANG` | 変数 | 任意(既定 `ja`) | 手順書・Issue・通知の言語(`ja` か `en`) |
+| `CLAUDE_CODE_OAUTH_TOKEN` | Secret | Authenticate with **exactly one** of the two | A token made with `claude setup-token` (expires after 1 year; needs a subscription and is tied to the contract of the person who made it) |
+| `ANTHROPIC_API_KEY` | Secret | Same | An API key (billed as API usage) |
+| `SLACK_WEBHOOK_URL` | Secret | Optional | URL of a Slack Incoming Webhook |
+| `GENERIC_WEBHOOK_URL` | Secret | Optional | URL of a generic webhook |
+| `GENERIC_WEBHOOK_SECRET` | Secret | Optional | If set, an HMAC-SHA256 of the body is added as a header |
+| `ADVISORY_RUNBOOK_LANG` | Variable | Optional (default `ja`) | Language of runbooks, Issues and notices (`ja` or `en`) |
 
-`GITHUB_TOKEN` は Actions が自動で渡します(設定は要りません)。権限は workflow が `issues: write` と、記録のブランチへの push に要る `contents: write`(手動実行は `contents: read`)だけを明記しています。詳しくは [docs/ci.md](docs/ci.md) の 10 節。
+`GITHUB_TOKEN` is passed by Actions automatically (nothing to set). The workflows state only the permissions they need: `issues: write`, and `contents: write` for pushing to the record branch (`contents: read` for the manual run). See section 10 of [docs/ci.md](docs/ci.md).
 
-- **認証は 1 つだけ。** `CLAUDE_CODE_OAUTH_TOKEN`・`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN`(workflow は設定しません)のうち 2 つ以上があると、黙って優先順位の上の物が勝って API の課金になりうるため、Claude を呼ばずに失敗(赤)にします。1 つも無いときも同じです(取得と検知は走り、失敗用 Issue に載ります)。
-- Bedrock・Vertex・Foundry で認証する場合の変数は、既定では Claude の子のプロセスに渡しません。渡す名の指定(`runbook/claude.py` の `ClaudeConfig.pass_env_names`)はコードにありますが、コマンドラインと workflow にはまだ口がありません。使うなら workflow とコードの変更が要ります。
-- 値はログにも Issue にも通知にも出しません。
+- **Use one authentication only.** If two or more of `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` (which the workflow does not set) are present, the one higher in the order of precedence would silently win and could turn into API billing, so the run fails (red) without calling Claude. The same happens when none is present (fetching and detection still run, and the failure shows in the failures Issue).
+- Variables for authenticating with Bedrock, Vertex or Foundry are not passed to the child process by default. The next section is where passing them will be described.
+- Values never appear in logs, Issues or notices.
 
-### Claude Code の版
+### Passing Bedrock and Vertex variables (to be added)
 
-workflow は Claude Code を `2.1.332` に固定して入れます(配布元の署名つきの manifest で署名と SHA256 を確かめてから入れ、`curl … | bash` は使いません)。更新するときは、`scheduled.yml` と `manual.yml` の `CLAUDE_CODE_VERSION` を変え、[docs/claude-invocation.md](docs/claude-invocation.md) の確認をやり直してください。
+### Claude Code version
 
-### 通知
+The workflows install Claude Code pinned to `2.1.332` (the signature and SHA-256 are checked against the signed manifest from the distributor before installing; `curl … | bash` is not used). To update, change `CLAUDE_CODE_VERSION` in `scheduled.yml` and `manual.yml`, and redo the checks in [docs/claude-invocation.md](docs/claude-invocation.md).
 
-通知は、Issue を作ったとき・更新のコメントを書いたとき・失敗用 Issue を作ったとき・失敗が 24 時間続いたときに、要約と Issue の URL だけを送ります(手順書の全文は送りません)。
+- **The built-in plugins allowed are tied to this version.** There is no official way to switch off the built-in plugins (`cc-plugin-*`). The tool allows only the 5 names seen in the start record of a real run on Claude Code 2.1.332, as exact matches (`cc-plugin-agents-md`, `cc-plugin-easel`, `cc-plugin-plugin-authoring`, `cc-plugin-privacy`, `cc-plugin-telemetry`), and the plugin's own. If any other plugin shows up in the start record, the result is not taken, the runbook counts as failed and no Issue is made. How many of the allowed ones appear can change from call to call; that is fine. **When you raise the Claude Code version, review this list**: take `claude plugin list` and `claude plugin details` and a real start record again (`BUILTIN_PLUGINS` in `src/advisory_runbook/runbook/claude.py`; section 11 of [docs/claude-invocation.md](docs/claude-invocation.md)).
+- When the start record passes the checks, one line with names only is written to the standard error output (`advisory_runbook: claude start record check passed: tools=… mcp_servers=<count> plugins=…`). It holds no values and no text of the conversation. How to read it is in [docs/first-run.md](docs/first-run.md).
 
-- Slack(`SLACK_WEBHOOK_URL`)と汎用 Webhook(`GENERIC_WEBHOOK_URL`)。送り先のシークレットが無ければ、何も送らず、失敗にもなりません。
-- **どの送り先も設定しないときは、メールは GitHub の Issue 通知で届きます**(リポジトリを Watch している人へ)。メールの送信は実装していません。
-- 通知の形と署名の計算、送り先の足し方は [docs/notify.md](docs/notify.md)。通知が失敗しても、処理済みの記録は進み、失敗は失敗用 Issue に載ります(再試行はしません)。
+### Notices
 
-### 記録のブランチ
+A notice is sent when an Issue is created, when an update comment is written, when a failures Issue is created and when a failure has lasted 24 hours. It carries only a summary and the Issue URL (never the full runbook).
 
-処理済みの記録(`state.json`)と失敗の記録(`failures.json`)は、既定のブランチではなく、専用のブランチ `advisory-runbook-state` にコミットします。workflow が既定のブランチへ書くと、手元のブランチと毎回分かれて push が通らなくなるためです。ブランチが無ければ、最初の実行が空の履歴から作ります。コミットは、記録が変わった回だけです。形は [docs/state.md](docs/state.md)。
+- Slack (`SLACK_WEBHOOK_URL`) and a generic webhook (`GENERIC_WEBHOOK_URL`). If the secret for a destination is missing, nothing is sent to it and that is not a failure.
+- **If you set no destination, email arrives through GitHub's own Issue notifications** (to people watching the repository). Sending email is not implemented.
+- [docs/notify.md](docs/notify.md) has the shape of a notice, how the signature is computed and how to add a destination. A notice that fails is not retried and does not hold back the processed record; the failure is listed in the failures Issue. If every notice about the failures Issue that a run sends to a destination arrives, that destination's failed-notice items are dropped from the record; the run in which a notice was lost is still red (section 8 of that document).
 
-### Issue と手順書
+### The record branch
 
-- Issue の題・ラベル(`advisory-runbook`・`product:<製品>`・`needs-review`・`unverified-command`・`advisory-update`)・見えない印・二重作成の防ぎ方・長い手順書の分け方は [docs/issue.md](docs/issue.md)。
-- 手順書の構成と、ルール集にないコマンドの「未検証のコマンド」の目印は [docs/runbook-markdown.md](docs/runbook-markdown.md)・[docs/rules-format.md](docs/rules-format.md)。
-- 本文に出る `@名前`・`#番号` などは、インラインコードで囲んで、メンションやリンクにならないようにします。囲みの中で本当に働かないかは、本物の GitHub で確かめる項目です([docs/first-run.md](docs/first-run.md))。
-- GitHub Enterprise Server では、環境変数 `GITHUB_API_URL` が `https://<host>/api/v3` の形になります(https だけ使えます)。
+The processed record (`state.json`) and the failure record (`failures.json`) are committed to a dedicated branch, `advisory-runbook-state`, not to the default branch. If a workflow wrote to the default branch, it would diverge from your local branch every time and the push would stop working. If the branch does not exist, the first run creates it from an empty history. A commit is made only in runs where the record changed. The format is in [docs/state.md](docs/state.md).
 
-### 失敗が出たとき
+### Issues and runbooks
 
-- 失敗用 Issue(ラベル `advisory-runbook-failure`)は開いている物が 1 つだけです。直ると「回復した」とコメントして閉じます。
-- 同じイベントの手順書の生成が 3 回続けて失敗すると、Claude を呼ばず、失敗用 Issue に「要人手」として載せます。解き方は [docs/first-run.md](docs/first-run.md) の「要人手の解き方」。
-- 見る所と、報告の前に集める物は [docs/first-run.md](docs/first-run.md) の「失敗したとき」。
+- The title, the labels (`advisory-runbook`, `product:<product>`, `needs-review`, `unverified-command`, `advisory-update`), the invisible markers, how a duplicate is prevented and how a long runbook is split are in [docs/issue.md](docs/issue.md).
+- The structure of a runbook, and the "unverified command" mark for commands that are not in the rule files, are in [docs/runbook-markdown.md](docs/runbook-markdown.md) and [docs/rules-format.md](docs/rules-format.md).
+- Anything in the body that looks like `@name` or `#number` is wrapped in inline code so that it does not become a mention or a link. Whether the wrapping really keeps them inert is one of the items to check on real GitHub ([docs/first-run.md](docs/first-run.md)).
+- On GitHub Enterprise Server, the environment variable `GITHUB_API_URL` takes the form `https://<host>/api/v3` (only https is accepted).
 
-### 資料の一覧
+### When something fails
 
-| 資料 | 内容 |
+- The failures Issue (label `advisory-runbook-failure`) is open at most once at a time. When the cause is fixed, the tool comments "recovered" and closes it.
+- If generating the runbook for the same event fails 3 times in a row, Claude is not called any more and the event is listed in the failures Issue as needing manual work. How to clear it is in "How to clear a stuck event" (要人手の解き方) in [docs/first-run.md](docs/first-run.md).
+- Where to look, and what to collect before reporting, is in "When it fails" (失敗したとき) in [docs/first-run.md](docs/first-run.md).
+
+### Documents
+
+| Document | Content |
 | --- | --- |
-| [docs/spec.md](docs/spec.md) | 仕様 |
-| [docs/first-run.md](docs/first-run.md) | 初回の確かめの手順(管理者が手で行う) |
-| [docs/ci.md](docs/ci.md) | GitHub Actions・認証・REST・Slack の公式の確かめと、workflow の決め |
-| [docs/scheduled.md](docs/scheduled.md) | 定期実行・手動実行の配線と終了コード |
-| [docs/state.md](docs/state.md) | 処理済みの記録・失敗の記録・新着の検知 |
-| [docs/issue.md](docs/issue.md) | Issue の作り方 |
-| [docs/notify.md](docs/notify.md) | 通知(Slack・汎用 Webhook) |
-| [docs/sources.md](docs/sources.md) | 公式情報の取得元の確かめ |
-| [docs/claude-invocation.md](docs/claude-invocation.md) | `claude -p` の呼び方と検査 |
+| [docs/spec.md](docs/spec.md) | Specification |
+| [docs/first-run.md](docs/first-run.md) | Steps for the first real check (done by hand by the administrator) |
+| [docs/ci.md](docs/ci.md) | Official checks of GitHub Actions, authentication, REST and Slack, and the decisions for the workflows |
+| [docs/scheduled.md](docs/scheduled.md) | Wiring of the scheduled and manual runs, and the exit codes |
+| [docs/state.md](docs/state.md) | The processed record, the failure record and detection of new events |
+| [docs/issue.md](docs/issue.md) | How Issues are made |
+| [docs/notify.md](docs/notify.md) | Notices (Slack, generic webhook) |
+| [docs/sources.md](docs/sources.md) | Checks of where the official information comes from |
+| [docs/claude-invocation.md](docs/claude-invocation.md) | How `claude -p` is called and checked, including the built-in plugins |
+| [docs/variance.md](docs/variance.md) | Measuring how much the runbook varies between runs of the same input |
+| [docs/judgment-tests.md](docs/judgment-tests.md) | Judgment tests in Docker containers (run by hand; not run in CI) |
+| [docs/release-checklist.md](docs/release-checklist.md) | Items the administrator checks before switching the repository to public |
 
-## 利用者への注意(公開範囲)
+### Tools for maintainers
 
-利用者には非公開リポジトリでの運用を推奨します。その理由は #04 で足します。
+- `python -m tools.history_scan --repo . --words-file <list of words kept outside the repository> [-o <output>]` scans every commit of the history for words, absolute paths, email addresses and shapes of secrets. Exit code 0 means nothing was found. Keep the word list outside the repository, because the list itself would match the scan.
+- `tools/variance.py` and `tools/variance_run.py` count and run the repeated runs; see [docs/variance.md](docs/variance.md).
 
-## ライセンス
+## Notes for users (visibility)
 
-MIT([LICENSE](LICENSE))
+We recommend running this tool in a **private** repository. The Issues it creates show which products you use and which vulnerabilities you are dealing with: the title names the product and the release, and the runbook in the body describes the checks for the advisory. In a public repository anyone can read them. This repository is open source; this note is about the repository where you run the tool.
+
+## Security
+
+To report a vulnerability in this tool itself, follow [SECURITY.md](SECURITY.md) (GitHub's private vulnerability reporting).
+
+## License
+
+MIT ([LICENSE](LICENSE))
+
+The English wording of the disclaimer at the top is a translation made by this project; the fixed original is the Japanese text in [README.ja.md](README.ja.md).
