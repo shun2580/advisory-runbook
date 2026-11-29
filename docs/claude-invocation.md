@@ -45,6 +45,7 @@
 | 5 | CI の認証の環境変数(名前のみ) | 確かめた | `CLAUDE_CODE_OAUTH_TOKEN`・`ANTHROPIC_API_KEY` ほか。優先順位は 5 節 |
 | 6a | 手元の利用者の設定が入り込むか | 確かめた(一部**実機が要る**) | 既定では入り込む(公式の文言あり)。防ぎ方は 6 節。防いだ結果は実機で `system/init` を見て確かめる |
 | 6c | hooks が走るか | 確かめた事と**実機が要る**事に分ける | 確かめた: `--restricted` は user・project・local の設定ファイルを無視する `[help]`。実機に回す: インストール済みのプラグイン(この開発機には `~/.claude/plugins/` がある)の hooks が止まるかは文書に無い。`--include-hook-events` を付け、`hook_started` などが 1 つも出ぬことを見る(8 節 k) |
+| 6d | 組み込みのプラグイン(`cc-plugin-*`)を外す正式な方法 | **方法が無い** | 非対話で、設定を書き換えずに外す方法は公式に無い(`/plugin` の Disable は利用者の設定を書く対話の操作・`--bare`・`--safe-mode` は組み込みを止めない)。許す名の一覧で検査する(11 節) |
 | 6b | `--bare` で防げるか | 確かめた | **使えない**。`--bare` はサブスクリプションのログインも `CLAUDE_CODE_OAUTH_TOKEN` も読まず、API キー(または `apiKeyHelper`)だけで認証する |
 | 7 | 入れ子(Claude Code の中から `claude` を呼ぶ) | 確かめた(一部**実機が要る**) | 親は子の環境に `CLAUDECODE=1` などを残す。入れ子を拒むという記述は無い。環境を絞って呼ぶ(7 節) |
 
@@ -246,7 +247,7 @@ claude -p "<プロンプト>" \
 | d | MCP サーバー(ユーザーの `memory`・claude.ai の接続)が 0 個 | `system/init` の `mcp_servers` |
 | e | `--json-schema` と `stream-json` の併用で `structured_output` が出る(3d) | 最後の `result` メッセージ |
 | f | 道具の使用が `assistant` / `user` のメッセージに出て、一覧にできる(3c) | メッセージの `tool_use` / `tool_result` |
-| g | ユーザーの CLAUDE.md・自動メモリ・個人のスキル・**インストール済みのプラグイン**(`~/.claude/plugins/`)が入り込まない(6 節) | `system/init` の `plugins`(自分のプラグインだけか)・`skills` と出力 |
+| g | ユーザーの CLAUDE.md・自動メモリ・個人のスキル・**インストール済みのプラグイン**(`~/.claude/plugins/`)が入り込まない(6 節) | `system/init` の `plugins`(自分のプラグインと、許す組み込みの名(11 節)だけか)・`skills` と出力 |
 | h | 親の環境変数の有無で挙動が変わらない(7 節) | 同じ引数で `env -i` の有無を比べる(実行が増えるため、実施するかは別に決める) |
 | i | 上限(`--max-turns` など)に達したときの `result` の種類・終了コード(4c) | 意図的に小さな値を渡した実行(実行が増える) |
 | j | `--max-turns` が受け付けられること(`system/init` まで進むこと) | 手元の 2.1.332 の `--help` に無い。部品は使わぬので本物の 1 回では見ない。使うことにするなら、先に 1 回の実行で `system/init` まで進むことを確かめる |
@@ -324,7 +325,7 @@ claude -p <プロンプト> --restricted --tools=Read
 | --- | --- |
 | `system/init` の `tools` | 許した集合(`ClaudeConfig.tools`、呼ぶ側が明示した `extra_allowed_tools`、スキーマを渡したときに限り `StructuredOutput` 1 つ)の部分集合でない・一覧が無い |
 | `system/init` の `mcp_servers` | 空でない・欄が無い |
-| `system/init` の `plugins` | 自分のプラグイン(名前が一致、または `名前@…`)が無い |
+| `system/init` の `plugins` | 自分のプラグイン(名前が一致、または `名前@…`)が無い。**自分のプラグインでも、許す組み込みの名(`BUILTIN_PLUGINS`。字のとおりの完全一致)でもない要素が 1 つでもある**。`source` の欄があって `<名>@builtin` と合わぬ・名の無い要素も失敗(11 節) |
 | `system/init` の `plugin_errors` | 空でない |
 | 会話の `tool_use`(`assistant`・`user`・`stream_event` のどれでも、サブの会話も含む) | 許していない道具が 1 つでもある(許す集合は `system/init` の `tools` と同じ) |
 | `permission_denials`(最後の `result`)・`permission_denied` メッセージ | 1 つでもある |
@@ -334,7 +335,7 @@ claude -p <プロンプト> --restricted --tools=Read
 - **`StructuredOutput`**: `--json-schema` を渡すと Claude Code が結果を返すための道具 `StructuredOutput` を自分で足し、`system/init` の `tools` に載り、`tool_use` にもこの名で出る(出典と字は 1 節 3e)。そこで、スキーマを渡したとき(`run_claude` は常に渡す)に限り、この名 **1 つだけ**を `tools` と `tool_use` で許す。名は字のとおりの完全一致で、前方一致などでは広げない(`StructuredOutputX`・大文字小文字違いは失敗)。スキーマを渡さずに出れば失敗(`evaluate_run`・`evaluate_stream` の `json_schema_given` が偽のとき)。`--tools` には入れず、`READ_ONLY_TOOLS` にも混ぜない。ほかの名は従来どおり失敗。
 - 上の頁は SDK の設定の物で、コマンドの `--json-schema` が同じ名の道具を足すかは本物でしか確かめられない(8 節 m)。足さずに出なければ、それは何も許さぬだけで検査は緩まない。
 - ほかに、実機の `system/init` がホスト自身の道具を `tools` に出す場合は、それが許した集合に無いので失敗になる。実機の記録でその名前を確かめたうえで、`extra_allowed_tools` に足す(確かめる前に足さない)。
-- `plugins` に自分以外のプラグインがあっても、それだけでは失敗にしない(組み込みのプラグインが出る可能性があるため)。その hooks は hook のイベントの検査で、その道具は `tools`・`tool_use` の検査で捕える。実機の記録で一覧を見て、必要なら厳しくする。
+- `plugins` は、自分のプラグインと許す組み込みの名(11 節。Claude Code 2.1.332 の本物の記録に載った 5 つ)だけを通す。それ以外の名が出たら結果を採らず失敗にする。載る組み込みの数は回で変わるので、数は問わない。組み込みの hooks は hook のイベントの検査で、道具は `tools`・`tool_use` の検査で、引き続き捕える。
 
 ### 失敗の種類(すべて理由 1 行・再試行しない)
 
@@ -347,6 +348,102 @@ claude -p <プロンプト> --restricted --tools=Read
 - `<名前>.json`: 日時・`claude --version`(`--version` だけは別に 1 回呼ぶ。取れなければ `unknown (…)` と書き、失敗にはしない)・作業フォルダ・引数(プロンプトを含む)・環境変数の名前・終了コード(時間切れは `null`)・時間切れか・所要秒・失敗の理由・stream の行数。
 - `<名前>.stream.jsonl`: 標準出力の全行。
 - `<名前>.stderr.txt`: 標準エラー出力。
+
+## 11. 組み込みのプラグイン(`cc-plugin-*`)の扱い
+
+本物の記録(`system/init` の `plugins`)には、自分のプラグインのほかに、Claude Code に組み込みのプラグイン(`cc-plugin-*`)が載り、回によって数が違った。これを外す方法があるか・何を持つか・どう扱うかを、実物と公式ドキュメントで確かめた記録。**推測では書いていない**。分からぬ物は「分からぬ」と書いた。
+
+- 確かめた日時: 2026-11-30 00:49〜01:00(JST。コマンドの時刻は `date` で取った)
+- Claude Code の版: `2.1.332 (Claude Code)`(`claude --version`)
+- 実行したコマンド(**プロンプトを渡す本物の `claude -p` は一度も実行していない**。モデルを呼ばない物だけ): `claude --version`、`claude --help`、`claude plugin --help`、`claude plugin list`、`claude plugin list --json`、`claude plugin details <名>`(6 つとも)、空の置き場(`CLAUDE_CONFIG_DIR` を作業用の空の場所に向けた)での `claude plugin list --json` と `claude --settings '<JSON>' plugin list --json`。**入れる・外す・設定を変える操作は一度もしていない**(`claude plugin disable` も走らせていない)。
+- 照らした本物の記録: `~/projects/advisory-runbook-trials/live-20261127/run1`・`run2` の `record/nginx-1.30.3.stream.jsonl` の `system/init`(読むだけ)。
+- 出典(公式のみ。2026-11-30 に取得。取得時に旧い URL は次へ転送された: `plugins-reference` → `plugins/manifest-reference`、`plugins` → `plugins/overview`):
+  - <https://code.claude.com/docs/en/plugins/mods/overview.md> の節 "Mods built into Claude Code"(`[doc:mods]`)
+  - <https://code.claude.com/docs/en/settings-reference.md> の `enabledPlugins`・`pluginConfigs`(`[doc:settings-reference]`)
+  - <https://code.claude.com/docs/en/plugins/cli-reference.md>(`[doc:plugins/cli-reference]`)
+  - <https://code.claude.com/docs/en/plugins/manifest-reference.md>(`[doc:manifest]`)
+  - <https://code.claude.com/docs/en/cli-reference.md>(`[doc:cli-reference]`)
+  - <https://code.claude.com/docs/en/env-vars.md>(`[doc:env-vars]`)
+
+### 11.1 組み込みを外す正式な方法(T0 の 1)
+
+**結論: 無い。** 非対話で、利用者の設定を書き換えず、組み込みのプラグインを外せる方法は、公式に書かれていない。
+
+| 候補 | 公式の記述 | 使えるか |
+| --- | --- | --- |
+| `/plugin` の Installed タブで Disable | 「組み込みは更新も削除もできない」「その 1 つを止めるには `/plugin` で Disable」`[doc:mods]`。`/plugin` や `claude plugin enable` は `enabledPlugins` の鍵を**設定ファイルに書く**`[doc:settings-reference]` | **不可**。対話の画面で、利用者自身の設定を書き換える。しかも `--restricted` は user・project・local の設定ファイルを無視する `[help]` ので、子の実行には効かない |
+| `claude plugin disable <名>@builtin` | 組み込みの id が disable で外せるとは書かれていない。組み込みの id についての記述は「見つからぬときの文面」だけ。さらに文書は「組み込みは `claude plugin list` に出ない」と書くが、手元の 2.1.332 では**出る**(6 件。文書と版が合わぬ)`[doc:plugins/cli-reference]` | **不可**。設定を書き換える操作ゆえ、確かめのためにも走らせていない |
+| `--settings '{"enabledPlugins":{"cc-plugin-…@builtin":false}}'` | `enabledPlugins` は「どの設定の場所でも」書ける `[doc:settings-reference]`。`--restricted` でも `--settings` は効く `[help]`。ただし**組み込みに効くとは書かれていない** | **採らない**。`[観測]` 空の置き場で `claude --settings '{"enabledPlugins":{"cc-plugin-telemetry@builtin":false}}' plugin list --json` は telemetry を `enabled: false` と表示した(一覧の表示だけ。`-p` の `system/init` の `plugins` から消えるかは本物でしか分からぬ)。採らぬ訳は下の注 |
+| `--bare`・`--safe-mode`・`disableAllHooks` | 「`disableAllHooks`・`--bare`・`--safe-mode` は組み込みを止めない」`[doc:mods]`。`--safe-mode` の説明にも「組み込みの道具とプラグインは通常どおり」とある `[help]` | 効かない |
+| 機能ごとの止め方 | `cc-plugin-telemetry`: 解析を `DISABLE_TELEMETRY` などで止める。`cc-plugin-agents-md`: `instructionFiles` の設定。`cc-plugin-easel`: `/config` の Auto charts `[doc:mods][doc:settings-reference]` | プラグインの**載り方は変わらぬ**(機能を止めるだけ) |
+| `cc-plugin-sec-default` | 「外せない。管理者が管理設定で順序を決める」`[doc:mods]` | 不可(この開発機の `claude plugin list` には出ない) |
+
+注: `--settings` で外す形を採らぬ訳(公式の保証が無いこと以外に)。(1) **外す名を引数に列挙する形**になり、列挙に無い新しい組み込みは素通りする。許す名の一覧なら、新しい名は失敗になる(取りこぼさぬ側)。(2) `cc-plugin-privacy` は「サインイン中のアカウントのメールアドレスを、クライアントの身元として送る呼び出しを拒む」守りで、外すと守りが減る `[手元の plugin details の説明]`。(3) 自分のプラグインとの両立(`--plugin-dir` の読み込みは `advisory-runbook@inline` として別に載る `[観測]`)には問題が無いが、外す側の保証が無い以上、検査(実行後に `plugins` を見る)は要る。
+
+`--restricted` との関係: `--restricted` は組み込みを外さない。本物の 2 回は `--restricted` 付きで、組み込みが載った `[観測]`。`--restricted` が無視するのは user・project・local の**設定ファイル**で、組み込みを外す働きは無い。
+
+### 11.2 手元の一覧と回ごとの数(T0 の 2)
+
+`claude plugin list`(2.1.332・この開発機):
+
+| 名 | 状態 | 備考 |
+| --- | --- | --- |
+| `cc-plugin-agents-md@builtin` | 有効 | |
+| `cc-plugin-easel@builtin` | 有効 | |
+| `cc-plugin-plugin-authoring@builtin` | 有効 | |
+| `cc-plugin-privacy@builtin` | 有効 | |
+| `cc-plugin-telemetry@builtin` | 有効 | |
+| `cc-plugin-you-should-know@builtin` | **無効** | 文書: 「自分で有効にするまで切れている」`[doc:mods]` |
+
+6 件とも `scope: user`・`version: unknown`(`claude plugin list --json`)。
+
+本物の記録の `system/init` の `plugins`(自分の `advisory-runbook`(`source: advisory-runbook@inline`・`version: 0.1.0`)を除く):
+
+| 回 | 載った組み込み | 数 |
+| --- | --- | --- |
+| run1 | agents-md・telemetry・privacy・plugin-authoring・easel | 5 |
+| run2 | agents-md・telemetry・privacy・plugin-authoring | 4 |
+
+- 各要素は `name`(例 `cc-plugin-privacy`)・`path`(`builtin`)・`source`(`cc-plugin-privacy@builtin`)を持つ。自分のプラグインだけ `version` を持つ。
+- `cc-plugin-you-should-know` は 2 回とも載らなかった。文書にある `cc-plugin-diff`(対話の端末だけ)・`cc-plugin-sec-default`(管理者の設定の守り)も、記録にも手元の一覧にも出ない。
+- `[観測]` 空の置き場(`CLAUDE_CONFIG_DIR` を空の場所に向けた)では、`plugin list --json` は agents-md・plugin-authoring・privacy・telemetry の **4 件**だった(easel も you-should-know も出ない)。
+
+**回ごとに数が変わる訳は、公式に書かれていない。** 文書が述べるのは次だけ。
+- easel は「要件を満たすセッションで有効」。要件は「claude.ai のサブスクリプション」「Claude Code 2.1.321 以降」「macOS または WSL 以外の Linux」を**含む**(全部とは書かれていない)`[doc:mods]`。この開発機は WSL2(`uname -r` が `microsoft-standard-WSL2`)で、それでも run1 に載ったので、この文面だけでは run1 と run2 の差を説明できない。
+- plugin-authoring は「Anthropic が、インストールした mod を遠隔で止めていない限り」有効(表の「どこで有効か」の欄の字)`[doc:mods]`。
+- Claude Code には feature flag を取得する仕組みがある `[doc:env-vars]` が、組み込みの載り方とそれを結ぶ記述は無い。
+
+→ 載る数は**回で変わりうるもの**として扱う。数を固定しない。
+
+### 11.3 各組み込みが持つ物(T0 の 3)
+
+`claude plugin details <名>` の「Component inventory」(手元・2.1.332):
+
+| 名 | 説明(`details` の Description の訳) | Skills | Agents | Hooks | MCP | LSP |
+| --- | --- | --- | --- | --- | --- | --- |
+| `cc-plugin-agents-md` | `AGENTS.md` をプロジェクトの指示として読む(既定は `CLAUDE.md` が無い所で) | 0 | 0 | 0 | 0 | 0 |
+| `cc-plugin-easel` | 対話の画面にグラフを描く。Claude 向けのグラフの道具と、時系列の MCP の結果への自動のグラフ | 0 | 0 | 0 | 0 | 0 |
+| `cc-plugin-plugin-authoring` | プラグインの書き方を Claude に教える | **1**(`plugin-authoring`) | 0 | 0 | 0 | 0 |
+| `cc-plugin-privacy` | サインイン中のアカウントのメールアドレスを、クライアントの身元として送る呼び出しを拒む | 0 | 0 | 0 | 0 | 0 |
+| `cc-plugin-telemetry` | プラグインの解析イベントを、ファーストパーティの行としてまとめて送る | 0 | 0 | 0 | 0 | 0 |
+| `cc-plugin-you-should-know` | 長い作業の間、脇の agent が見落としうる事を入力欄の上に出す | 0 | 0 | 0 | 0 | 0 |
+
+6 件とも常時の費用は `~0 tok`。`plugin-authoring` のスキルだけが `on-invoke < 20 tok`。本物の記録の `system/init` の `skills` に `plugin-authoring` が載っているのは、これと合う。
+
+**分からぬ物:**
+- 上の表の Hooks・Agents・MCP は、**組み込みの「mod」(JavaScript の関数で書く hooks 部)を数えていない**。`details` の一覧が数えるのは skills・agents・hooks・MCP・LSP で、mod の部分は別 `[doc:mods]`。agents-md・telemetry・easel・privacy・you-should-know は mod を持つはずだが、**何を実際にするかは、説明の 1 行以外には分からぬ**。公式にソースが公開されていると書かれているのは agents-md・diff・sec-default・telemetry だけ `[doc:mods]` で、その中身は読んでいない。privacy・easel・you-should-know のソースの所在は文書に無い。
+- easel が「Claude 向けのグラフの道具」を足すのに、本物の記録の `system/init` の `tools` は `Read` と `StructuredOutput` だけだった。`--tools=Read` が絞ったためと思われるが、文書にそう書かれてはいない。
+- telemetry が解析を送る先と中身は、文書の説明(Claude Code と組み込みの mod が記録する解析を送る。`DISABLE_TELEMETRY` などで止まる)以上には分からぬ。この部品は `DISABLE_TELEMETRY` を子に渡していない(渡す/渡さぬの判断は、この確かめの範囲外)。
+
+### 11.4 採った扱い(T1)
+
+**外す正式な方法が無い**(11.1)ので、**許す名の一覧**を持ち、一覧に無いプラグインが `system/init` の `plugins` に出たら、結果を採らず失敗にする。
+
+- 一覧(`runbook/claude.py` の `BUILTIN_PLUGINS`。名は字のとおりの完全一致): `cc-plugin-agents-md`・`cc-plugin-easel`・`cc-plugin-plugin-authoring`・`cc-plugin-privacy`・`cc-plugin-telemetry`。**本物の記録の `plugins` に載った 5 つ**である。
+- 載せぬ物: `cc-plugin-you-should-know`(手元で無効・文書は「切れている」・本物の 2 回に載らず。載れば新しい agent が動くことになるので失敗にする)・`cc-plugin-diff`・`cc-plugin-sec-default`(載った記録が無い)。載った記録を見てから足す。
+- **この一覧は Claude Code 2.1.332 に結び付く。版を上げるときに見直す**(11.2 の `claude plugin list`・`plugin details` と本物の `system/init` を取り直し、増えた名の持ち物を 11.3 のように確かめてから足す)。版が上がって組み込みの名が増えれば、実行は失敗するので、見直しは強いられる。名が同じまま中身が変わる場合は、この検査では捕らえられない(hooks・道具・MCP は、10 節の別の検査が捕らえる)。
+- 数は問わない。5 つ載っても 4 つでも、許す名だけなら通る(11.2)。
+- 照らし方: 各要素の `name` が一覧に**完全一致**する(前方一致・大文字小文字違いは失敗)。`source` の欄があれば `<name>@builtin` と一致する。自分のプラグインは従来どおり(`名前` または `名前@…`)。名の無い要素・文字列でも辞書でもない要素は失敗。
 
 ## 出典
 
@@ -367,5 +464,6 @@ claude -p <プロンプト> --restricted --tools=Read
 - <https://code.claude.com/docs/en/skills>(`[doc:skills]`)
 - <https://code.claude.com/docs/en/agent-sdk/structured-outputs>(`StructuredOutput` の道具。1 節 3e)
 - <https://code.claude.com/docs/en/github-actions>
+- 11 節(2026-11-30 に取得): <https://code.claude.com/docs/en/plugins/mods/overview.md>・<https://code.claude.com/docs/en/plugins/manifest-reference.md>・<https://code.claude.com/docs/en/plugins/cli-reference.md>・<https://code.claude.com/docs/en/settings-reference.md>・<https://code.claude.com/docs/en/cli-reference.md>・<https://code.claude.com/docs/en/env-vars.md>。1 節〜10 節の出典のうち、`plugins-reference` は `plugins/manifest-reference` へ、`plugins` は `plugins/overview` へ転送されるようになった。
 
 手元の `--help`(版 2.1.332): `claude --help`・`claude plugin --help`・`claude plugin validate --help`・`claude mcp --help`・`claude auth --help`・`claude setup-token --help`。

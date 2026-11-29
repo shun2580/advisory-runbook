@@ -12,6 +12,13 @@ What it does, like the real one as far as the tool can see:
   environment variables, its working directory and what is in it, ``input.json`` and the evidence
   files, the rule files it was allowed to read through ``--add-dir`` -- and appends one JSON line
   of it to ``calls.jsonl`` next to itself (so a test can check what the caller really did).
+* Its ``system/init`` has the shape of a real one (Claude Code 2.1.332, two real runs): our plugin
+  with ``name``, ``path``, ``source`` and ``version``, and built-in plugins (``cc-plugin-*``,
+  ``path`` ``builtin``, ``source`` ``<name>@builtin``). **How many built-in plugins there are
+  changes from call to call**, as it did in the real runs: ``cc-plugin-easel`` is listed on every
+  other call (the 1st, 3rd, ...) and left out on the others. The stream also carries the message
+  types a real run has and the tool does not read (``system/thinking_tokens`` and
+  ``rate_limit_event``; the numbers in them are made up).
 * It then plays the case ``scenario.json`` names for this call: the case of
   ``"<product> <version>"`` from ``input.json``, or the ``default`` case. A case answers like an
   honest skill (a valid document for every CVE it was handed, quoted from the evidence files) and
@@ -25,6 +32,9 @@ A case is a dict; every key is optional::
     {"mutations": [{"op": "drop_cve", "index": 0}],   # see ``_mutate``
      "literal": {...},            # the structured output as it is (no honest document)
      "init": {...},               # merged into the system/init message
+     "builtin_plugins": ["cc-plugin-x"],   # the built-in plugins listed in system/init
+     "plugins_extra": [{...}],    # more entries added to ``plugins`` of system/init
+     "no_noise": False,           # leave out the thinking_tokens / rate_limit_event messages
      "extra_events": [{...}],     # stream messages added before the result
      "result": {...},             # merged into the result message
      "result_drop": ["structured_output"],   # keys removed from the result message
@@ -49,6 +59,15 @@ PLUGIN_NAME = "advisory-runbook"
 #: What ``inputs.py`` puts between two texts of one CVE in its evidence file.
 TEXT_SEPARATOR = "\n\n----\n\n"
 VERSION_LINE = "9.9.9 (Claude Code, fake)"
+#: The built-in plugins of a real ``system/init`` (2.1.332) that are always there, and the one
+#: that came and went.
+STABLE_BUILTIN_PLUGINS = (
+    "cc-plugin-agents-md",
+    "cc-plugin-telemetry",
+    "cc-plugin-privacy",
+    "cc-plugin-plugin-authoring",
+)
+VARYING_BUILTIN_PLUGIN = "cc-plugin-easel"
 
 Entry = dict[str, Any]
 
@@ -218,22 +237,76 @@ def _tool_result(number: int, text: str) -> Entry:
     return {"type": "tool_result", "tool_use_id": f"toolu_{number}", "content": text}
 
 
-def _stream(case: Entry, document: Entry, plugin_dir: str, references: str | None) -> str:
+def _builtin_names(case: Entry, call_number: int) -> list[str]:
+    """The built-in plugins this call lists: the case's own list, or the real run's habit."""
+    if "builtin_plugins" in case:
+        return [str(n) for n in case["builtin_plugins"]]
+    names = list(STABLE_BUILTIN_PLUGINS)
+    if call_number % 2 == 0:  # the 1st, 3rd, ... call: easel is there; the others: it is not
+        names.append(VARYING_BUILTIN_PLUGIN)
+    return names
+
+
+def _plugins(case: Entry, plugin_dir: str, call_number: int) -> list[Entry]:
+    own: Entry = {
+        "name": PLUGIN_NAME,
+        "path": plugin_dir,
+        "source": f"{PLUGIN_NAME}@inline",
+        "version": "0.1.0",
+    }
+    builtin = [
+        {"name": n, "path": "builtin", "source": f"{n}@builtin"}
+        for n in _builtin_names(case, call_number)
+    ]
+    return [own, *builtin, *case.get("plugins_extra", [])]
+
+
+def _noise(kind: str, number: int) -> Entry:
+    """Messages a real run has and the tool does not read (made-up numbers, real shapes)."""
+    if kind == "thinking":
+        return {
+            "type": "system",
+            "subtype": "thinking_tokens",
+            "estimated_tokens": number,
+            "estimated_tokens_delta": number,
+            "session_id": "fake-session",
+            "uuid": f"fake-uuid-{number}",
+        }
+    return {
+        "type": "rate_limit_event",
+        "rate_limit_info": {
+            "status": "allowed",
+            "rateLimitType": "five_hour",
+            "isUsingOverage": False,
+            "unifiedWindows": {"five_hour": {"utilization": 0.0, "status": "allowed"}},
+        },
+        "uuid": "fake-uuid-rate",
+        "session_id": "fake-session",
+    }
+
+
+def _stream(
+    case: Entry, document: Entry, plugin_dir: str, references: str | None, call_number: int
+) -> str:
     init: Entry = {
         "type": "system",
         "subtype": "init",
         "session_id": "fake-session",
         "tools": ["Read", "StructuredOutput"],
         "mcp_servers": [],
-        "plugins": [{"name": PLUGIN_NAME, "path": plugin_dir}],
+        "plugins": _plugins(case, plugin_dir, call_number),
         "plugin_errors": [],
     }
     init.update(case.get("init", {}))
-    events: list[Entry] = [
-        init,
-        _assistant(_tool_use(1, "Read", {"file_path": "input.json"})),
-        _user(_tool_result(1, "{...}")),
-    ]
+    noisy = not case.get("no_noise", False)
+    events: list[Entry] = [init]
+    if noisy:
+        events.append(_noise("thinking", 8))
+    events.append(_assistant(_tool_use(1, "Read", {"file_path": "input.json"})))
+    events.append(_user(_tool_result(1, "{...}")))
+    if noisy:
+        events.append(_noise("rate", 0))
+        events.append(_noise("thinking", 12))
     if references is not None:
         events.append(_assistant(_tool_use(2, "Read", {"file_path": f"{references}/access.md"})))
         events.append(_user(_tool_result(2, "...")))
@@ -281,6 +354,8 @@ def main(argv: list[str]) -> int:
         for path in sorted((workdir / "evidence").glob("*.txt"))
     }
     document = _document(case, handed, workdir, references)
+    log_path = HERE / "calls.jsonl"
+    call_number = len(log_path.read_text(encoding="utf-8").splitlines()) if log_path.exists() else 0
     record: Entry = {
         "argv": argv,
         "env_names": sorted(os.environ),
@@ -295,9 +370,11 @@ def main(argv: list[str]) -> int:
             else None
         ),
         "case_key": key,
+        "call_number": call_number,
+        "plugins_sent": _plugins(case, plugin_dir, call_number),
         "output_sent": document,
     }
-    with (HERE / "calls.jsonl").open("a", encoding="utf-8") as log:
+    with log_path.open("a", encoding="utf-8") as log:
         log.write(json.dumps(record, ensure_ascii=False) + "\n")
 
     sleep = float(case.get("sleep", 0))
@@ -306,7 +383,7 @@ def main(argv: list[str]) -> int:
     if "raw_stdout" in case:
         sys.stdout.write(str(case["raw_stdout"]))
     else:
-        sys.stdout.write(_stream(case, document, plugin_dir, add_dir))
+        sys.stdout.write(_stream(case, document, plugin_dir, add_dir, call_number))
     sys.stdout.flush()
     sys.stderr.write(str(case.get("stderr", "")))
     return int(case.get("exit_code", 0))

@@ -21,7 +21,9 @@ Short version:
 
   - ``system/init``: ``tools`` is a subset of the tools that were allowed (plus
     ``STRUCTURED_OUTPUT_TOOL`` when a JSON Schema is handed over, see below), ``mcp_servers`` is
-    empty, our plugin is in ``plugins``, there is no ``plugin_errors``;
+    empty, our plugin is in ``plugins`` and **every** entry of ``plugins`` is either our plugin
+    or one of the built-in plugins in ``BUILTIN_PLUGINS`` (see below), there is no
+    ``plugin_errors``;
   - no ``tool_use`` of a tool that was not allowed, anywhere in the conversation;
   - no ``permission_denials`` and no ``permission_denied`` message (a trace of an attempt to
     use something that was not allowed);
@@ -57,6 +59,15 @@ any other name is refused. It is **not** put in ``--tools`` and not in ``READ_ON
 That page describes the Agent SDK options ``outputFormat`` / ``output_format``; it does not say
 that the command line's ``--json-schema`` works the same way. A real run has to show it
 (``docs/claude-invocation.md`` section 8, row m).
+
+The built-in plugins
+--------------------
+Claude Code lists plugins of its own (``cc-plugin-*``) in ``system/init`` ``plugins``, and how many
+varies from run to run. There is **no official way to remove them** in a non-interactive run
+(``docs/claude-invocation.md`` section 11), so the check goes the other way: a plugin that is
+neither ours nor in ``BUILTIN_PLUGINS`` fails the call and the result is not taken. The names are
+matched exactly. The list is tied to **Claude Code 2.1.332**: when the version is raised, look at
+the real ``system/init`` again and review the list. How many of them show up is not checked.
 
 The shapes read here are the ones the official headless documentation describes (see
 ``docs/claude-invocation.md`` section 5). Where the documentation does not say, the check is
@@ -94,6 +105,20 @@ READ_ONLY_TOOLS: Final[frozenset[str]] = frozenset({"Read", "Glob", "Grep"})
 #: tool to the session ... The system init message lists it in the ``tools`` array"; "A
 #: ``tool_use`` block named ``StructuredOutput``").
 STRUCTURED_OUTPUT_TOOL: Final[str] = "StructuredOutput"
+#: The built-in plugins that may appear in ``system/init`` ``plugins`` (exact names). These are
+#: the five that the real ``system/init`` records of Claude Code **2.1.332** listed (two runs, 5
+#: and 4 of them: ``cc-plugin-easel`` came and went). Tied to that version: review this list
+#: whenever the pinned Claude Code version is raised (``docs/claude-invocation.md`` section 11).
+#: Not in it on purpose: ``cc-plugin-you-should-know`` (off unless turned on; it starts a side
+#: agent), ``cc-plugin-diff`` and ``cc-plugin-sec-default`` (never seen in a record). A name that
+#: shows up in a real record is added here only after its contents were looked at.
+BUILTIN_PLUGINS: Final[tuple[str, ...]] = (
+    "cc-plugin-agents-md",
+    "cc-plugin-easel",
+    "cc-plugin-plugin-authoring",
+    "cc-plugin-privacy",
+    "cc-plugin-telemetry",
+)
 #: Denied by name on top of ``--tools`` (a bare name removes the tool from the context).
 DENIED_TOOLS: Final[tuple[str, ...]] = (
     "Bash",
@@ -133,6 +158,9 @@ FORBIDDEN_ENV_NAMES: Final[frozenset[str]] = frozenset(
         "CLAUDE_PID",
     }
 )
+
+#: The suffix of the id of a built-in plugin (``<name>@builtin``), as ``source`` shows it.
+BUILTIN_SUFFIX: Final[str] = "@builtin"
 
 #: A directory that holds project settings for Claude Code. The working directory must not.
 PROJECT_CONFIG_NAMES: Final[tuple[str, ...]] = (
@@ -188,6 +216,9 @@ class ClaudeConfig:
     extra_allowed_tools: tuple[str, ...] = ()
     #: More environment variable names to copy from the caller (names only; no values here).
     pass_env_names: tuple[str, ...] = ()
+    #: Built-in plugins that may be listed in ``system/init`` besides our own plugin. Exact
+    #: names; tied to Claude Code 2.1.332 (see ``BUILTIN_PLUGINS``).
+    builtin_plugins: tuple[str, ...] = BUILTIN_PLUGINS
     #: The program to run, looked up on the ``PATH`` that is handed to the child.
     executable: str = "claude"
     #: The skill's folder name inside the plugin (``skills/<name>/``). Its ``references/``
@@ -538,7 +569,7 @@ def evaluate_stream(
     if not inits:
         raise ClaudeError("start record (system/init) is missing")
     for init in inits:
-        _check_init(init, allowed, config.plugin_name)
+        _check_init(init, allowed, config.plugin_name, frozenset(config.builtin_plugins))
     for event in events:
         _check_event(event, allowed)
     return _take_result(events)
@@ -548,7 +579,12 @@ def _is_system(event: Mapping[str, Any], subtype: str) -> bool:
     return event.get("type") == "system" and event.get("subtype") == subtype
 
 
-def _check_init(init: Mapping[str, Any], allowed: frozenset[str], plugin_name: str) -> None:
+def _check_init(
+    init: Mapping[str, Any],
+    allowed: frozenset[str],
+    plugin_name: str,
+    builtin_plugins: frozenset[str],
+) -> None:
     tools = init.get("tools")
     if not isinstance(tools, list) or not all(isinstance(t, str) for t in tools):
         raise ClaudeError("system/init has no list of tools")
@@ -565,6 +601,8 @@ def _check_init(init: Mapping[str, Any], allowed: frozenset[str], plugin_name: s
     plugins = init.get("plugins")
     if not isinstance(plugins, list) or not any(_plugin_is(p, plugin_name) for p in plugins):
         raise ClaudeError(f"plugin {plugin_name} is not in system/init plugins")
+    for entry in plugins:
+        _check_plugin_entry(entry, plugin_name, builtin_plugins)
     errors = init.get("plugin_errors")
     if errors:
         raise ClaudeError(f"system/init reports plugin_errors ({_count(errors)})")
@@ -573,6 +611,29 @@ def _check_init(init: Mapping[str, Any], allowed: frozenset[str], plugin_name: s
 def _plugin_is(entry: object, plugin_name: str) -> bool:
     name = entry.get("name") if isinstance(entry, dict) else entry
     return isinstance(name, str) and (name == plugin_name or name.startswith(f"{plugin_name}@"))
+
+
+def _plugin_entry_name(entry: object) -> str | None:
+    name = entry.get("name") if isinstance(entry, dict) else entry
+    return name if isinstance(name, str) else None
+
+
+def _check_plugin_entry(entry: object, plugin_name: str, builtin_plugins: frozenset[str]) -> None:
+    """Accept our plugin or a listed built-in one (exact name); refuse any other plugin."""
+    if _plugin_is(entry, plugin_name):
+        return
+    name = _plugin_entry_name(entry)
+    if name is None:
+        raise ClaudeError("system/init lists a plugin without a name")
+    bare = name.removesuffix(BUILTIN_SUFFIX) if isinstance(entry, str) else name
+    if bare in builtin_plugins:
+        source = entry.get("source") if isinstance(entry, dict) else None
+        if source is None or source == f"{bare}{BUILTIN_SUFFIX}":
+            return
+        raise ClaudeError(
+            f"system/init lists plugin {_shown(name)} with another source: {_shown(str(source))}"
+        )
+    raise ClaudeError(f"system/init lists a plugin that is not allowed: {_shown(name)}")
 
 
 def _count(value: object) -> str:

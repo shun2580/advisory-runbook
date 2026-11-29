@@ -31,6 +31,7 @@ import pytest
 from advisory_runbook.events import Report
 from advisory_runbook.models import Product, Severity
 from advisory_runbook.run import run_release
+from advisory_runbook.runbook.claude import BUILTIN_PLUGINS
 from advisory_runbook.runbook.header import DISCLAIMER_EN, DISCLAIMER_JA
 from advisory_runbook.runbook.inputs import PROMPT, evidence_file_text
 from advisory_runbook.runbook.mdtext import fenced
@@ -613,6 +614,20 @@ TOOL_CASES = [
         ("plugin_errors",),
         id="plugin errors",
     ),
+    pytest.param(
+        {"builtin_plugins": ["cc-plugin-easel", "cc-plugin-you-should-know"]},
+        ("system/init lists a plugin that is not allowed: cc-plugin-you-should-know",),
+        id="a built-in plugin that is not on the list",
+    ),
+    pytest.param(
+        {
+            "plugins_extra": [
+                {"name": "formatter", "path": "/x/formatter", "source": "formatter@market"}
+            ]
+        },
+        ("system/init lists a plugin that is not allowed: formatter",),
+        id="an installed plugin besides ours",
+    ),
 ]
 
 
@@ -626,6 +641,47 @@ def test_a_run_that_goes_wrong_gives_no_runbook_and_a_one_line_reason(
     saved = json.loads((run.record_dir / "nginx-1.30.8.json").read_text(encoding="utf-8"))
     assert saved["failure"] == result["reason"]  # the record says the same thing
     assert (run.record_dir / "nginx-1.30.8.stream.jsonl").exists()
+
+
+def plugin_counts(run: Run) -> list[int]:
+    """How many plugins (ours and built-in) each call of the fake listed in ``system/init``."""
+    return [len(call["plugins_sent"]) for call in run.fake.calls()]
+
+
+def test_the_number_of_built_in_plugins_changing_between_calls_does_not_matter(
+    harness: Harness,
+) -> None:
+    # The fake lists cc-plugin-easel on every other call, as the real runs did (5, then 4).
+    run = harness.run(make_report(*PRODUCTS), tag="varying-plugins")
+    assert run.exit_code == 0, run.proc.stderr
+    assert [r["status"] for r in run.results] == ["success"] * 4
+    assert plugin_counts(run) == [6, 5, 6, 5]  # our plugin and 5, 4, 5, 4 built-in ones
+    first = run.fake.calls()[0]["plugins_sent"]
+    assert [p["name"] for p in first][:2] == ["advisory-runbook", "cc-plugin-agents-md"]
+    assert first[0]["source"] == "advisory-runbook@inline"  # the shape of a real entry
+    assert all(p["source"] == f"{p['name']}@builtin" for p in first[1:])
+
+
+@pytest.mark.parametrize("names", [[], ["cc-plugin-privacy"], sorted(BUILTIN_PLUGINS)])
+def test_any_number_of_listed_built_in_plugins_passes(harness: Harness, names: list[str]) -> None:
+    run = harness.run(make_report(NGINX), default={"builtin_plugins": names}, tag="listed")
+    assert run.exit_code == 0, run.proc.stderr
+    assert run.results[0]["status"] == "success"
+    assert plugin_counts(run) == [1 + len(names)]
+
+
+def test_the_messages_a_real_run_has_do_not_fail_a_good_run(harness: Harness) -> None:
+    # Without them the fake is the older, simpler stream; with them it is the shape of a real run.
+    plain = harness.run(make_report(NGINX), default={"no_noise": True}, tag="plain")
+    noisy = harness.run(make_report(NGINX), tag="noisy")
+    assert plain.exit_code == 0 and noisy.exit_code == 0, noisy.proc.stderr
+    plain_lines = (plain.record_dir / "nginx-1.30.8.stream.jsonl").read_text().splitlines()
+    noisy_lines = (noisy.record_dir / "nginx-1.30.8.stream.jsonl").read_text().splitlines()
+    kinds = {(json.loads(x)["type"], json.loads(x).get("subtype")) for x in noisy_lines}
+    assert ("rate_limit_event", None) in kinds
+    assert ("system", "thinking_tokens") in kinds
+    assert len(noisy_lines) > len(plain_lines)
+    assert noisy.markdown("nginx-1.30.8.md") == plain.markdown("nginx-1.30.8.md")
 
 
 def test_a_run_that_takes_too_long_is_cut_and_fails(harness: Harness) -> None:

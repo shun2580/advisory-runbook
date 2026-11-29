@@ -14,8 +14,12 @@ Where the shapes of the fake output come from
 * **Guessed**, not in the documentation: a ``tool_use`` block sitting in
   ``message.content`` of an ``assistant`` message (the shape of the Messages API, which the
   documentation does not spell out for the main conversation), the ``subtype`` of a result
-  (``"success"``), and an entry of ``plugins`` being an object with a ``name``. The first real
-  run settles these; the checks are strict, so a different shape fails instead of passing.
+  (``"success"``), and an entry of ``plugins`` being an object with a ``name``. **The two real
+  runs of 2026-11-27 (Claude Code 2.1.332) settled these**: the three shapes are as guessed.
+  What those runs added: ``plugins`` also lists built-in plugins (``cc-plugin-*``, five in one run
+  and four in the other; each entry has ``name``, ``path`` ``builtin`` and ``source``
+  ``<name>@builtin``), and the stream has ``system/thinking_tokens`` and ``rate_limit_event``
+  messages. The checks are strict, so a different shape fails instead of passing.
 """
 
 from __future__ import annotations
@@ -33,6 +37,7 @@ from typing import Any
 import pytest
 
 from advisory_runbook.runbook.claude import (
+    BUILTIN_PLUGINS,
     DENIED_TOOLS,
     STRUCTURED_OUTPUT_TOOL,
     ClaudeConfig,
@@ -718,6 +723,226 @@ def test_a_plugin_name_with_a_marketplace_suffix_is_ours(
     call: Callable[..., ClaudeResult], fake: FakeClaude
 ) -> None:
     fake.install(stream(init_event(plugins=[f"{PLUGIN}@local"]), result_event()))
+    assert call().structured_output == GOOD_OUTPUT
+
+
+# The built-in plugins (``cc-plugin-*``): the real ``system/init`` of Claude Code 2.1.332 listed
+# five of them in one run and four in the other. There is no official way to remove them
+# (docs/claude-invocation.md section 11), so only the names in ``BUILTIN_PLUGINS`` are accepted.
+
+REAL_BUILTIN = (
+    "cc-plugin-agents-md",
+    "cc-plugin-telemetry",
+    "cc-plugin-privacy",
+    "cc-plugin-plugin-authoring",
+    "cc-plugin-easel",
+)
+
+
+def builtin(name: str) -> dict[str, Any]:
+    """An entry of ``plugins`` for a built-in plugin, in the shape of a real record."""
+    return {"name": name, "path": "builtin", "source": f"{name}@builtin"}
+
+
+def own_plugin() -> dict[str, Any]:
+    return {
+        "name": PLUGIN,
+        "path": "/somewhere/plugin",
+        "source": f"{PLUGIN}@inline",
+        "version": "0.1.0",
+    }
+
+
+def with_plugins(*plugins: object) -> str:
+    return stream(init_event(plugins=list(plugins)), result_event())
+
+
+def test_the_list_of_built_in_plugins_is_the_five_of_the_real_records() -> None:
+    assert set(BUILTIN_PLUGINS) == set(REAL_BUILTIN)
+    assert len(BUILTIN_PLUGINS) == len(set(BUILTIN_PLUGINS))
+    assert all(name.startswith("cc-plugin-") for name in BUILTIN_PLUGINS)
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        REAL_BUILTIN,  # the first real run: five of them
+        REAL_BUILTIN[:4],  # the second real run: four (no easel)
+        REAL_BUILTIN[::-1],  # another order
+        REAL_BUILTIN[:1],
+        (),  # none at all
+    ],
+    ids=["five", "four", "reversed", "one", "none"],
+)
+def test_only_our_plugin_and_the_listed_built_in_ones_pass_whatever_their_number(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, names: tuple[str, ...]
+) -> None:
+    fake.install(with_plugins(own_plugin(), *(builtin(n) for n in names)))
+    assert call().structured_output == GOOD_OUTPUT
+
+
+def test_the_number_of_built_in_plugins_may_change_from_run_to_run(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    for names in (REAL_BUILTIN, REAL_BUILTIN[:4], REAL_BUILTIN):
+        fake.install(with_plugins(own_plugin(), *(builtin(n) for n in names)))
+        assert call().structured_output == GOOD_OUTPUT
+
+
+@pytest.mark.parametrize(
+    ("entry", "shown"),
+    [
+        pytest.param(builtin("cc-plugin-you-should-know"), "cc-plugin-you-should-know", id="off"),
+        pytest.param(builtin("cc-plugin-diff"), "cc-plugin-diff", id="diff"),
+        pytest.param(builtin("cc-plugin-sec-default"), "cc-plugin-sec-default", id="sec-default"),
+        pytest.param(builtin("cc-plugin-easel2"), "cc-plugin-easel2", id="longer-name"),
+        pytest.param(builtin("cc-plugin-eas"), "cc-plugin-eas", id="prefix-of-a-name"),
+        pytest.param(builtin("CC-PLUGIN-EASEL"), "CC-PLUGIN-EASEL", id="other-case"),
+        pytest.param(builtin(" cc-plugin-easel"), "cc-plugin-easel", id="leading-space"),
+        pytest.param(
+            builtin("cc-plugin-easel@builtin"), "cc-plugin-easel@builtin", id="id-as-name"
+        ),
+        pytest.param(
+            {"name": "formatter", "path": "/x", "source": "formatter@market"},
+            "formatter",
+            id="installed-plugin",
+        ),
+        pytest.param({"name": "someone-else"}, "someone-else", id="other-plugin"),
+        pytest.param(
+            "cc-plugin-easel@other", "cc-plugin-easel@other", id="string-other-marketplace"
+        ),
+    ],
+)
+def test_a_plugin_that_is_not_ours_and_not_listed_fails_by_its_name(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, entry: object, shown: str
+) -> None:
+    fake.install(with_plugins(own_plugin(), builtin("cc-plugin-privacy"), entry))
+    reason = fail_reason(call)
+    assert reason.startswith("system/init lists a plugin that is not allowed: ")
+    assert shown in reason
+    assert len(fake.calls()) == 1  # the run happened once; the result was not taken
+
+
+def test_one_plugin_that_is_not_allowed_fails_even_among_many_that_are(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    entries = [builtin(n) for n in REAL_BUILTIN]
+    fake.install(with_plugins(own_plugin(), *entries, builtin("cc-plugin-new-in-a-later-version")))
+    assert "cc-plugin-new-in-a-later-version" in fail_reason(call)
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [{"path": "builtin"}, {"name": 5}, {"name": None}, 5, None, ["cc-plugin-easel"]],
+    ids=["no-name", "number-name", "null-name", "number", "null", "list"],
+)
+def test_a_plugin_entry_without_a_name_fails(
+    call: Callable[..., ClaudeResult], fake: FakeClaude, entry: object
+) -> None:
+    fake.install(with_plugins(own_plugin(), entry))
+    assert fail_reason(call) == "system/init lists a plugin without a name"
+
+
+def test_a_built_in_plugin_with_another_source_fails(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    other = {"name": "cc-plugin-easel", "path": "/x", "source": "cc-plugin-easel@market"}
+    fake.install(with_plugins(own_plugin(), other))
+    reason = fail_reason(call)
+    assert "cc-plugin-easel" in reason and "another source" in reason
+    assert "cc-plugin-easel@market" in reason
+
+
+def test_a_built_in_plugin_without_a_source_field_or_as_a_string_passes(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    fake.install(
+        with_plugins(
+            own_plugin(),
+            {"name": "cc-plugin-easel", "path": "builtin"},
+            "cc-plugin-privacy",
+            "cc-plugin-telemetry@builtin",
+        )
+    )
+    assert call().structured_output == GOOD_OUTPUT
+
+
+def test_our_plugin_is_still_required_when_built_in_ones_are_listed(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    fake.install(with_plugins(*(builtin(n) for n in REAL_BUILTIN)))
+    assert "not in system/init" in fail_reason(call)
+
+
+def test_the_built_in_names_are_the_config_s_and_can_be_changed_on_purpose(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    fake.install(with_plugins(own_plugin(), builtin("cc-plugin-you-should-know")))
+    assert "cc-plugin-you-should-know" in fail_reason(call)
+    on_purpose = ClaudeConfig(builtin_plugins=(*BUILTIN_PLUGINS, "cc-plugin-you-should-know"))
+    assert call(config=on_purpose).structured_output == GOOD_OUTPUT
+    fake.install(with_plugins(own_plugin(), builtin("cc-plugin-privacy")))
+    assert "cc-plugin-privacy" in fail_reason(call, config=ClaudeConfig(builtin_plugins=()))
+
+
+def test_a_second_init_with_a_plugin_that_is_not_allowed_fails_too(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    fake.install(
+        stream(
+            init_event(plugins=[own_plugin(), builtin("cc-plugin-easel")]),
+            init_event(plugins=[own_plugin(), builtin("cc-plugin-unknown")]),
+            result_event(),
+        )
+    )
+    assert "cc-plugin-unknown" in fail_reason(call)
+
+
+# Messages a real run has and the check does not read: ``system/thinking_tokens`` (8 and 5 of them
+# in the two real runs) and ``rate_limit_event`` (1). They must not make a good run fail.
+
+
+def noise_events() -> list[dict[str, Any]]:
+    thinking = {
+        "type": "system",
+        "subtype": "thinking_tokens",
+        "estimated_tokens": 50,
+        "estimated_tokens_delta": 50,
+        "session_id": "s-1",
+        "uuid": "u-1",
+    }
+    rate_limit = {
+        "type": "rate_limit_event",
+        "rate_limit_info": {"status": "allowed", "rateLimitType": "five_hour"},
+        "uuid": "u-2",
+        "session_id": "s-1",
+    }
+    return [thinking, rate_limit, {**thinking, "uuid": "u-3"}]
+
+
+def test_message_types_that_are_not_read_do_not_fail_a_good_run(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    thinking, rate_limit, thinking_again = noise_events()
+    fake.install(
+        stream(
+            init_event(plugins=[own_plugin(), builtin("cc-plugin-easel")]),
+            thinking,
+            tool_use_event("Read"),
+            rate_limit,
+            thinking_again,
+            tool_use_event("StructuredOutput"),
+            result_event(),
+        )
+    )
+    assert call().structured_output == GOOD_OUTPUT
+
+
+def test_a_message_type_nobody_knows_does_not_fail_a_good_run(
+    call: Callable[..., ClaudeResult], fake: FakeClaude
+) -> None:
+    unknown = {"type": "something_new", "subtype": "never_seen", "payload": {"a": 1}}
+    fake.install(stream(init_event(), unknown, result_event()))
     assert call().structured_output == GOOD_OUTPUT
 
 
