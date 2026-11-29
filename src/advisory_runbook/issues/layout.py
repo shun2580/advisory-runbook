@@ -35,6 +35,7 @@ class _Words:
     cves_none: str
     continues: str
     superseded: str
+    replaced_by: str  # {url}
 
 
 _JA = _Words(
@@ -49,6 +50,7 @@ _JA = _Words(
         "この Issue は、続きのコメントが揃っていなかったため、新しい Issue に置き換えました。"
         "読むのは新しい Issue です。"
     ),
+    replaced_by="この Issue は新しい Issue に置き換えました。読むのは新しい Issue です: {url}",
 )
 
 _EN = _Words(
@@ -63,6 +65,7 @@ _EN = _Words(
         "This issue was replaced by a new one because its continuation comments were"
         " incomplete. Read the new issue."
     ),
+    replaced_by="This issue was replaced by a new one. Read the new issue: {url}",
 )
 
 _WORDS: Final[dict[str, _Words]] = {"ja": _JA, "en": _EN}

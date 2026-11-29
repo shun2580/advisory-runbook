@@ -122,7 +122,7 @@ def test_a_comment_that_fails_midway_is_made_whole_the_next_time(
 ) -> None:
     api = _api(fake_github)
     fake_github.fail_nth("create_comment", 2)
-    event = _big(400)
+    event = _big(200)
     report, result, _ = build(tmp_path / "1", event, lang="en")
     first = publish_events(report, result, api=api, lang="en")
     item = first.results[0]

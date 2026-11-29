@@ -15,6 +15,19 @@ For each event of the report:
   run for it), is still looked up: an issue made earlier for it counts as done
   (``already_exists``); with none, it is ``not_attempted``.
 
+An issue made for ``new_release`` / ``new_cve`` carries, for each advisory, a ``content`` mark with
+the content hash the advisory had then. When such an issue is found for an event (the earlier run
+stopped before the record moved) and the advisory is not as the issue has it, the change is posted
+on that issue as an update comment, built from the facts alone (no skill run): it names the hash
+the issue was made from and the hash now, because the old content is not kept. An issue with no
+``content`` mark (made before the mark existed, or by hand) counts as possibly changed. The same
+update is not posted twice (its comment carries the ``update`` mark).
+
+When an incomplete issue is replaced by a whole one, the new issue's address is left as a comment
+on the old one, which is closed. If that comment cannot be left, the event fails (the new issue
+exists and its address is in the reason): the old issue pointing nowhere is not passed over
+silently.
+
 A new issue is checked once it is made: the answer to the create call lists the labels it really
 got (GitHub drops them without a word when the token has no push access), and an issue that lacks
 one of the labels asked for is ``failed``, not a success.
@@ -36,18 +49,21 @@ done. ``docs/issue.md`` is the description for a reader.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from advisory_runbook.events import AdvisoryUpdate, NewCve, NewRelease, Report
+from advisory_runbook.events import AdvisoryUpdate, FieldChange, NewCve, NewRelease, Report
 from advisory_runbook.github.api import Comment, GitHubApi, GitHubError, Issue
 from advisory_runbook.issues import markers, split
 from advisory_runbook.issues.index import Found, IssueIndex
 from advisory_runbook.issues.layout import LABEL_BASE, Lang, issue_title, labels_of, words
 from advisory_runbook.issues.model import Action, PublishItem, PublishResult
 from advisory_runbook.issues.sanitize import neutralize
+from advisory_runbook.models import Advisory
 from advisory_runbook.runbook.pipeline import EventResult, RunbookResult, event_key
+from advisory_runbook.runbook.update import build_update
 
 _MAX_REASON = 300
 
@@ -156,6 +172,10 @@ def _head_of(event: NewRelease | NewCve | AdvisoryUpdate, key: str) -> list[str]
         mark = markers.advisory_mark(product, adv.advisory_id)
         if mark not in head:
             head.append(mark)
+    for adv in advisories:
+        mark = markers.content_mark(product, adv.advisory_id, adv.content_hash())
+        if mark not in head:
+            head.append(mark)
     return head
 
 
@@ -237,9 +257,9 @@ def _fill(ctx: _Context, found: Found, gap: _Gap, posting: Posting) -> list[str]
     return urls
 
 
-def _supersede(ctx: _Context, found: Found) -> None:
+def _supersede(ctx: _Context, found: Found) -> Issue:
     """Take the marks off an issue that went on in comments and is missing some, and close it, so
-    that a whole one can be made in its place."""
+    that a whole one can be made in its place. The closed issue is returned."""
     issue = found.entry.issue
     key = found.entry.marks.event_key or ""
     note = words(ctx.lang).superseded
@@ -249,14 +269,15 @@ def _supersede(ctx: _Context, found: Found) -> None:
     except GitHubError as exc:
         raise _Failed(f"could not replace the incomplete issue: {exc}", issue) from exc
     ctx.index.remember(updated)
+    return updated
 
 
-def _resolve(ctx: _Context, found: Found, posting: Posting | None) -> dict[str, object] | None:
+def _resolve(ctx: _Context, found: Found, posting: Posting | None) -> dict[str, object] | Issue:
     """Report ``found`` as done, once its text is whole.
 
     Whole already: done. Parts missing and ``posting`` is the same text: add them. Not the same,
-    for an issue made for this event: replace it (``None`` is returned and the caller makes a new
-    one). Anything else: the event fails, because the text cannot be made whole.
+    for an issue made for this event: replace it (the closed old issue is returned and the caller
+    makes a new one). Anything else: the event fails, because the text cannot be made whole.
     """
     gap = _gap(ctx, found)
     issue = found.entry.issue
@@ -266,8 +287,7 @@ def _resolve(ctx: _Context, found: Found, posting: Posting | None) -> dict[str, 
     if posting is not None and _fits(gap, posting):
         return _success(found.action, issue, _fill(ctx, found, gap, posting))
     if posting is not None and found.own and found.comment is None:
-        _supersede(ctx, found)
-        return None
+        return _supersede(ctx, found)
     reason = (
         f"#{issue.number} was posted in parts and {where} are missing; "
         "the runbook cannot be added to it"
@@ -340,6 +360,101 @@ def _post_comment(
     return urls
 
 
+_HASH_RE = re.compile(r"[0-9a-f]{64}")
+
+
+def _old_hash(marks: markers.Marks, product: str, advisory: Advisory) -> str | None:
+    """The hash the issue was made from, for ``advisory``; ``None`` when it has none (or has two
+    that disagree, which is as good as none)."""
+    prefix = markers.encode(markers.advisory_key(product, advisory.advisory_id)) + ":"
+    found = {
+        value[len(prefix) :]
+        for value in marks.contents
+        if value.startswith(prefix) and _HASH_RE.fullmatch(value[len(prefix) :])
+    }
+    return found.pop() if len(found) == 1 else None
+
+
+def _catch_up(ctx: _Context, event: NewRelease | NewCve, found: Found) -> list[str]:
+    """Post as updates the changes of the event's advisories that the found issue does not have.
+
+    An issue found for a ``new_release`` / ``new_cve`` was made by an earlier run that stopped
+    before the record moved, so the record will now move to the advisory as it is **today**. If
+    the advisory changed in between, nothing else would ever say so. The issue's ``content`` mark
+    tells which content it was made from; an update comment tells which content it was brought up
+    to (its ``update`` mark). An advisory whose hash is in neither is posted as an update, built
+    from the facts alone (the old text is not kept, so it names the two hashes). An issue with no
+    ``content`` mark counts as possibly changed. Returns the URLs of the comments posted.
+    """
+    product = event.product.value
+    entry = found.entry
+    advisories = event.advisories if isinstance(event, NewRelease) else (event.advisory,)
+    behind: list[tuple[Advisory, str]] = []
+    for adv in advisories:
+        value = markers.update_value(product, adv.advisory_id, adv.content_hash())
+        enc = markers.encode(value)
+        if enc not in entry.marks.contents and enc not in entry.marks.updates:
+            behind.append((adv, value))
+    if not behind:
+        return []
+    number = entry.issue.number
+    try:
+        comments = ctx.api.list_comments(number)
+    except GitHubError as exc:
+        raise _Failed(f"could not read the comments of #{number}: {exc}", entry.issue) from exc
+    posted = {u for c in comments for u in markers.read_marks(c.body).updates}
+    versions = event.release_versions if isinstance(event, NewCve) else (event.release.version,)
+    series = event.series if isinstance(event, NewCve) else (event.series,)
+    urls: list[str] = []
+    for adv, value in behind:
+        if markers.encode(value) in posted:
+            continue
+        note = AdvisoryUpdate(
+            product=event.product,
+            advisory=adv,
+            changes=(
+                FieldChange(
+                    field="content_hash",
+                    old=_old_hash(entry.marks, product, adv),
+                    new=adv.content_hash(),
+                ),
+            ),
+            release_versions=versions,
+            series=series,
+            review_note=event.review_note,
+        )
+        head = [markers.update_mark(product, adv.advisory_id, adv.content_hash())]
+        try:
+            urls += _post_comment(ctx, entry.issue, head, value, build_update(note, ctx.lang))
+        except _Failed as failure:
+            raise _Failed(
+                failure.reason, failure.issue, [*urls, *failure.comment_urls]
+            ) from failure
+    return urls
+
+
+def _leave_address(ctx: _Context, old: Issue, new: Issue, comment_urls: Sequence[str] = ()) -> None:
+    """Say on the closed old issue where the new one is (a person who lands on the old one can
+    follow it). The text is passed through ``neutralize`` like every other text posted; the URL
+    is the one GitHub gave for the new issue and a URL is left alone there.
+
+    When the comment cannot be left the event fails, with both numbers and the new address in the
+    reason: the new issue exists, and a closed issue that points nowhere is not to be passed over
+    silently. The next run finds the new issue and counts the event done; the address is then
+    left by hand.
+    """
+    text = neutralize(words(ctx.lang).replaced_by.format(url=new.html_url))
+    try:
+        ctx.api.create_comment(old.number, text)
+    except GitHubError as exc:
+        raise _Failed(
+            f"the new issue {new.html_url} was made, but its address could not be left on the"
+            f" replaced #{old.number}: {exc}",
+            new,
+            comment_urls,
+        ) from exc
+
+
 def _compose_for(
     event: NewRelease | NewCve | AdvisoryUpdate, key: str, found: Found, markdown: str, lang: Lang
 ) -> Posting:
@@ -360,6 +475,7 @@ def _publish(
 ) -> dict[str, object]:
     """Publish one event. ``rr`` is ``None`` or failed when there is no runbook to post."""
     found = ctx.index.find(event, key)
+    replaced: Issue | None = None
     markdown: str | None = None
     read_failure: _Failed | None = None
     if rr is not None and rr.status == "success":
@@ -375,8 +491,15 @@ def _publish(
             except _Failed:
                 posting = None
         done = _resolve(ctx, found, posting)
-        if done is not None:
+        if not isinstance(done, Issue):
+            if found.action == "already_exists" and not isinstance(event, AdvisoryUpdate):
+                caught = _catch_up(ctx, event, found)
+                if caught:
+                    posted = done["comment_urls"]
+                    assert isinstance(posted, tuple)
+                    done = {**done, "comment_urls": (*posted, *caught)}
             return done
+        replaced = done
         # the incomplete issue was replaced: make a whole one below (``markdown`` is set)
     elif markdown is None:
         if read_failure is not None:
@@ -384,7 +507,7 @@ def _publish(
         return {"status": "not_attempted"}
     assert markdown is not None and rr is not None
     if isinstance(event, AdvisoryUpdate):
-        return _make_update(ctx, event, rr, key, markdown)
+        return _make_update(ctx, event, rr, key, markdown, replaced)
     issue, urls = _make_issue(
         ctx,
         title=issue_title(event, ctx.lang),
@@ -395,11 +518,18 @@ def _publish(
         value=key,
         markdown=markdown,
     )
+    if replaced is not None:
+        _leave_address(ctx, replaced, issue, urls)
     return _success("created", issue, urls)
 
 
 def _make_update(
-    ctx: _Context, event: AdvisoryUpdate, rr: EventResult, key: str, markdown: str
+    ctx: _Context,
+    event: AdvisoryUpdate,
+    rr: EventResult,
+    key: str,
+    markdown: str,
+    replaced: Issue | None = None,
 ) -> dict[str, object]:
     adv = event.advisory
     product = event.product.value
@@ -417,6 +547,8 @@ def _make_update(
         value=key,
         markdown=markdown,
     )
+    if replaced is not None:
+        _leave_address(ctx, replaced, issue, urls)
     return _success("update_issue_created", issue, urls)
 
 

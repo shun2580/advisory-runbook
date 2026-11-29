@@ -206,8 +206,13 @@ def _live_issues(api: MemoryGitHub) -> list[int]:
 
 
 def _stopped_run(tmp_path: Path, monkeypatch: Any, answer: Any = None) -> tuple[MemoryGitHub, Any]:
-    """A run that made the issue and one of its comments and then failed on the next comment."""
-    monkeypatch.setattr(split, "LIMIT_BYTES", 6000)
+    """A run that made the issue and one of its comments and then failed on the next comment.
+
+    The limit leaves room for the head of the body (a mark of the event, then two for each of the
+    twelve advisories) and still puts text that the skill decides into the parts posted first, so
+    that a run whose text differs can be told from the parts that are there.
+    """
+    monkeypatch.setattr(split, "LIMIT_BYTES", 7000)
     api = MemoryGitHub(fail={"create_comment": [2]})
     event = _big_release(12)
     report, result, _ = build(tmp_path / "1", event)

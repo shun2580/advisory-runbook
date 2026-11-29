@@ -75,6 +75,7 @@ def test_a_new_release_makes_one_issue_with_labels_and_marks(tmp_path: Path) -> 
     assert _first_lines(issue.body) == [
         f"<!-- advisory-runbook:event_key={KEY_A} -->",
         f"<!-- advisory-runbook:advisory=nginx:{CVE_A} -->",
+        markers.content_mark("nginx", CVE_A, event.advisories[0].content_hash()),
     ]
     # the body is the runbook as it was built
     runbook = (tmp_path / "out" / "nginx-1.2.4.md").read_text(encoding="utf-8")
@@ -171,9 +172,12 @@ def test_the_issue_carries_a_mark_for_each_advisory_of_the_release(tmp_path: Pat
     api = MemoryGitHub()
     event = release_event(advisory(CVE_A, text=TEXT_A), advisory(CVE_B, text=TEXT_B))
     _published(tmp_path, api, event)
+    first, second = event.advisories
     assert _first_lines(api.issues[1].body)[1:] == [
         f"<!-- advisory-runbook:advisory=nginx:{CVE_A} -->",
         f"<!-- advisory-runbook:advisory=nginx:{CVE_B} -->",
+        markers.content_mark("nginx", CVE_A, first.content_hash()),
+        markers.content_mark("nginx", CVE_B, second.content_hash()),
     ]
 
 

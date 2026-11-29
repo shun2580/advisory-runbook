@@ -60,6 +60,7 @@ Issue の本文の先頭(と、更新コメントの先頭)に、HTML コメン�
 ```
 <!-- advisory-runbook:event_key=nginx:release:1.30.3 -->
 <!-- advisory-runbook:advisory=nginx:CVE-2026-100001 -->
+<!-- advisory-runbook:content=nginx:CVE-2026-100001:<content_hash> -->
 <!-- advisory-runbook:update=nginx:CVE-2026-100001:<content_hash> -->
 <!-- advisory-runbook:part=<event_key>:1/3 -->
 <!-- advisory-runbook:part=<event_key>:2/3 -->
@@ -69,6 +70,7 @@ Issue の本文の先頭(と、更新コメントの先頭)に、HTML コメン�
 | --- | --- | --- |
 | `event_key` | Issue の本文 | その Issue を作ったイベント(`<製品>:release:<版>`・`<製品>:cve:<id>`・`<製品>:update:<id>`) |
 | `advisory` | Issue の本文(扱うアドバイザリごとに 1 つ) | `<製品>:<アドバイザリ id>`。このアドバイザリの更新は、この印のある Issue に書く |
+| `content` | `new_release`・`new_cve` で作った Issue の本文(扱うアドバイザリごとに 1 つ) | `<製品>:<アドバイザリ id>:<content_hash>`。その Issue を作ったときの、アドバイザリの内容のハッシュ。あとで同じイベントでその Issue が見つかったとき、アドバイザリがそのあと変わっていないかを照らす(§4.1) |
 | `update` | 更新だけの Issue の本文・更新コメントの先頭 | 書いた更新の 1 つ。`content_hash` は更新後のアドバイザリの内容のハッシュ(`Advisory.content_hash()`)で、同じアドバイザリの更新を 1 つずつ区別する |
 | `part` | 分けたときの本文と、続きのコメントの先頭(**分けた各片に 1 つ**) | `part=<値>:<番号>/<部分の数>`。値は Issue なら `event_key`、更新のコメントなら `update` の値。どの片が欠けたかを、この印で言える |
 
@@ -76,6 +78,9 @@ Issue の本文の先頭(と、更新コメントの先頭)に、HTML コメン�
 - 値は符号化する: `A-Za-z0-9._:/-` 以外の字は `%XX`(UTF-8)にし、`--` は `-%2D` にして、コメントを途中で閉じられぬようにする。同じ値は同じ字になるので、印は字の一致で照らす。
 - 印の値(アドバイザリ id・版)に改行や `-->` があっても、印は 1 行のまま。
 - 置き換えた Issue(§7.3)には `superseded=<event_key>` の印だけを残し、上の印は外す。
+- `content` の印の無い Issue(この印を足す前に作った Issue・人が作った Issue)も、読んで壊れぬ。その Issue のアドバイザリは「内容が変わったかもしれぬ」側に数える(§4.1)。
+- ハッシュは 64 字の小文字の 16 進。それ以外の字(壊れた印・人が手で書いた印)は旧い内容のハッシュとは読まず、「分からぬ」に数える。
+- 本文の先頭の印は、アドバイザリ 1 つにつき 2 行(`advisory`・`content`)で、1 行がおよそ 60〜130 バイト。1 つの Issue に入るアドバイザリは、先頭だけで本文の上限(§7.1)に収まる数(300 件前後)まで。それを超える**リリース**は分けられず `failed`(`the text is too long for GitHub and cannot be split`)になる。実際のリリースの CVE は数件〜十数件なので、この上限に届くことは無い。
 
 ## 4. 二重作成の防止
 
@@ -86,6 +91,18 @@ Issue の本文の先頭(と、更新コメントの先頭)に、HTML コメン�
 3. 無ければ作る(`action: created`)。
 
 これで、Issue を作った後・記録を進める前にジョブが落ちても、次回に Issue が二重にならぬ。
+
+### 4.1 作った後・記録の前に、アドバイザリの中身が変わったとき
+
+Issue を作った後に落ち、次の実行までにアドバイザリの中身も変わると、次の実行は同じイベントとして Issue を見つけて成功にし、記録は**今の中身**で進む。何もしなければ、その変化は更新として二度と出ない(記録に旧い内容が残らぬため)。これを `content` の印で防ぐ(`already_exists` で見つかった `new_release`・`new_cve` だけが対象)。
+
+1. イベントのアドバイザリごとに、今の `content_hash` が、見つかった Issue の `content` の印、または `update` の印(更新だけの Issue の先頭)のどれかと一致するかを見る。**すべて一致すれば何もせず**、コメントも読まぬ(通常の道では GitHub の呼び出しは増えぬ)。
+2. 一致せぬアドバイザリ(`content` の印が無い Issue のアドバイザリも)があれば、その Issue のコメントを 1 回読み、先頭の `update` の印に今のハッシュを持つコメントがあるものは除く。
+3. 残ったアドバイザリごとに、**更新のコメント**を 1 つ書く(`update.build_update` の note。言語は実行の言語)。先頭に `update` の印(今のハッシュ)を付けるので、同じ更新は二重にならず、後から本物の `advisory_update` が同じ中身で出ても `comment_exists` で見つかる。閉じた Issue でも開け直さぬ。
+4. note は事実だけで作る(Claude は呼ばぬ)。記録に旧い内容が無く、どの欄が変わったかは分からぬので、変わった欄は「内容のハッシュ」の 1 行で、旧い値(`content` の印にあるハッシュ。無ければ `none`)→ 今のハッシュを示す。重要かどうかは書かぬ。
+5. 結果は `action: already_exists` のまま、書いたコメントの URL が `comment_urls` に入る(§9)。通知は送らぬ(下の「通知」)。コメントが書けなかったとき・コメントの一覧が読めなかったときは、そのイベントを `failed`(Issue の番号つき)にする。記録は進まず、次回、書けた分は印で除かれ、残りだけが書かれる。
+
+「`content` の印が無い Issue」は、取りこぼさぬ側に倒して「変わったかもしれぬ」に数える。その結果、人が作った Issue(`docs/first-run.md` の、人が Issue を作って印を入れる手順)や、この印を足す前に作った Issue が同じイベントでもう一度見つかったときに、**1 度だけ**、現在のハッシュを示す短いコメントが付く(同じハッシュでは 2 度目は付かぬ)。余計に 1 件付くことと、変化を取りこぼすことの両方を見て、前者を選んだ。
 
 **手動実行との関係**: 手動実行(`release`)も報告の `new_release` イベントを作るので、`event_key` は定期実行と同じ `<製品>:release:<版>` になる(試験で確かめる)。手動実行が作った Issue は、定期実行が同じ版のイベントを検知したとき `already_exists` として見つかる。
 
@@ -170,7 +187,8 @@ Issue の本文の先頭(と、更新コメントの先頭)に、HTML コメン�
 - そのイベントはその回に `failed`(`reason` は `the issue was made but a continuation comment failed: …`)。結果に Issue の番号と、書けたコメントの URL を残す。記録は進まぬので、次回また出る。
 - 次回、印で見つけた Issue(失敗した回の Issue も、手動実行で作った Issue も)が分けた本文のとき、各片の `part` の印を本文とコメントから集め、**欠けた片が無いか**を確かめる。**欠けた片があれば**、次の順で決める:
   1. 手順書がある(この回の手順書が成功した)かつ、**すでに載っている片が、この回の手順書の同じ番号の片と同じ字**で、片の数も同じなら: **欠けた片だけを足して**成功にする(`action` は `already_exists` のまま。本文は触らず、すでにあるコメントを二重にしない)。最後の片は、末尾に手順書を作った時刻があるため比べぬ。
-  2. 手順書はあるが字が違う(スキルの答えが前の回とずれた)とき、かつその Issue がこのイベントのために作られた物(`event_key` の印が同じ)なら: 違う回の字を混ぜぬよう、**その Issue の印をすべて外し**(`superseded=<event_key>` の印だけを残す)、「続きのコメントが揃っていなかったため新しい Issue に置き換えた」と書いて閉じ、**新しい Issue を作り直す**(`created`)。
+  2. 手順書はあるが字が違う(スキルの答えが前の回とずれた)とき、かつその Issue がこのイベントのために作られた物(`event_key` の印が同じ)なら: 違う回の字を混ぜぬよう、**その Issue の印をすべて外し**(`superseded=<event_key>` の印だけを残す)、「続きのコメントが揃っていなかったため新しい Issue に置き換えた」と書いて閉じ、**新しい Issue を作り直す**(`created`)。そのあと、**閉じた古い Issue に、新しい Issue の URL をコメントで書く**(ja `この Issue は新しい Issue に置き換えました。読むのは新しい Issue です: <URL>` / en `This issue was replaced by a new one. Read the new issue: <URL>`)。古い Issue に行き当たった人が新しい方へ辿れる。URL は GitHub が新しい Issue に返した `html_url` で、他の本文と同じ処理(§6)を通す(URL の中の `#`・`@` はそのまま、本文は URL のほかに固定の文だけ)。新しい Issue には何も足さぬ。
+     - このコメントが書けなかったとき(`create_comment` の失敗)は、**そのイベントを `failed`** にする(黙って成功にせぬ)。`reason` に新しい Issue の URL と、古い Issue の番号を入れる(`the new issue <URL> was made, but its address could not be left on the replaced #<番号>: …`)。新しい Issue はもうあるので、結果にその番号と URL を残す。次回は新しい Issue が `already_exists` で見つかり、イベントは済みになる(古い Issue への再試行はせぬ。URL は `reason` にあるので、人が書ける)。この失敗では、新しい Issue の通知は送られぬ(`failed` の項目には通知を作らぬ規則のため。続きのコメントが書けなかったときと同じ)。
   3. 手順書が無い(手順書が失敗した・結果に項目が無い)、または別のイベントの Issue(`new_cve` の `advisory` の印で見つけた物)、または更新のコメントのとき: 足せぬので **`failed`**(`stage: issue`。`reason` に Issue の番号と欠けた片を書く)。分けた本文を欠けたまま成功にはしない。
 - 更新のコメントが分かれて続きが欠けた場合も 1 と 3 の規則(置き換えは Issue だけ)。更新の note は短く、実際に上限へ届くことはまず無い。
 
@@ -209,7 +227,7 @@ Issue の本文の先頭(と、更新コメントの先頭)に、HTML コメン�
 
 - `status`: `success`・`failed`・`not_attempted`。`success` は `action`・`issue_number`・`issue_url` がそろい、`stage`・`reason` は `null`。`failed` は `stage`(`issue`)と 1 行の `reason` があり、`action` は無い(Issue があれば `issue_number` を残す)。`not_attempted` は他がすべて空。
 - `action`: `created`・`already_exists`・`commented`・`comment_exists`・`update_issue_created`・`update_issue_exists`。
-- `comment_urls`: **この実行で**書いたコメント(続きのコメントを含む)。`comment_exists` では見つかった既存のコメントの URL。
+- `comment_urls`: **この実行で**書いたコメント(続きのコメントを含む。§4.1 で書いた更新のコメントも)。`comment_exists` では見つかった既存のコメントの URL。
 - `notifications` は、通知を送る側が埋める(各 `{"target", "kind", "event_key", "status", "reason"}`)。この部品は空で返す。
 
 通知を送る側が見るべき対応(通知は「今回、作った・書いた」ときだけ。すでにあった物は送らぬ):
@@ -218,7 +236,7 @@ Issue の本文の先頭(と、更新コメントの先頭)に、HTML コメン�
 | --- | --- |
 | `created`・`update_issue_created` | `issue_created` |
 | `commented` | `update_commented` |
-| `already_exists`・`comment_exists`・`update_issue_exists` | 送らぬ(前の実行で作った物。前の実行が通知の前に落ちていた場合、その通知は出ない)。足りなかった片を足した回(`already_exists` で `comment_urls` が空でない)も、Issue はすでに通知した物なので送らぬ |
+| `already_exists`・`comment_exists`・`update_issue_exists` | 送らぬ(前の実行で作った物。前の実行が通知の前に落ちていた場合、その通知は出ない)。足りなかった片を足した回、§4.1 で更新のコメントを書いた回(どちらも `already_exists` で `comment_urls` が空でない)も送らぬ。§4.1 のコメントは Issue への書き込みなので、その Issue を購読している人には GitHub が知らせる |
 
 ## 10. 決めたこと(字の足りなかった所。どれも「正確さを落とさぬ」側に倒した)
 
@@ -236,6 +254,10 @@ Issue の本文の先頭(と、更新コメントの先頭)に、HTML コメン�
 - **決め 12: 手順書の無いイベントも照らす**。手順書が失敗・結果に項目が無いイベントでも、前に作った Issue があれば成功にする(§1)。Issue のあるイベントを、次の回の手順書の失敗で取りこぼしにも二重にもしないため。
 - **決め 13: 欠けた片を足すとき、最後の片は比べぬ**。最後の片は手順書を作った時刻で必ず違うため。最後の片が欠けていれば今の物で足し、すでにあっても比べぬ。
 - **決め 14: 作った Issue にラベルが付かなかったときは失敗**。ラベルが無い Issue を成功とすると、人が `needs-review` で絞っても見つからず、気づかれぬ。足りぬラベルの名を `reason` に入れる。足りぬ中に `advisory-runbook` があれば、それは次回の一覧(このラベルで絞る)に出ず、同じイベントで Issue がもう一度作られうる。`reason` の末尾にその旨を書く(`; without advisory-runbook the next run cannot find it and may make it again`)。この失敗は GitHub の権限の設定の誤りの印なので、権限を直してから、できた Issue のラベルを人が足す(または閉じる)。
+- **決め 15: 作った後・記録の前に中身が変わったときは、更新のコメントで残す**(§4.1)。記録は今の中身で進むので、残さねば変化は二度と出ぬ。旧い内容は残っておらぬので、note は 2 つのハッシュだけを示す。`content` の印が無い Issue は「変わったかもしれぬ」側(余計な 1 件のコメントのほうが、取りこぼしより害が小さい)。
+- **決め 16: 通知は送らぬ**(§4.1 の `already_exists`)。送るには、通知の種類を決める `action` に新しい値を足し、記録を進める側の「すでにあった」の一覧(`commit.ALREADY_THERE`)と、その一覧の試験も変えねばならず、記録の規則に触れる。コメント自体は Issue に残り、購読者には GitHub が知らせる。Slack などに出したければ別の変更として決める。
+- **決め 17: 置き換えた Issue への URL のコメントが書けなかったときは失敗**(§7.3)。URL が無い閉じた Issue を黙って成功にすると、人が辿れぬ Issue が残ったことに誰も気づかぬ。失敗でも新しい Issue は残り、次回に済みになる。
+- **決め 18: 古い Issue への URL のコメントは再試行せぬ**。再試行には、置き換えた Issue を一覧から探し、コメントを読む処理がいる。起きるのは「作り直し」と「コメントの失敗」が重なるときだけで、失敗の `reason` に URL を残して人に渡す。
 
 ## 11. 実機が要る事
 

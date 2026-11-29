@@ -4,6 +4,7 @@ A mark is an HTML comment on a line of its own::
 
     <!-- advisory-runbook:event_key=nginx:release:1.30.3 -->
     <!-- advisory-runbook:advisory=nginx:CVE-2026-100001 -->
+    <!-- advisory-runbook:content=nginx:CVE-2026-100001:<content hash> -->
     <!-- advisory-runbook:update=nginx:CVE-2026-100001:<content hash> -->
     <!-- advisory-runbook:part=<event key>:1/3 -->
 
@@ -12,6 +13,11 @@ They are how a later run finds what an earlier run made, so that nothing is made
 * ``event_key``: the event the issue was made for (``events`` ids, stable across runs);
 * ``advisory``: one per advisory the issue is about (``<product>:<advisory id>``); an update of
   that advisory is posted on the issue that carries this mark;
+* ``content``: one per advisory of a runbook issue: the content hash of the advisory when the
+  issue was made. A later run that finds the issue for the same event (the record did not move
+  after the issue was made) compares it with the advisory as it is now, so a change in between is
+  posted as an update and not swallowed. An issue made before this mark existed has none: its
+  advisories count as possibly changed;
 * ``update``: one update already posted (in the body of an update-only issue, or at the head of
   an update comment); the content hash tells one update of an advisory from the next;
 * ``part``: a text that did not fit in one body and continues in comments; every part (the body
@@ -74,6 +80,10 @@ def update_mark(product: str, advisory_id: str, content_hash: str) -> str:
     return mark("update", update_value(product, advisory_id, content_hash))
 
 
+def content_mark(product: str, advisory_id: str, content_hash: str) -> str:
+    return mark("content", update_value(product, advisory_id, content_hash))
+
+
 def part_mark(value: str, number: int, total: int) -> str:
     """The mark of part ``number`` of ``total`` of a text that went on in comments. ``value`` is
     the event key (an issue) or the ``update`` value (a comment of an update)."""
@@ -93,6 +103,7 @@ class Marks:
     event_key: str | None = None
     advisories: frozenset[str] = field(default_factory=frozenset)
     updates: frozenset[str] = field(default_factory=frozenset)
+    contents: frozenset[str] = field(default_factory=frozenset)
     parts: frozenset[tuple[str, int, int]] = field(default_factory=frozenset)
 
 
@@ -113,6 +124,7 @@ def read_marks(text: str) -> Marks:
         event_key=found["event_key"][0] if "event_key" in found else None,
         advisories=frozenset(found.get("advisory", [])),
         updates=frozenset(found.get("update", [])),
+        contents=frozenset(found.get("content", [])),
         parts=frozenset(parts),
     )
 
