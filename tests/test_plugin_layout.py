@@ -272,3 +272,15 @@ def test_skill_forbids_a_verdict_from_a_condition_the_text_does_not_state() -> N
     assert "states a condition (not an effect, a mechanism or a history)" in checklist
     assert "printed by one of the commands of the same CVE" in checklist
     assert "does not state" in checklist
+
+
+def test_skill_tells_the_model_how_to_write_condition_numbers() -> None:
+    body = _norm(_split_skill()[1])
+    assert "`condition_numbers` names the conditions the criterion rests on" in body
+    assert "at least one** number" in body
+    assert "every number must exist in this CVE's `conditions`" in body
+    assert "A `needs_review` criterion may name none" in body
+    # The shape example shows the field, and the checklist asks for it.
+    assert '"condition_numbers": [1]' in body
+    checklist = body[body.index("## 6. Before you answer") :]
+    assert "every criterion has `condition_numbers`" in checklist

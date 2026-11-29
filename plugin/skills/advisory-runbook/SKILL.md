@@ -70,7 +70,7 @@ no sentence before or after it, no code fence, no explanation. Its shape:
       "review_reason": null,
       "check_items": { "codebase": ["..."], "runtime": ["..."] },
       "commands": [{ "command": "...", "purpose": "...", "where": "runtime" }],
-      "criteria": [{ "condition": "...", "verdict": "applicable" }],
+      "criteria": [{ "condition": "...", "verdict": "applicable", "condition_numbers": [1] }],
       "evidence_urls": ["https://..."]
     }
   ]
@@ -89,6 +89,9 @@ Rules for the whole object:
   similar to another.
 - Use only the fields shown. Any other field makes the answer invalid.
 - `needs_review` is a JSON boolean (`true` or `false`), never a string.
+- `condition_numbers` (in each criterion) is an array of JSON integers, never strings. Each
+  number is the position of an entry of the **same CVE's** `conditions`, counted from 1 (the
+  first condition is 1). See 4.4.
 - `review_reason` is `null` when `needs_review` is false, and a sentence when it is true.
 - Do not output severity, a score, affected versions or fixed versions, in any field. There is
   no field for them (the script takes them from the official source). Do not put them in a
@@ -192,7 +195,7 @@ Rules for the whole object:
 
 ### 4.4 criteria: how to reach a judgement
 
-- `{ "condition": ..., "verdict": ... }`: a rule of the form "if this is found, the CVE is not
+- `{ "condition": ..., "verdict": ..., "condition_numbers": [...] }`: a rule of the form "if this is found, the CVE is not
   applicable / applicable / needs review". `condition` is one sentence in the language of
   `language` that **refers to a condition of 4.1** (or to the absence of one) and to a check of
   4.2 or 4.3, so that a person can follow it.
@@ -206,6 +209,14 @@ Rules for the whole object:
   Do not fill the gap from your general knowledge of the product. Each `applicable` and
   `not_applicable` criterion rests on a condition of 4.1, that is, on a sentence that the text
   really contains.
+- **`condition_numbers` names the conditions the criterion rests on.** Write the positions
+  (from 1) of the entries of this CVE's `conditions` that the rule speaks about, for example
+  `[1, 2]` for a rule that needs the first and the second condition. Every `applicable` and
+  every `not_applicable` criterion names **at least one** number, and every number must exist
+  in this CVE's `conditions` (there is no number 3 when there are two conditions); the script
+  refuses the whole answer otherwise. A `needs_review` criterion may name none (`[]`), because
+  it only says what a person must read. The field is always present, even when it is empty. When
+  `conditions` is empty, every criterion is `needs_review` and names no number.
 - **Do not judge urgency or priority**, and do not write a sentence that does: no "critical",
   "urgent", "high priority", "patch immediately", no ranking between CVEs, no deadline. The
   runbook says whether a CVE applies, never how fast to act.
@@ -243,6 +254,8 @@ Check, one by one:
 - every fact that a criterion needs is printed by one of the commands of the same CVE; if none is,
   the criterion is `needs_review`;
 - no `applicable` or `not_applicable` criterion rests on a condition that the text does not state;
+- every criterion has `condition_numbers`; every `applicable` and `not_applicable` one names at
+  least one number, and each number is a position (from 1) in the `conditions` of the same CVE;
 - `needs_review` and `review_reason` agree, and `conditions` is not empty when it is false;
 - every command is read-only, on one line, and the ones from the rule sets are unchanged;
 - no severity, affected version, fixed version, urgency or priority anywhere;
