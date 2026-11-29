@@ -31,7 +31,7 @@ import pytest
 from advisory_runbook.events import Report
 from advisory_runbook.models import Product, Severity
 from advisory_runbook.run import run_release
-from advisory_runbook.runbook.claude import BUILTIN_PLUGINS
+from advisory_runbook.runbook.claude import BUILTIN_PLUGINS, LAUNCH_CHECK_PREFIX
 from advisory_runbook.runbook.header import DISCLAIMER_EN, DISCLAIMER_JA
 from advisory_runbook.runbook.inputs import PROMPT, evidence_file_text
 from advisory_runbook.runbook.mdtext import fenced
@@ -638,6 +638,7 @@ def test_a_run_that_goes_wrong_gives_no_runbook_and_a_one_line_reason(
     run = harness.run(make_report(NGINX), cases={key(NGINX): case})
     result = assert_one_event_failed(run, NGINX, "claude", words)
     assert result["claude_called"] is True
+    assert LAUNCH_CHECK_PREFIX not in run.proc.stderr  # the line is for a check that passed
     saved = json.loads((run.record_dir / "nginx-1.30.8.json").read_text(encoding="utf-8"))
     assert saved["failure"] == result["reason"]  # the record says the same thing
     assert (run.record_dir / "nginx-1.30.8.stream.jsonl").exists()
@@ -662,6 +663,21 @@ def test_the_number_of_built_in_plugins_changing_between_calls_does_not_matter(
     assert all(p["source"] == f"{p['name']}@builtin" for p in first[1:])
 
 
+def test_a_passed_start_record_check_writes_one_line_of_names_for_each_call(
+    harness: Harness,
+) -> None:
+    run = harness.run(make_report(*PRODUCTS), tag="log-lines")
+    assert run.exit_code == 0, run.proc.stderr
+    lines = [x for x in run.proc.stderr.splitlines() if x.startswith(LAUNCH_CHECK_PREFIX)]
+    assert len(lines) == 4  # one for each call of the fake
+    builtin = "cc-plugin-agents-md,cc-plugin-telemetry,cc-plugin-privacy,cc-plugin-plugin-authoring"
+    with_easel = f"{LAUNCH_CHECK_PREFIX} tools=Read,StructuredOutput mcp_servers=0 plugins="
+    assert lines[0] == f"{with_easel}advisory-runbook,{builtin},cc-plugin-easel"
+    assert lines[1] == f"{with_easel}advisory-runbook,{builtin}"  # easel left out on this call
+    assert lines[2] == lines[0] and lines[3] == lines[1]
+    assert DECOY not in run.proc.stderr  # a value of the tool's environment never shows up
+
+
 @pytest.mark.parametrize("names", [[], ["cc-plugin-privacy"], sorted(BUILTIN_PLUGINS)])
 def test_any_number_of_listed_built_in_plugins_passes(harness: Harness, names: list[str]) -> None:
     run = harness.run(make_report(NGINX), default={"builtin_plugins": names}, tag="listed")
@@ -681,7 +697,10 @@ def test_the_messages_a_real_run_has_do_not_fail_a_good_run(harness: Harness) ->
     assert ("rate_limit_event", None) in kinds
     assert ("system", "thinking_tokens") in kinds
     assert len(noisy_lines) > len(plain_lines)
-    assert noisy.markdown("nginx-1.30.8.md") == plain.markdown("nginx-1.30.8.md")
+    stamp = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")  # the time the runbook was made
+    assert stamp.sub("<time>", noisy.markdown("nginx-1.30.8.md")) == stamp.sub(
+        "<time>", plain.markdown("nginx-1.30.8.md")
+    )
 
 
 def test_a_run_that_takes_too_long_is_cut_and_fails(harness: Harness) -> None:

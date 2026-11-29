@@ -39,12 +39,14 @@ import pytest
 from advisory_runbook.runbook.claude import (
     BUILTIN_PLUGINS,
     DENIED_TOOLS,
+    LAUNCH_CHECK_PREFIX,
     STRUCTURED_OUTPUT_TOOL,
     ClaudeConfig,
     ClaudeError,
     ClaudeResult,
     default_json_schema,
     evaluate_stream,
+    launch_check_line,
     run_claude,
 )
 from advisory_runbook.runbook.output import output_json_schema
@@ -1161,3 +1163,162 @@ def test_a_json_schema_text_that_is_not_an_object_is_refused(
 def test_the_output_is_also_given_as_a_json_text(call: Callable[..., ClaudeResult]) -> None:
     result = call()
     assert json.loads(result.structured_output_json) == GOOD_OUTPUT
+
+
+# ---------------------------------------------------------------------------
+# the one log line that says the check of the start record passed (names and a count only)
+
+GOOD_LINE = (
+    f"{LAUNCH_CHECK_PREFIX} tools=Read,StructuredOutput mcp_servers=0 "
+    f"plugins={PLUGIN},cc-plugin-agents-md,cc-plugin-easel"
+)
+
+
+def lines_of(*events: dict[str, Any]) -> list[str]:
+    return [json.dumps(e) for e in events]
+
+
+def test_the_log_line_of_a_passed_check_has_the_names_and_the_count(
+    call: Callable[..., ClaudeResult],
+    fake: FakeClaude,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fake.install(
+        stream(
+            init_event(
+                tools=["Read", "StructuredOutput"],
+                plugins=[own_plugin(), builtin("cc-plugin-agents-md"), builtin("cc-plugin-easel")],
+            ),
+            tool_use_event("Read"),
+            result_event(),
+        )
+    )
+    call()
+    assert capsys.readouterr().err == GOOD_LINE + "\n"
+
+
+def test_the_log_line_is_exactly_one_line_for_each_call(
+    call: Callable[..., ClaudeResult],
+    fake: FakeClaude,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    call()
+    call()
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == 2
+    assert all(line.startswith(LAUNCH_CHECK_PREFIX) for line in lines)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        stream(init_event(tools=["Read", "Bash"]), result_event()),
+        stream(init_event(plugins=[]), result_event()),
+        stream(init_event(plugins=[own_plugin(), builtin("cc-plugin-unknown")]), result_event()),
+        stream(init_event(mcp_servers=[{"name": "memory"}]), result_event()),
+        stream(init_event(), {"type": "system", "subtype": "hook_started"}, result_event()),
+        stream(init_event(), result_event(permission_denials=[{"tool_name": "Bash"}])),
+        stream(init_event(), result_event(is_error=True)),
+        "not json\n",
+        "",
+    ],
+    ids=[
+        "tool",
+        "no-plugin",
+        "unknown-plugin",
+        "mcp",
+        "hook",
+        "denials",
+        "error-result",
+        "not-json",
+        "empty",
+    ],
+)
+def test_no_log_line_is_written_when_a_check_fails(
+    call: Callable[..., ClaudeResult],
+    fake: FakeClaude,
+    capsys: pytest.CaptureFixture[str],
+    bad: str,
+) -> None:
+    fake.install(bad)
+    fail_reason(call)
+    assert LAUNCH_CHECK_PREFIX not in capsys.readouterr().err
+
+
+def test_no_log_line_when_claude_exits_with_an_error_or_is_cut(
+    call: Callable[..., ClaudeResult],
+    fake: FakeClaude,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fake.install(good_stream(), exit_code=3)
+    fail_reason(call)
+    fake.install(good_stream(), sleep=30)
+    fail_reason(call, config=ClaudeConfig(timeout_seconds=0.5))
+    assert LAUNCH_CHECK_PREFIX not in capsys.readouterr().err
+
+
+def test_the_log_line_has_no_value_and_no_text_of_the_conversation(
+    call: Callable[..., ClaudeResult],
+    fake: FakeClaude,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    secret = "fake-" + "token-" + "0123456789"  # built from pieces: it is a made-up value
+    text = "words-of-the-conversation-" + "abcdef"
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", secret)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", secret)
+    fake.install(
+        stream(
+            init_event(
+                session_id=secret,
+                cwd=f"/work/{secret}",
+                model=text,
+                tools=["Read"],
+                mcp_servers=[],
+                plugins=[{**own_plugin(), "path": f"/x/{secret}", "version": text}],
+            ),
+            {
+                "type": "assistant",
+                "message": {"role": "assistant", "content": [{"type": "text", "text": text}]},
+            },
+            tool_use_event("Read"),
+            result_event(result=text),
+        )
+    )
+    call(config=ClaudeConfig(pass_env_names=()))
+    err = capsys.readouterr().err
+    assert err == f"{LAUNCH_CHECK_PREFIX} tools=Read mcp_servers=0 plugins={PLUGIN}\n"
+    for leaked in (secret, text, "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "/x/", "/work/"):
+        assert leaked not in err
+
+
+def test_launch_check_line_lists_each_name_once_in_the_order_it_first_appears() -> None:
+    first = init_event(tools=["Read", "StructuredOutput"], plugins=[own_plugin(), builtin("b")])
+    second = init_event(
+        tools=["StructuredOutput", "Grep"], plugins=[builtin("b"), builtin("a"), own_plugin()]
+    )
+    assert launch_check_line(lines_of(first, result_event(), second)) == (
+        f"{LAUNCH_CHECK_PREFIX} tools=Read,StructuredOutput,Grep mcp_servers=0 plugins={PLUGIN},b,a"
+    )
+
+
+def test_launch_check_line_counts_the_mcp_servers_and_shows_a_dash_for_nothing() -> None:
+    nothing = init_event(tools=[], plugins=[], mcp_servers=[])
+    assert launch_check_line(lines_of(nothing)) == (
+        f"{LAUNCH_CHECK_PREFIX} tools=- mcp_servers=0 plugins=-"
+    )
+    two = init_event(mcp_servers=[{"name": "a"}, {"name": "b"}])
+    assert " mcp_servers=2 " in launch_check_line(lines_of(two))
+    assert launch_check_line([]) == f"{LAUNCH_CHECK_PREFIX} tools=- mcp_servers=0 plugins=-"
+
+
+def test_launch_check_line_keeps_a_name_to_safe_characters_on_one_line() -> None:
+    odd = init_event(
+        tools=["Read\nsecret=1", "A,B", "x" * 200],
+        plugins=["plug in\t=1", {"name": "p;rm -rf"}, {"path": "no-name"}, 7],
+    )
+    line = launch_check_line(lines_of(odd))
+    assert "\n" not in line and "\t" not in line and " =" not in line
+    assert line.startswith(f"{LAUNCH_CHECK_PREFIX} tools=Read?secret?1,A?B,")
+    assert line.endswith(" plugins=plug?in??1,p?rm?-rf")  # entries without a name are skipped
+    assert max(len(part) for part in line.split(" ")) <= 120

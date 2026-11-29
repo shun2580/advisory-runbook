@@ -30,6 +30,11 @@ Short version:
   - no hook event (hooks run commands outside the tool restrictions);
   - the last ``result`` is a success and has a ``structured_output`` object.
 
+* When every check passes, **one line** is written to the standard error output, names and a
+  count only (``launch_check_line``): ``advisory_runbook: claude start record check passed:
+  tools=<names> mcp_servers=<count> plugins=<names>``. No value, no text of the conversation.
+  Nothing is written when a check fails (the failure reason is the line then).
+
 * Failures are: timeout (cut by this module), exit code other than 0, output that is not JSON,
   no result, no ``structured_output``, a failed check. Each has a one-line reason
   (``ClaudeError.reason``). **There is no retry**: the same input is not run twice to hide
@@ -79,9 +84,11 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
+import sys
 import time
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass, replace
@@ -187,6 +194,9 @@ _REQUIRED_FLAGS: Final[tuple[str, ...]] = (
     "--plugin-dir=",
     "--add-dir=",
 )
+
+#: The start of the one log line that says the check of the start record passed.
+LAUNCH_CHECK_PREFIX: Final[str] = "advisory_runbook: claude start record check passed:"
 
 _VERSION_TIMEOUT_SECONDS: Final[float] = 30.0
 _TERM_GRACE_SECONDS: Final[float] = 5.0
@@ -526,6 +536,7 @@ def run_claude(
         raise ClaudeError(exc.reason, failed) from exc
     if record_dir is not None:
         record.save(record_dir, record_name)
+    print(launch_check_line(record.stream_lines()), file=sys.stderr, flush=True)
     return ClaudeResult(structured_output=output, record=record)
 
 
@@ -573,6 +584,55 @@ def evaluate_stream(
     for event in events:
         _check_event(event, allowed)
     return _take_result(events)
+
+
+def launch_check_line(lines: Iterable[str]) -> str:
+    """The one log line for a stream whose start record passed the checks. Names only.
+
+    ``tools=`` and ``plugins=`` are the names listed in ``system/init`` (comma-joined, in the
+    order they first appear, once each; a name is cut to safe characters), ``mcp_servers=`` is the
+    number of MCP servers (the most any ``system/init`` lists). The stream must be one that
+    ``evaluate_stream`` accepted; no value of the environment and no text of the conversation is
+    read or written here.
+    """
+    tools: list[str] = []
+    plugins: list[str] = []
+    servers = 0
+    for line in lines:
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict) or not _is_system(event, "init"):
+            continue
+        for name in _names(event.get("tools")):
+            _add_once(tools, name)
+        for name in _names(event.get("plugins")):
+            _add_once(plugins, name)
+        found = event.get("mcp_servers")
+        servers = max(servers, len(found) if isinstance(found, list) else 0)
+    return (
+        f"{LAUNCH_CHECK_PREFIX} tools={','.join(tools) or '-'} mcp_servers={servers} "
+        f"plugins={','.join(plugins) or '-'}"
+    )
+
+
+def _names(value: object) -> list[str]:
+    """The names in a list of names or of entries with a ``name`` (anything else is skipped)."""
+    if not isinstance(value, list):
+        return []
+    found = [_plugin_entry_name(item) for item in value]
+    return [_log_name(name) for name in found if name]
+
+
+def _log_name(name: str) -> str:
+    """A name for the log: only letters, digits and ``_ . @ : -``; anything else becomes ``?``."""
+    return _shown(re.sub(r"[^\w.@:-]", "?", name.strip()))
+
+
+def _add_once(names: list[str], name: str) -> None:
+    if name not in names:
+        names.append(name)
 
 
 def _is_system(event: Mapping[str, Any], subtype: str) -> bool:

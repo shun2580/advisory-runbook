@@ -332,6 +332,7 @@ claude -p <プロンプト> --restricted --tools=Read
 | hook のイベント(`hook_started`・`hook_progress`・`hook_response` など。`type` か `subtype` が `hook_` で始まる) | 1 つでもある |
 
 - `system/init` が複数あれば、すべてを検査する。
+- **検査が通ったときは、名前だけを 1 行で標準エラー出力に出す**(値・本文は出さない): `advisory_runbook: claude start record check passed: tools=<道具の名> mcp_servers=<数> plugins=<プラグインの名>`。名はコンマ区切りで、道具もプラグインも、`system/init` が複数あれば現れた順に重複なし。`mcp_servers` は数(検査に通れば 0)。名は字・数字と `_ . @ : -` だけに絞り、ほかの字は `?` に替える。1 つも無ければ `-`。検査に外れたときは出さない(失敗の理由が出る)。呼ぶ側が見落とさぬよう、`run_claude` が 1 回の呼び出しにつき 1 行だけ出す。
 - **`StructuredOutput`**: `--json-schema` を渡すと Claude Code が結果を返すための道具 `StructuredOutput` を自分で足し、`system/init` の `tools` に載り、`tool_use` にもこの名で出る(出典と字は 1 節 3e)。そこで、スキーマを渡したとき(`run_claude` は常に渡す)に限り、この名 **1 つだけ**を `tools` と `tool_use` で許す。名は字のとおりの完全一致で、前方一致などでは広げない(`StructuredOutputX`・大文字小文字違いは失敗)。スキーマを渡さずに出れば失敗(`evaluate_run`・`evaluate_stream` の `json_schema_given` が偽のとき)。`--tools` には入れず、`READ_ONLY_TOOLS` にも混ぜない。ほかの名は従来どおり失敗。
 - 上の頁は SDK の設定の物で、コマンドの `--json-schema` が同じ名の道具を足すかは本物でしか確かめられない(8 節 m)。足さずに出なければ、それは何も許さぬだけで検査は緩まない。
 - ほかに、実機の `system/init` がホスト自身の道具を `tools` に出す場合は、それが許した集合に無いので失敗になる。実機の記録でその名前を確かめたうえで、`extra_allowed_tools` に足す(確かめる前に足さない)。
@@ -443,6 +444,7 @@ claude -p <プロンプト> --restricted --tools=Read
 - 載せぬ物: `cc-plugin-you-should-know`(手元で無効・文書は「切れている」・本物の 2 回に載らず。載れば新しい agent が動くことになるので失敗にする)・`cc-plugin-diff`・`cc-plugin-sec-default`(載った記録が無い)。載った記録を見てから足す。
 - **この一覧は Claude Code 2.1.332 に結び付く。版を上げるときに見直す**(11.2 の `claude plugin list`・`plugin details` と本物の `system/init` を取り直し、増えた名の持ち物を 11.3 のように確かめてから足す)。版が上がって組み込みの名が増えれば、実行は失敗するので、見直しは強いられる。名が同じまま中身が変わる場合は、この検査では捕らえられない(hooks・道具・MCP は、10 節の別の検査が捕らえる)。
 - 数は問わない。5 つ載っても 4 つでも、許す名だけなら通る(11.2)。
+- 成功した起動の記録の検査は、道具の名・MCP の数・プラグインの名を、名前だけで 1 行のログに出す(10 節の「起動の記録の検査」)。
 - 照らし方: 各要素の `name` が一覧に**完全一致**する(前方一致・大文字小文字違いは失敗)。`source` の欄があれば `<name>@builtin` と一致する。自分のプラグインは従来どおり(`名前` または `名前@…`)。名の無い要素・文字列でも辞書でもない要素は失敗。
 
 ## 出典
