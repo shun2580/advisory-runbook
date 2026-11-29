@@ -49,7 +49,7 @@
 | `GENERIC_WEBHOOK_SECRET` | シークレット | 任意 | あれば本文の HMAC-SHA256 をヘッダーに付けます |
 | `ADVISORY_RUNBOOK_LANG` | 変数 | 任意 | `ja`(既定)か `en`。手順書・Issue・通知の言語 |
 
-**認証は 1 つだけ。** `CLAUDE_CODE_OAUTH_TOKEN` と `ANTHROPIC_API_KEY`(と、設定しない前提の `ANTHROPIC_AUTH_TOKEN`)のうち 2 つ以上が設定されていると、黙って API キーが勝って API の課金になるため、Claude を呼ばずに失敗(赤)にします。1 つも無いときも同じく赤です。どちらの場合も取得と検知は走り、失敗用 Issue に載ります。
+**認証は 1 つだけ。** `CLAUDE_CODE_OAUTH_TOKEN` と `ANTHROPIC_API_KEY`(と、設定しない前提の `ANTHROPIC_AUTH_TOKEN`)のうち 2 つ以上が設定されていると、黙って API キーが勝って API の課金になるため、Claude を呼ばずに失敗(赤)にします。`--pass-env` で渡した Bedrock・Vertex・Foundry の変数(`CLAUDE_CODE_USE_*`)も、合わせて 1 つの認証として数えます(シークレットと併せて 2 つ以上なら同じく失敗)。1 つも無いときも同じく赤です。どちらの場合も取得と検知は走り、失敗用 Issue に載ります。
 
 ### Claude のトークン
 

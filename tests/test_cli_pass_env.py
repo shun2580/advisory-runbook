@@ -19,6 +19,7 @@ import pytest
 from advisory_runbook import cli
 from advisory_runbook.cli import _with_passed_env, main
 from advisory_runbook.events import EXIT_USAGE
+from advisory_runbook.models import Product
 from advisory_runbook.runbook.claude import (
     FORBIDDEN_ENV_NAMES,
     ClaudeConfig,
@@ -27,6 +28,13 @@ from advisory_runbook.runbook.claude import (
     build_env,
 )
 from advisory_runbook.runbook.pipeline import Components
+from advisory_runbook.scheduled import (
+    CLOUD_ROUTES,
+    EXIT_FAILED,
+    EXIT_OK,
+    NO_LOGIN,
+    login_problem,
+)
 from tests.factories import advisory
 from tests.fake_claude import install
 from tests.runbook_helpers import (
@@ -333,3 +341,224 @@ def test_the_components_type_is_unchanged_by_the_wrapper() -> None:
     wrapped = _with_passed_env(base, [PROXY])
     assert isinstance(wrapped, Components)
     assert wrapped.render is base.render and wrapped.render_update is base.render_update
+
+
+# ---------------------------------------------------------------------------
+# a cloud provider variable handed over with the option is a way to log in
+#
+# The three variables rank first in Claude Code's order of credentials, so they are counted as one
+# way to log in, together, and only when the option hands them to the child. A name that is not
+# handed over never reaches the child, so it is not counted.
+# ---------------------------------------------------------------------------
+
+BEDROCK = "CLAUDE_CODE_USE_BEDROCK"
+VERTEX = "CLAUDE_CODE_USE_VERTEX"
+FOUNDRY = "CLAUDE_CODE_USE_FOUNDRY"
+OAUTH = "CLAUDE_CODE_OAUTH_TOKEN"
+API_KEY = "ANTHROPIC_API_KEY"
+#: Fake values of the secrets of a login; none of them may be seen in any file or message.
+OAUTH_VALUE = "oauth-" + "do-not-leak-1"
+KEY_VALUE = "key-" + "do-not-leak-2"
+CLOUD_VALUE = "cloud-" + "do-not-leak-3"
+
+
+def _everything(world: World, extra: str = "") -> list[str]:
+    texts = [p.read_text(encoding="utf-8") for p in world.tmp.rglob("*") if p.is_file()]
+    texts += [i.body for i in world.gh.issues.values()]
+    return [*texts, extra]
+
+
+def _scheduled_with(
+    world: World, environ: Mapping[str, str], *passed: str, run_out: str = "out-login"
+) -> int:
+    argv = [
+        "run-scheduled",
+        "--state-dir",
+        str(world.state_dir),
+        "--out-dir",
+        str(world.tmp / run_out),
+    ]
+    for name in passed:
+        argv += ["--pass-env", name]
+    return main(
+        argv,
+        registry=world.reg,
+        components=components(world.claude),
+        api=world.gh,
+        notifiers=[],
+        environ=environ,
+    )
+
+
+def _manual_with(world: World, environ: Mapping[str, str], *passed: str) -> int:
+    argv = [
+        "run-manual",
+        "--product",
+        "nginx",
+        "--version",
+        "1.2.5",
+        "--out-dir",
+        str(world.tmp / "out-login-manual"),
+    ]
+    for name in passed:
+        argv += ["--pass-env", name]
+    return main(
+        argv,
+        registry=world.reg,
+        components=components(world.claude),
+        api=world.gh,
+        notifiers=[],
+        environ=environ,
+    )
+
+
+def _world_with_an_event(tmp_path: Path) -> World:
+    world = World(tmp_path)
+    assert world.scheduled() == EXIT_OK  # the first run only records what is published
+    world.serve(nginx_new=True)
+    return world
+
+
+def test_the_cloud_variables_are_the_three_that_rank_first() -> None:
+    assert set(CLOUD_ROUTES) == {BEDROCK, VERTEX, FOUNDRY}
+
+
+def test_login_problem_counts_a_handed_over_cloud_variable_as_one_way() -> None:
+    assert login_problem({BEDROCK: "1"}, [BEDROCK]) is None
+    assert login_problem({BEDROCK: "1"}) == NO_LOGIN  # not handed over: not counted
+    assert login_problem({BEDROCK: "1", OAUTH: "t"}, [BEDROCK]) is not None
+    assert login_problem({BEDROCK: "1", OAUTH: "t"}) is None  # not handed over: OAuth alone
+    assert login_problem({OAUTH: "t"}, [BEDROCK]) is None  # handed over, but not set
+    # all three cloud variables together are still one way
+    both = {BEDROCK: "1", VERTEX: "1", FOUNDRY: "1"}
+    assert login_problem(both, [BEDROCK, VERTEX, FOUNDRY]) is None
+    # the other names that are handed over (a region, a proxy) are not ways to log in
+    assert login_problem({"AWS_REGION": "x"}, ["AWS_REGION"]) == NO_LOGIN
+
+
+def test_login_problem_ignores_a_cloud_variable_with_an_empty_value() -> None:
+    """The env-vars page: an empty value is treated as unset for provider selection."""
+    assert login_problem({BEDROCK: "", OAUTH: "t"}, [BEDROCK]) is None
+    assert login_problem({BEDROCK: ""}, [BEDROCK]) == NO_LOGIN
+
+
+def test_login_problem_counts_any_other_value_as_set() -> None:
+    """The pages do not say that ``0`` or ``false`` switch the variable off; counting it fails on
+    the side of telling someone."""
+    assert login_problem({BEDROCK: "0", OAUTH: "t"}, [BEDROCK]) is not None
+
+
+def test_login_problem_names_the_cloud_variable_and_never_a_value() -> None:
+    environ = {OAUTH: OAUTH_VALUE, FOUNDRY: CLOUD_VALUE, "AWS_REGION": "x"}
+    text = login_problem(environ, [FOUNDRY, "AWS_REGION"])
+    assert text is not None
+    assert OAUTH in text and FOUNDRY in text
+    assert "AWS_REGION" not in text and BEDROCK not in text
+    assert OAUTH_VALUE not in text and CLOUD_VALUE not in text
+
+
+def test_oauth_and_a_handed_over_bedrock_stop_the_scheduled_run_before_the_skill(
+    tmp_path: Path,
+) -> None:
+    """The way the subscription token would be left for a billing route of the cloud, unnoticed."""
+    world = _world_with_an_event(tmp_path)
+    environ = {OAUTH: OAUTH_VALUE, BEDROCK: CLOUD_VALUE}
+    assert _scheduled_with(world, environ, BEDROCK) == EXIT_FAILED
+    assert world.claude.calls == []
+    assert world.recorded_releases(Product.NGINX) == {"1.2.4"}  # the event comes again
+    auth = next(i for i in world.failures().items if i.kind == "auth")
+    assert OAUTH in auth.reason and BEDROCK in auth.reason
+    assert not any(v in text for text in _everything(world) for v in environ.values())
+
+    # with the cloud variable left out of the option, the child never gets it: OAuth alone is one
+    # way, and the call goes through
+    assert _scheduled_with(world, environ, run_out="out-login-2") == EXIT_OK
+    assert len(world.claude.calls) == 1
+    assert world.failures().items == ()
+
+
+def test_bedrock_alone_handed_over_is_a_login_and_the_skill_is_called(tmp_path: Path) -> None:
+    """Without the cloud variables counted, a run for Bedrock could not start at all."""
+    world = _world_with_an_event(tmp_path)
+    assert _scheduled_with(world, {BEDROCK: "1"}, BEDROCK) == EXIT_OK
+    (call,) = world.claude.calls
+    assert call["config"].pass_env_names == (BEDROCK,)
+    assert world.failures().items == ()
+    assert world.recorded_releases(Product.NGINX) == {"1.2.4", "1.2.5"}
+
+
+def test_bedrock_that_is_not_handed_over_is_not_a_login(tmp_path: Path) -> None:
+    world = _world_with_an_event(tmp_path)
+    assert _scheduled_with(world, {BEDROCK: "1"}) == EXIT_FAILED  # nothing the child could use
+    assert world.claude.calls == []
+    auth = next(i for i in world.failures().items if i.kind == "auth")
+    assert "no login secret" in auth.reason
+
+
+def test_a_cloud_variable_with_an_empty_value_is_not_a_login(tmp_path: Path) -> None:
+    world = _world_with_an_event(tmp_path)
+    assert _scheduled_with(world, {BEDROCK: ""}, BEDROCK) == EXIT_FAILED
+    assert world.claude.calls == []
+    assert _scheduled_with(world, {OAUTH: "t", BEDROCK: ""}, BEDROCK, run_out="out-login-2") == (
+        EXIT_OK
+    )
+    assert len(world.claude.calls) == 1
+
+
+def test_bedrock_with_its_region_runs_the_skill_with_both_names_handed_over(
+    tmp_path: Path,
+) -> None:
+    """The use the option is for: the variable that selects the provider and the one it needs."""
+    world = _world_with_an_event(tmp_path)
+    environ = {BEDROCK: "1", "AWS_REGION": "x-region-1"}
+    assert _scheduled_with(world, environ, BEDROCK, "AWS_REGION") == EXIT_OK
+    (call,) = world.claude.calls
+    assert call["config"].pass_env_names == (BEDROCK, "AWS_REGION")
+
+
+def test_two_cloud_variables_together_are_one_way_but_with_an_api_key_they_are_two(
+    tmp_path: Path,
+) -> None:
+    world = _world_with_an_event(tmp_path)
+    cloud = {BEDROCK: "1", VERTEX: "1"}
+    assert _scheduled_with(world, cloud, BEDROCK, VERTEX) == EXIT_OK
+    assert len(world.claude.calls) == 1
+
+    world = _world_with_an_event(tmp_path / "second")
+    mixed = {FOUNDRY: "1", API_KEY: KEY_VALUE}
+    assert _scheduled_with(world, mixed, FOUNDRY) == EXIT_FAILED
+    assert world.claude.calls == []
+    auth = next(i for i in world.failures().items if i.kind == "auth")
+    assert FOUNDRY in auth.reason and API_KEY in auth.reason
+    assert not any(KEY_VALUE in text for text in _everything(world))
+
+
+def test_oauth_and_a_handed_over_bedrock_stop_the_manual_run_before_the_skill(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world = World(tmp_path)
+    world.serve(nginx_new=True)
+    environ = {OAUTH: OAUTH_VALUE, BEDROCK: CLOUD_VALUE}
+    assert _manual_with(world, environ, BEDROCK) == EXIT_FAILED
+    assert world.claude.calls == []
+    err = capsys.readouterr().err
+    assert OAUTH in err and BEDROCK in err and "Claude was not called" in err
+    assert OAUTH_VALUE not in err and CLOUD_VALUE not in err
+    assert not any(v in text for text in _everything(world) for v in environ.values())
+
+
+def test_bedrock_alone_handed_over_lets_the_manual_run_call_the_skill(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.serve(nginx_new=True)
+    assert _manual_with(world, {BEDROCK: "1"}, BEDROCK) == EXIT_OK
+    (call,) = world.claude.calls
+    assert call["config"].pass_env_names == (BEDROCK,)
+
+
+def test_the_manual_run_does_not_count_a_cloud_variable_that_is_not_handed_over(
+    tmp_path: Path,
+) -> None:
+    world = World(tmp_path)
+    world.serve(nginx_new=True)
+    assert _manual_with(world, {OAUTH: "t", BEDROCK: "1"}) == EXIT_OK
+    assert len(world.claude.calls) == 1

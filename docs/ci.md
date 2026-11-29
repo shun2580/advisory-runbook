@@ -127,7 +127,7 @@ GitHub Actions で定期実行・手動実行を動かすために、Claude Code
 
 ### 決め(正確さを落とさぬ側)
 
-- **T0-3(認証)**: `CLAUDE_CODE_OAUTH_TOKEN`・`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN` は、**1 つだけ**設定されている前提とする(仕様どおり。workflow が渡すのは前の 2 つだけで、`ANTHROPIC_AUTH_TOKEN` は workflow で設定しない)。**2 つ以上が設定されていたら、Claude を呼ばず失敗にする**(理由: 黙って優先順位の上の物が勝ち、利用者がサブスクリプションのつもりでいても API の課金になるため)。メッセージは設定のあるシークレットの**名前**だけで、値を出さない。1 つも無いときは、`scheduled.py` の `LOGIN_SECRETS` の検査のとおり、Claude を呼ばず失敗にする(取得と検知は走らせる)。
+- **T0-3(認証)**: 認証の道は、`CLAUDE_CODE_OAUTH_TOKEN`・`ANTHROPIC_API_KEY`・`ANTHROPIC_AUTH_TOKEN` の 3 つと、`--pass-env` で渡された `CLAUDE_CODE_USE_BEDROCK`・`_VERTEX`・`_FOUNDRY`(値が空でない物。**3 つ合わせて 1 道**。上の優先順位の 1 番目)で、**1 つだけ**設定されている前提とする(仕様どおり。workflow が渡すのは前の 2 つだけで、`ANTHROPIC_AUTH_TOKEN` は workflow で設定せず、クラウド経由は workflow に書かぬ)。**2 つ以上が設定されていたら、Claude を呼ばず失敗にする**(理由: 黙って優先順位の上の物が勝ち、利用者がサブスクリプションのつもりでいても API の課金になるため)。メッセージは設定のあるシークレットの**名前**だけで、値を出さない。1 つも無いときは、`scheduled.py` の `login_problem` の検査のとおり、Claude を呼ばず失敗にする(取得と検知は走らせる)。`--pass-env` で渡さぬ `CLAUDE_CODE_USE_*` は子に届かぬので数えぬ。数え方の細部(空の値・`0` の値)は `docs/scheduled.md` 5 節。上の優先順位の字(クラウド経由が最上位)は、2026-11-30 に <https://code.claude.com/docs/en/authentication> の「Authentication precedence」を読み直して、この節の並びと一致することを確かめた。
 - **T0-4(設定の置き場)**: ジョブで `CLAUDE_CONFIG_DIR` に、**そのジョブのために作った空のディレクトリ**(`$RUNNER_TEMP` の下・利用者だけが読み書きできる権限)を指す。`HOME` は変えない(`claude.py` が必須とし、ネイティブのランチャーは `~/.local/bin` にある)。ホステッドランナーの `HOME` が空である前提には頼らない(公式の頁に無い)。トークンは環境変数で渡すので、置き場が空でも認証は失われない(上の文書)。この置き場は、記録(`--record-dir`)の置き場とは別にする。
 - **T0-5(起動の記録の検査)**: `docs/claude-invocation.md` 10 節の検査(`tools`・`mcp_servers`・`plugins`・`plugin_errors`・`tool_use`・`permission_denials`・hook のイベント)は、CI でも**そのまま**効かせる(緩めない)。CI の追加の利点: トークンでは claude.ai の接続が取得されない(上の文書)ので、`mcp_servers` は空になりやすい。ただし空になることの確認は、`claude.py` の検査が毎回する。
 
@@ -292,7 +292,7 @@ Issue の作成: "`labels` … NOTE: Only users with push access can set labels 
 | --- | --- |
 | T0-1 | (T6-1 で改めた: 10 節) Claude Code は文書にある `install.sh \| bash -s 2.1.332` で入れ、入れた後に `claude --version` を検査して外れたら Claude を呼ばず失敗。公式 action・npm・直接のバイナリ取得は採らぬ |
 | T0-2 | (解消: `claude.py` の `FIXED_ENV` が `DISABLE_UPDATES=1` を子に渡す。workflow も入れた後の `claude` に同じ値を付ける) 更新を止める `DISABLE_UPDATES=1` は、T0 の時点の `claude.py` では子に届かなかった。`FIXED_ENV` に足すか `pass_env_names` の口が要る(持ち主へ)。直るまでは記録の `claude --version` をジョブの最後で検査 |
-| T0-3 | 認証のシークレットは 1 つだけ。2 つ以上あれば Claude を呼ばず失敗(名前だけ出し、値は出さぬ)。`ANTHROPIC_AUTH_TOKEN` を含めて数え、workflow では設定しない |
+| T0-3 | 認証の道は 1 つだけ。2 つ以上あれば Claude を呼ばず失敗(名前だけ出し、値は出さぬ)。`ANTHROPIC_AUTH_TOKEN` を含めて数え、workflow では設定しない。`--pass-env` で渡した `CLAUDE_CODE_USE_BEDROCK`・`_VERTEX`・`_FOUNDRY`(値が空でない物)は、合わせて 1 道として数える |
 | T0-4 | `CLAUDE_CONFIG_DIR` はジョブごとの空のディレクトリ(`$RUNNER_TEMP` の下)。`HOME` は変えず、空である前提に頼らぬ |
 | T0-5 | 起動の記録の検査は CI でも緩めず、そのまま効かせる |
 | T0-6 | Slack は上位の `text` だけ(Block Kit は使わぬ)・4,000 字以下・`link_names`/`parse` は渡さぬ |
@@ -336,9 +336,9 @@ Issue の作成: "`labels` … NOTE: Only users with push access can set labels 
 | `GITHUB_REPOSITORY` | Actions の既定の値(workflow が `github.repository` を明示) | 設定は要らぬ | 操作するリポジトリ(`owner/repo`) |
 | `ADVISORY_RUNBOOK_LANG` | リポジトリの変数(Variables) | 任意(既定 `ja`) | 手順書・Issue・通知の言語。`ja` か `en`。それ以外は引数の誤りで赤 |
 
-- 認証のシークレットが**1 つも無い・2 つ以上ある**回は、`run-scheduled` が Claude を呼ばず、取得と検知は走り、失敗用 Issue に載せて赤で終わる(T0-3・`docs/scheduled.md` 5 節)。
+- 認証の道が**1 つも無い・2 つ以上ある**回は、`run-scheduled` が Claude を呼ばず、取得と検知は走り、失敗用 Issue に載せて赤で終わる(T0-3・`docs/scheduled.md` 5 節)。
 - シークレットは、要る手順の `env:` にだけ置く(認証と通知は `Run`、`GITHUB_TOKEN` は記録のブランチの 2 手順と `Run`)。ジョブ全体の `env:` には置かず、Claude Code を入れる手順には渡さぬ。`set -x` は使わず、値を `echo` しない。
-- Bedrock・Vertex の変数は workflow に書かぬ(README に書くだけ・T0 の決めのまま)。道具の側には、変数の**名前**を渡す口がある: `runbook`・`run-scheduled`・`run-manual` の `--pass-env NAME`(繰り返せる)。名前だけで、値は渡さず・どこにも書かぬ。`NAME=値` の形や、渡せぬ名(`DISABLE_UPDATES` など `runbook/claude.py` の `FORBIDDEN_ENV_NAMES`)は、Claude を呼ぶ前に引数の誤り(終了コード 64)で止める。渡せぬ名の禁止は `build_env` の側にも残っている。
+- Bedrock・Vertex の変数は workflow に書かぬ(README に書くだけ・T0 の決めのまま)。道具の側には、変数の**名前**を渡す口がある: `runbook`・`run-scheduled`・`run-manual` の `--pass-env NAME`(繰り返せる)。名前だけで、値は渡さず・どこにも書かぬ。**渡した `CLAUDE_CODE_USE_BEDROCK`・`_VERTEX`・`_FOUNDRY`(値が空でない物)は、認証の道として数える**(合わせて 1 道。シークレットと併せて 2 つ以上なら Claude を呼ばず失敗。Bedrock だけなら呼ぶ。`docs/scheduled.md` 5 節)。渡さぬ物は子に届かぬので数えぬ。`NAME=値` の形や、渡せぬ名(`DISABLE_UPDATES` など `runbook/claude.py` の `FORBIDDEN_ENV_NAMES`)は、Claude を呼ぶ前に引数の誤り(終了コード 64)で止める。渡せぬ名の禁止は `build_env` の側にも残っている。
 
 ### 10-3. 外部の action と hash
 

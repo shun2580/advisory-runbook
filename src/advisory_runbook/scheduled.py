@@ -18,7 +18,7 @@ chain: that is a line of the result and, for the scheduled run, an item of the r
 from __future__ import annotations
 
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -83,11 +83,23 @@ EXIT_NOT_RECORDED: Final = 10
 #: ``ANTHROPIC_AUTH_TOKEN`` is counted too: with the subscription token it would mix the billing
 #: routes just as the API key does.
 LOGIN_SECRETS: Final = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
+#: The variables that select a cloud provider as the way to log in. They rank first in Claude
+#: Code's order of credentials (code.claude.com authentication page: "Cloud provider credentials,
+#: when ``CLAUDE_CODE_USE_BEDROCK``, ``CLAUDE_CODE_USE_VERTEX``, or ``CLAUDE_CODE_USE_FOUNDRY`` is
+#: set"). They count as **one** way to log in, together, and only when ``--pass-env`` hands them
+#: to the child (``claude.py`` copies nothing else) and the value is not empty (the env-vars page:
+#: "Claude Code treats the empty value as unset for provider selection").
+CLOUD_ROUTES: Final = (
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+    "CLAUDE_CODE_USE_FOUNDRY",
+)
 NO_LOGIN: Final = (
-    "no login secret is set (CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY); Claude was not called"
+    "no login secret is set (CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY, or a cloud provider "
+    "variable handed over with --pass-env); Claude was not called"
 )
 _MANY_LOGINS: Final = (
-    "more than one login secret is set ({names}): only one of them is used, and it may not be the "
+    "more than one way to log in is set ({names}): only one of them is used, and it may not be the "
     "one meant, so the billing route could change without anyone noticing; set only one. "
     "Claude was not called"
 )
@@ -109,19 +121,30 @@ class Services:
     notifiers: Sequence[Notifier]
 
 
-def login_problem(environ: Mapping[str, str]) -> str | None:
-    """Why Claude must not be called, or ``None`` when exactly one login secret is set.
+def login_problem(environ: Mapping[str, str], pass_env: Collection[str] = ()) -> str | None:
+    """Why Claude must not be called, or ``None`` when exactly one way to log in is set.
 
-    Only whether a value is there is looked at (a value of spaces only is not there); the names
-    are the only thing that ever reaches a message. No secret: nothing to log in with. Two or
-    more: the API key or the auth token wins over the subscription token, so the run would be
-    billed to another route unnoticed. Only the names that are set are put in the message.
+    The ways to log in are the secrets of ``LOGIN_SECRETS`` and, all together as one, the cloud
+    provider variables of ``CLOUD_ROUTES`` that ``pass_env`` hands to the child and that have a
+    value. A cloud variable that is not handed over never reaches the child, so it is not counted.
+
+    Only whether a value is there is looked at (a secret of spaces only is not there; a cloud
+    variable counts with any value that is not empty, since the pages do not say which values
+    switch it off and counting more fails on the side of telling someone); the names are the only
+    thing that ever reaches a message. None: nothing to log in with. Two or more: a cloud provider
+    wins over the API key and the auth token, and those win over the subscription token, so the
+    run would be billed to another route unnoticed. Only the names that are set are put in the
+    message.
     """
     present = [name for name in LOGIN_SECRETS if environ.get(name, "").strip()]
-    if not present:
+    handed = frozenset(pass_env)
+    cloud = [name for name in CLOUD_ROUTES if name in handed and environ.get(name, "")]
+    ways = len(present) + (1 if cloud else 0)
+    if ways == 0:
         return NO_LOGIN
-    if len(present) > 1:
-        names = f"{', '.join(present[:-1])} and {present[-1]}"
+    if ways > 1:
+        named = [*present, *cloud]
+        names = f"{', '.join(named[:-1])} and {named[-1]}"
         return _MANY_LOGINS.format(names=names)
     return None
 
@@ -368,8 +391,11 @@ def run_scheduled(
     services: Services,
     environ: Mapping[str, str],
     now: datetime,
+    pass_env: Sequence[str] = (),
 ) -> int:
-    """One periodic run (see the module doc). Returns the exit code (``EXIT_*``)."""
+    """One periodic run (see the module doc). Returns the exit code (``EXIT_*``). ``pass_env`` is
+    the names handed to the skill call (``--pass-env``); it decides whether a cloud provider
+    variable counts as a way to log in."""
     state_path = state_dir / STATE_FILE
     failures_path = state_dir / FAILURES_FILE
     report_path = out_dir / "report.json"
@@ -410,7 +436,7 @@ def run_scheduled(
             _log(f"{product.value} FAILED ({outcome.failure_stage}): {outcome.failure_reason}")
 
     # 2. look up, build, publish (no skill is called for an event whose Issue exists)
-    problem = login_problem(environ)
+    problem = login_problem(environ, pass_env)
     if problem is not None:
         _log(f"run-scheduled: {problem}")
     gen = generate_and_publish(
@@ -603,10 +629,12 @@ def run_manual(
     services: Services,
     environ: Mapping[str, str],
     now: datetime,
+    pass_env: Sequence[str] = (),
 ) -> int:
     """One manual run for a named release. Neither ``state.json`` nor ``failures.json`` is read
-    or written. Returns ``EXIT_OK`` or ``EXIT_FAILED`` (always ``EXIT_FAILED`` when the login
-    secrets are set wrongly; ``EXIT_NOT_STARTED`` when the working folder cannot be written)."""
+    or written. Returns ``EXIT_OK`` or ``EXIT_FAILED`` (always ``EXIT_FAILED`` when the ways to
+    log in are set wrongly; ``EXIT_NOT_STARTED`` when the working folder cannot be written).
+    ``pass_env`` is as for ``run_scheduled``."""
     try:
         out_dir.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
@@ -633,7 +661,7 @@ def run_manual(
         _log(f"run-manual: cannot write the report: {_one_line(str(exc))}")
         return EXIT_NOT_STARTED
 
-    problem = login_problem(environ)
+    problem = login_problem(environ, pass_env)
     if problem is not None:
         # A wrong login setup is a failure on its own, also when every Issue is found already:
         # whoever tries a manual run must see it red, not hidden behind a green exit.

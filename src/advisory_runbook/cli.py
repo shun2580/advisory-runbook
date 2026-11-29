@@ -377,6 +377,7 @@ def _run_chain(
             services=services,
             environ=environ,
             now=now,
+            pass_env=args.pass_env,
         )
     return run_manual(
         product=args.product,
@@ -390,6 +391,7 @@ def _run_chain(
         services=services,
         environ=environ,
         now=now,
+        pass_env=args.pass_env,
     )
 
 
