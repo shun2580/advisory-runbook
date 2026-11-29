@@ -127,7 +127,21 @@ Actions →「manual」→「Run workflow」→ `product` = `nginx`、`version` 
 
 実行全体が**緑**であること。
 
-**起動の記録の検査が通ったことの見方。** `claude -p` を起動したあと、道具は使えた道具・読み込んだプラグイン・MCP・hooks・拒否された呼び出しを検査し(`docs/claude-invocation.md` 10 節)、1 つでも外れれば手順書を失敗として扱い、**Issue を作りません**。したがって、`claude_called=1` で `issues_created=1`、赤い失敗の項目が無い、が揃っていれば検査は通っています。検査に落ちたときは、`Run` の終了コードが 8 で、`issues_created=0`・`failing_items` が 1 以上、失敗用 Issue の理由に検査の名前が出ます。通ったことを示す専用の 1 行は、今はありません(Claude の起動の記録を成果物として残さないため)。これで認証(R4)と、空の `CLAUDE_CONFIG_DIR` での起動(R5)も通ったことになります。
+**起動の記録の検査が通ったことの見方。** `claude -p` を起動したあと、道具は使えた道具・読み込んだプラグイン・MCP・hooks・拒否された呼び出しを検査し(`docs/claude-invocation.md` 10 節)、1 つでも外れれば手順書を失敗として扱い、**Issue を作りません**。したがって、`claude_called=1` で `issues_created=1`、赤い失敗の項目が無い、が揃っていれば検査は通っています。検査に落ちたときは、`Run` の終了コードが 8 で、`issues_created=0`・`failing_items` が 1 以上、失敗用 Issue の理由に検査の名前が出ます。検査が通ったときだけ、`Run` のログの、`advisory_runbook: manual run: …` の行より前に、標準エラー出力から次の 1 行が出ます(Claude を 1 回呼ぶごとに 1 行)。
+
+```text
+advisory_runbook: claude start record check passed: tools=<道具の名> mcp_servers=<数> plugins=<プラグインの名>
+```
+
+行の頭が `advisory_runbook: claude start record check passed:` で、続きが次のとおりなら、検査が通ったと分かります。
+
+| 欄 | 何が書かれていれば通ったか |
+| --- | --- |
+| `mcp_servers=` | `0`(MCP が 1 つでも見えれば検査は落ち、この行は出ません) |
+| `plugins=` | `advisory-runbook`(`@` を付けた名もあります)と、`cc-plugin-` で始まる組み込みのプラグイン(許す名の一覧は `docs/claude-invocation.md` 11 節)だけ。コンマ区切り。それ以外の名があれば検査は落ち、この行は出ません |
+| `tools=` | `Read` と `StructuredOutput` のうち見えた名だけ(許す道具はこの 2 つ。`docs/claude-invocation.md` 10 節の「起動の記録の検査」)。これ以外の名があれば検査は落ち、この行は出ません |
+
+名の無い欄は `-` になります。行に出るのは名と数だけで、値や会話の文は出ません。**この行が無い**のに `claude_called=1` で `issues_created=1` になることはありません(検査に落ちれば Issue を作らないため)。行が無く、`claude_called=0` なら、Claude は呼ばれていません。検査に落ちた回は、この行は出ず、上の「検査に落ちたとき」の見え方になります。これで認証(R4)と、空の `CLAUDE_CONFIG_DIR` での起動(R5)も通ったことになります。
 
 ### 4-1. 作られた Issue
 
