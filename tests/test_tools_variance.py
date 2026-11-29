@@ -453,7 +453,9 @@ def test_the_differences_between_three_runs(tmp_path: Path, rules: RuleSet) -> N
         {"item": "c2", "runs": [1, 2]},
         {"item": "c3", "runs": [3]},
     ]
-    assert all(m["same"] is True for m in b.values())
+    assert all(b[name]["same"] is True for name, _ in variance.MEASURES)
+    # the figures of the condition numbers have nothing to compare in a record without the field
+    assert all(b[name]["same"] is None for name, _ in variance.REF_MEASURES)
     assert group["validation"]["same"] is True
     assert group["duration_seconds"] == {"min": 30.0, "max": 40.0}
     assert group["runs_found"] == [1, 2, 3] and group["runs_missing"] == []
