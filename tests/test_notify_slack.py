@@ -7,7 +7,7 @@ import json
 import pytest
 
 from advisory_runbook.notify import NotifyError
-from advisory_runbook.notify.base import NoticeKind
+from advisory_runbook.notify.base import Lang, NoticeKind
 from advisory_runbook.notify.slack import (
     MAX_TEXT_CHARS,
     MAX_TITLE_CHARS,
@@ -131,6 +131,21 @@ def test_each_kind_has_its_own_header_in_both_languages() -> None:
         headers = {build_text(make_notice(kind=k), lang).splitlines()[0] for k in kinds}
         assert len(headers) == 4
         assert all(h.startswith("[advisory-runbook] ") for h in headers)
+
+
+@pytest.mark.parametrize("lang", ["ja", "en"])
+@pytest.mark.parametrize("kind", ["issue_created", "update_commented", "failure_issue"])
+def test_the_prefix_appears_once_when_the_title_carries_it(lang: Lang, kind: NoticeKind) -> None:
+    title = "[advisory-runbook] nginx 1.30.3 security release"
+    text = build_text(make_notice(kind=kind, title=title), lang)
+    assert text.count("[advisory-runbook]") == 1
+    assert text.splitlines()[0].startswith("[advisory-runbook] ")
+    assert "nginx 1.30.3 security release" in text.splitlines()[1]
+
+
+def test_a_title_without_the_prefix_is_left_as_it_is() -> None:
+    text = build_text(make_notice(title="nginx 1.30.3 security release"), "en")
+    assert text.splitlines()[1] == "nginx 1.30.3 security release"
 
 
 def test_severity_breakdown_orders_known_words_then_others_then_none() -> None:

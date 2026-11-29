@@ -32,6 +32,8 @@ MAX_TITLE_CHARS = 300
 MAX_TEXT_CHARS = 3000
 #: Slack's own error words are lower snake case; only such a word is ever repeated in an error.
 _ERROR_WORD = re.compile(r"^[a-z][a-z_]{0,59}$")
+#: The prefix on the first line of every message (the same as the Issue title prefix).
+_PREFIX = "[advisory-runbook]"
 
 _HEADER: dict[Lang, dict[NoticeKind, str]] = {
     "ja": {
@@ -107,8 +109,10 @@ def severity_breakdown(cves: tuple[tuple[str, str | None], ...]) -> list[tuple[s
 def build_text(notice: Notice, lang: Lang) -> str:
     """The message text, already escaped. Raises ``NotifyError`` if it is too long."""
     w = _WORDS[lang]
-    lines = [f"[advisory-runbook] {_HEADER[lang][notice.kind]}"]
-    lines.append(escape_text(_one_line(notice.title, MAX_TITLE_CHARS)))
+    lines = [f"{_PREFIX} {_HEADER[lang][notice.kind]}"]
+    # The header already carries the prefix; an Issue title that starts with it is shown without it.
+    title = _one_line(notice.title, MAX_TITLE_CHARS).removeprefix(f"{_PREFIX} ")
+    lines.append(escape_text(title))
     if notice.product:
         subject = notice.product if not notice.version else f"{notice.product} {notice.version}"
         lines.append(f"{w['product']}: {escape_text(_one_line(subject, MAX_TITLE_CHARS))}")
