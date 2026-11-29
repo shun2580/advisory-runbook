@@ -187,3 +187,88 @@ def test_skill_limits_quotes_to_sentences_and_urls_to_the_same_cve() -> None:
     assert "that same CVE" in body
     assert "belongs to another CVE" in body
     assert "Read tool" in body
+
+
+# --- the accuracy rules of the skill (what counts as a condition, quoting all of them, commands
+# --- that print the facts, no verdict from a condition the text does not state) ---------------
+
+_EXAMPLE_LINE = re.compile(
+    r'^  - (A condition|Not a condition) \(([a-z ]+)\): "(.*)"$', re.MULTILINE
+)
+_EXAMPLE_FIXTURES = (
+    Path(__file__).resolve().parent / "fixtures" / "php" / "ghsa_php_src_p1.json",
+    Path(__file__).resolve().parent / "fixtures" / "node" / "vuln_core_index.json",
+)
+
+
+def _strings(node: Any) -> list[str]:
+    if isinstance(node, str):
+        return [node]
+    if isinstance(node, dict):
+        return [s for v in node.values() for s in _strings(v)]
+    if isinstance(node, list):
+        return [s for v in node for s in _strings(v)]
+    return []
+
+
+def _norm(text: str) -> str:
+    return " ".join(text.split())
+
+
+def test_skill_gives_condition_examples_of_both_kinds() -> None:
+    _, body = _split_skill()
+    examples = _EXAMPLE_LINE.findall(body)
+    kinds = {kind for kind, _, _ in examples}
+    assert kinds == {"A condition", "Not a condition"}
+    reasons = {reason for kind, reason, _ in examples if kind == "Not a condition"}
+    assert {"an effect", "a mechanism"} <= reasons
+
+
+def test_skill_examples_are_sentences_of_the_stored_official_texts() -> None:
+    # The examples must be real: each one occurs in a stored official text (whitespace aside).
+    _, body = _split_skill()
+    examples = [text for _, _, text in _EXAMPLE_LINE.findall(body)]
+    assert len(examples) >= 4
+    corpus = _norm(
+        "\n".join(s for f in _EXAMPLE_FIXTURES for s in _strings(json.loads(f.read_text("utf-8"))))
+    )
+    missing = [e for e in examples if _norm(e) not in corpus]
+    assert missing == [], f"these SKILL.md examples are not in the stored official texts: {missing}"
+
+
+def test_skill_limits_conditions_to_condition_sentences() -> None:
+    body = _norm(_split_skill()[1])
+    assert "only sentences that state when the vulnerability applies" in body
+    for kind in ("its effect", "its mechanism", "its history"):
+        assert kind in body
+
+
+def test_skill_asks_for_every_condition_sentence_whole() -> None:
+    body = _norm(_split_skill()[1])
+    assert "Quote every sentence that contains a condition" in body
+    assert "quote that whole sentence once" in body
+
+
+def test_skill_sends_a_text_without_a_condition_to_review() -> None:
+    body = _norm(_split_skill()[1])
+    assert "no sentence of the text" in body
+    assert "states a condition" in body
+    assert "`conditions` is an empty array, `needs_review` is true" in body
+
+
+def test_skill_asks_that_a_command_prints_each_fact_of_a_criterion() -> None:
+    body = _norm(_split_skill()[1])
+    assert "Every fact that a criterion needs must be printed by one of the commands" in body
+    assert "If no command of the CVE prints the" in body
+    assert "write a `needs_review` criterion" in body
+
+
+def test_skill_forbids_a_verdict_from_a_condition_the_text_does_not_state() -> None:
+    body = _norm(_split_skill()[1])
+    assert "Never make an `applicable` or a `not_applicable` criterion out of a condition" in body
+    assert "general knowledge of the product" in body
+    # The same rules are in the final checklist.
+    checklist = body[body.index("## 6. Before you answer") :]
+    assert "states a condition (not an effect, a mechanism or a history)" in checklist
+    assert "printed by one of the commands of the same CVE" in checklist
+    assert "does not state" in checklist
