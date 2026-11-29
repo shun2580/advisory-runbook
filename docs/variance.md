@@ -259,6 +259,230 @@ Node.js CVE-2024-22020 は、`conditions` が 3 回とも上の 2 文だけだ�
 - 「quote が成立条件を述べた文か」「criteria が成立条件と結び付いているか」は、この数え方では見ていない(検証 3 は quote が本文にあることだけを見る)。この 2 つは人が記録を読んで点検した(次の「取りこぼしの例」の節)。点検の結果は読みであり、道具で数えた値ではない。
 - 記録の置き場は repo の外にあり、この repo の commit には含まれない。
 
+## 結果(手当てを入れた後の測り直し)
+
+上の「結果」の節(最初の測り)の後に、手順書の出力の形・`SKILL.md`・ルール集を直し、入力の Node.js を差し替えて、同じ道具・同じ引数で測り直した。この節は、測り直しで数えた値と記録の事実だけを書く。回の間の違いや、最初の測りとの違いを良い・悪いと評価することはしない。人が記録を読んだ点検は、この節には含まない。最初の測りの節は変えていない。
+
+### 数えた条件(測り直し)
+
+- 数えた commit: `2e97bce`(`git merge-base --is-ancestor` で、判定基準の各行に条件の番号を足した変更(`a0333b5`)・`SKILL.md` の変更(`364368f`)・ルール集の変更(`f345ba7`)を含むことを確かめた)。この commit の木を `git archive` で別の場所に写し、その中から走らせた。走らせた `python` の import は、`advisory_runbook` も `tools.variance_run` も写した木の下を指した(`PYTHONPATH` に写した木の `src` と木の根を置いて確かめた)。`claude` に渡すプラグインの置き場も、`src` の位置から決まる既定のまま、写した木の `plugin/` だった(12 回とも、起動の記録の `advisory-runbook` の `path`)。
+- Claude Code の版: 2.1.332(各回の記録の `claude_version` と `system/init` の `claude_code_version` が 12 回とも 2.1.332)。`system/init` の `model` は 12 回とも `claude-opus-5-5`。最初の測りと同じ。
+- 走らせた日時: 2026-11-30 08:28:22 〜 08:42:55(+09:00)。12 回の全体の秒数の合計は 872.6 秒。
+- 記録の置き場: `~/projects/advisory-runbook-trials/variance-20261130-r05/`。**repo の外**にあり、commit しない。最初の測りの置き場(`variance-20261130/`)は読むだけで、書き換えていない。
+- 走らせ方: `python -m tools.variance_run --out-root … --report …`(報告 4 つ)を **1 度だけ**走らせた。まず `--plan-only` で 12 回の一覧(`runs: 12 of at most 12`)を出し、その後に本番を走らせた。途中で止まらず、再実行も走らせ直しもしていない。計画は 12 回(上限 12)。置き場は走らせる前には無かった。
+- 数え方: `python -m tools.variance --root <測り直しの置き場> --label 測り直し --compare-root <最初の測りの置き場> --compare-label 最初の測り --md-out … --json-out …`。最初の測りの記録も、同じ `2e97bce` のルール集で数え直している(下の「未検証のコマンドの数の読み方」)。以下の表は、その出力(JSON)から機械的に作った。
+- 入力は 4 つ。nginx・Apache httpd・PHP の 3 つは最初の測りとバイト同一(SHA-256 が一致)。Node.js だけ差し替えた。
+
+| 製品 | 版 | CVE の数 | 報告の SHA-256(先頭 16 字) | 最初の測りとの関係 |
+| --- | --- | ---: | --- | --- |
+| nginx | 1.30.3 | 2 | `d7099cc35f953b7d` | 同じ |
+| Apache httpd | 2.4.50 | 2 | `4cfcaa076aa17134` | 同じ |
+| PHP | 8.3.12 | 4 | `bd23e842fa5d80da` | 同じ |
+| Node.js | 22.22.2 | 7 | `18a9deda21599bd4` | 差し替え(最初の測りは 20.15.1・5 CVE) |
+
+Node.js 22.22.2 の CVE は CVE-2026-21637・21710・21713・21714・21715・21716・21717 の 7 件。2026 年 3 月のセキュリティリリース(公式: <https://nodejs.org/en/blog/vulnerability/march-2026-security-releases>)で、保存した文書だけから作った(ネットワークは使っていない)。22 系は、入力の固定の時刻(2026-11-27)で終了していない系列として選んだ(保存した日程表で終了は 2027-04-30)。最初の測りの 20.15.1 は 20 系が終了済みで、CVE は 5 件だった。**版が違うので、Node.js は最初の測りと同じ CVE を持たない**(共通の CVE は 0 件)。以下、CVE ごとの並べは nginx・Apache httpd・PHP の 8 CVE だけで行い、Node.js は合計の中でだけ並べる。
+
+### 回数(記録のファイルの数・測り直し)
+
+`~/projects/advisory-runbook-trials/variance-20261130-r05/` の下を `ls`・`find` で数えた。
+
+| 数えた物 | 数 |
+| --- | ---: |
+| 回のフォルダ(`<製品>-<版>-r<回>`) | 12 |
+| `result.json`・`time.json`・`stdout.txt`・`stderr.txt` | それぞれ 12 |
+| `record/<製品>-<版>.json`(起動の記録) | 12 |
+| `record/<製品>-<版>.stream.jsonl`(`claude -p` の出力の全行) | 12 |
+| `record/<製品>-<版>.stderr.txt` | 12 |
+| `out/<製品>-<版>.md`(作られた Markdown) | 12 |
+| ファイルの合計(`fixed-inputs.json` を含む) | 97 |
+
+### 検証の合否(測り直し)
+
+12 回すべてで手順書ができた(`status` が `success`)。検証に落ちた回・時間切れの回・`claude` が失敗した回は 0。結果の `needs_review`(イベント全体)は 12 回とも `true`。
+
+| 入力 | 1 回目 | 2 回目 | 3 回目 | 落ちた検査の番号 |
+| --- | --- | --- | --- | --- |
+| apache-2.4.50 | success | success | success | 無し |
+| nginx-1.30.3 | success | success | success | 無し |
+| node-22.22.2 | success | success | success | 無し |
+| php-8.3.12 | success | success | success | 無し |
+
+### 判定基準の条件の番号(新しい欄)
+
+判定基準の各行が依る条件の番号(`condition_numbers`)は、測り直しの出力にある欄で、最初の測りの記録には無い(最初の測りでは「無し」)。15 CVE の合計を回ごとに数えた。
+
+| 数えた物 | 回 1 / 回 2 / 回 3 |
+| --- | --- |
+| 判定基準の行の数 | 46 / 43 / 49 |
+| 条件の番号のある行の数 | 39 / 35 / 41 |
+| 番号の無い「該当」「対象外」の行の数 | 0 / 0 / 0 |
+| 存在しない番号を指した数 | 0 / 0 / 0 |
+
+「該当」「対象外」の行は 29 / 27 / 33 行で、そのすべてに番号があった。番号のある行が「要確認」の行を含むのは、「要確認」の行も番号を書いてよいため。
+
+### CVE ごと・回ごとの表(測り直し)
+
+各欄は「回 1 / 回 2 / 回 3」の順。criteria は `verdict` の数を「対象外·該当·要確認」の順に並べた。「条件の番号つき判定基準」は、条件の番号のある判定基準の行の数。「違った欄」は、その CVE で 3 回の値が同じでなかった欄。
+
+| CVE | conditions | needs_review | codebase | runtime | commands | 未検証 | criteria(対象外·該当·要確認) | 条件の番号つき判定基準 | 違った欄 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| CVE-2021-41524(apache) | 3 / 2 / 3 | false / false / false | 1 / 1 / 1 | 2 / 2 / 3 | 4 / 4 / 4 | 0 / 0 / 0 | 1·1·1 / 1·1·1 / 1·1·1 | 3 / 2 / 3 | conditions の数、quote の集合、runtime の数、commands の集合、番号つき判定基準の数 |
+| CVE-2021-41773(apache) | 3 / 4 / 4 | false / false / false | 2 / 3 / 2 | 2 / 2 / 3 | 4 / 6 / 3 | 0 / 2 / 0 | 1·2·1 / 1·2·1 / 2·2·1 | 4 / 3 / 5 | conditions の数、quote の集合、codebase の数、runtime の数、commands の集合、未検証の数、criteria の内訳、番号で引かれた条件の集合、番号つき判定基準の数 |
+| CVE-2026-42055(nginx) | 1 / 1 / 1 | false / false / false | 3 / 3 / 3 | 1 / 1 / 1 | 4 / 5 / 5 | 3 / 4 / 4 | 2·1·2 / 2·0·1 / 3·0·1 | 5 / 3 / 4 | commands の集合、未検証の数、criteria の内訳、番号つき判定基準の数 |
+| CVE-2026-48142(nginx) | 1 / 1 / 1 | false / false / false | 2 / 2 / 2 | 1 / 1 / 1 | 3 / 3 / 3 | 2 / 2 / 2 | 1·1·1 / 1·1·1 / 1·1·1 | 3 / 3 / 3 | commands の集合 |
+| CVE-2026-21637(node) | 2 / 2 / 2 | false / false / false | 2 / 2 / 2 | 0 / 0 / 1 | 1 / 1 / 2 | 1 / 1 / 1 | 1·0·1 / 1·1·1 / 1·0·1 | 1 / 3 / 1 | runtime の数、commands の集合、criteria の内訳、番号で引かれた条件の集合、番号つき判定基準の数 |
+| CVE-2026-21710(node) | 2 / 2 / 2 | false / false / false | 1 / 2 / 1 | 0 / 0 / 1 | 1 / 1 / 2 | 1 / 1 / 1 | 1·1·1 / 1·1·1 / 1·1·1 | 2 / 2 / 2 | codebase の数、runtime の数、commands の集合 |
+| CVE-2026-21713(node) | 1 / 2 / 2 | true / true / true | 1 / 2 / 1 | 1 / 0 / 1 | 1 / 1 / 1 | 1 / 1 / 1 | 0·0·1 / 0·0·1 / 0·0·1 | 0 / 0 / 0 | conditions の数、quote の集合、codebase の数、runtime の数 |
+| CVE-2026-21714(node) | 2 / 2 / 2 | false / false / false | 1 / 1 / 1 | 0 / 0 / 1 | 2 / 1 / 2 | 2 / 1 / 1 | 1·1·1 / 1·1·1 / 1·1·1 | 2 / 2 / 2 | runtime の数、commands の集合、未検証の数 |
+| CVE-2026-21715(node) | 2 / 2 / 2 | false / false / false | 1 / 1 / 1 | 2 / 2 / 1 | 4 / 4 / 4 | 2 / 2 / 2 | 2·1·1 / 2·1·1 / 2·1·1 | 3 / 3 / 3 | runtime の数 |
+| CVE-2026-21716(node) | 2 / 2 / 2 | false / false / false | 1 / 1 / 1 | 2 / 2 / 1 | 4 / 4 / 4 | 2 / 2 / 2 | 2·1·1 / 2·1·1 / 2·1·1 | 3 / 3 / 3 | runtime の数 |
+| CVE-2026-21717(node) | 1 / 2 / 1 | false / false / false | 1 / 1 / 1 | 0 / 0 / 1 | 1 / 1 / 2 | 1 / 1 / 1 | 0·1·1 / 0·1·1 / 0·1·1 | 1 / 1 / 1 | conditions の数、quote の集合、runtime の数、commands の集合 |
+| CVE-2024-8925(php) | 3 / 2 / 3 | false / false / false | 2 / 2 / 2 | 1 / 1 / 1 | 2 / 3 / 2 | 1 / 2 / 1 | 0·0·2 / 0·0·2 / 1·0·1 | 2 / 2 / 2 | conditions の数、quote の集合、commands の集合、未検証の数、criteria の内訳、番号で引かれた条件の集合 |
+| CVE-2024-8926(php) | 5 / 3 / 3 | false / false / false | 1 / 1 / 1 | 2 / 2 / 2 | 2 / 2 / 2 | 3 / 2 / 2 | 2·1·1 / 1·0·1 / 3·1·1 | 4 / 2 / 5 | conditions の数、quote の集合、commands の集合、未検証の数、criteria の内訳、番号で引かれた条件の集合、番号つき判定基準の数 |
+| CVE-2024-8927(php) | 2 / 2 / 2 | false / false / false | 2 / 2 / 3 | 2 / 2 / 1 | 4 / 4 / 4 | 2 / 2 / 3 | 1·1·1 / 1·1·1 / 1·1·2 | 3 / 3 / 3 | codebase の数、runtime の数、commands の集合、未検証の数、criteria の内訳 |
+| CVE-2024-9026(php) | 6 / 5 / 6 | false / false / false | 3 / 2 / 2 | 2 / 2 / 3 | 3 / 3 / 4 | 1 / 1 / 2 | 2·0·1 / 1·1·1 / 2·1·1 | 3 / 3 / 4 | conditions の数、quote の集合、codebase の数、runtime の数、commands の集合、未検証の数、criteria の内訳、番号で引かれた条件の集合、番号つき判定基準の数 |
+
+### 最初の測りと並べた表
+
+「最初の測り」は上の「結果」の節の記録(`variance-20261130/`)で、同じ `2e97bce` のルール集で数え直した値。最初の測りは 13 CVE(Node.js 20.15.1 の 5 件を含む)、測り直しは 15 CVE(Node.js 22.22.2 の 7 件を含む)。
+
+#### 3 回の間の違い(全 CVE)
+
+欄ごとに、3 回の値が同じだった CVE の数と違った CVE の数。
+
+| 欄 | 測り直しで 3 回とも同じ | 測り直しで違った | 最初の測りで 3 回とも同じ | 最初の測りで違った |
+| --- | ---: | ---: | ---: | ---: |
+| conditions の数 | 8 | 7 | 8 | 5 |
+| quote の集合 | 8 | 7 | 7 | 6 |
+| needs_review | 15 | 0 | 12 | 1 |
+| codebase の数 | 10 | 5 | 6 | 7 |
+| runtime の数 | 4 | 11 | 7 | 6 |
+| commands の集合 | 3 | 12 | 1 | 12 |
+| 未検証の数 | 8 | 7 | 4 | 9 |
+| criteria の内訳 | 8 | 7 | 7 | 6 |
+
+#### 3 回の間の違い(同じ CVE だけ: nginx・Apache httpd・PHP の 8 CVE)
+
+両方の測りに同じ CVE がある 8 件だけで数えた。
+
+| 欄 | 測り直しで 3 回とも同じ | 測り直しで違った | 最初の測りで 3 回とも同じ | 最初の測りで違った |
+| --- | ---: | ---: | ---: | ---: |
+| conditions の数 | 3 | 5 | 3 | 5 |
+| quote の集合 | 3 | 5 | 2 | 6 |
+| needs_review | 8 | 0 | 8 | 0 |
+| codebase の数 | 5 | 3 | 4 | 4 |
+| runtime の数 | 4 | 4 | 4 | 4 |
+| commands の集合 | 0 | 8 | 1 | 7 |
+| 未検証の数 | 2 | 6 | 3 | 5 |
+| criteria の内訳 | 2 | 6 | 3 | 5 |
+
+#### 回ごとの合計(全 CVE)
+
+各欄は「回 1 / 回 2 / 回 3」の順。
+
+| 欄 | 測り直し(15 CVE) | 最初の測り(13 CVE) |
+| --- | --- | --- |
+| conditions の数 | 36 / 34 / 36 | 34 / 39 / 37 |
+| codebase の数 | 24 / 26 / 24 | 26 / 27 / 24 |
+| runtime の数 | 18 / 17 / 22 | 24 / 25 / 23 |
+| commands の件数 | 40 / 43 / 44 | 32 / 26 / 30 |
+| 未検証の数 | 22 / 24 / 23 | 10 / 1 / 6 |
+| criteria(対象外·該当·要確認) | 17·12·17 / 15·12·16 / 21·12·16 | 17·12·13 / 18·14·13 / 18·12·13 |
+
+#### 回ごとの合計(同じ 8 CVE だけ)
+
+| 欄 | 測り直し | 最初の測り |
+| --- | --- | --- |
+| conditions の数 | 24 / 20 / 23 | 20 / 25 / 23 |
+| codebase の数 | 16 / 16 / 16 | 17 / 17 / 17 |
+| runtime の数 | 13 / 13 / 15 | 16 / 15 / 14 |
+| commands の件数 | 26 / 30 / 27 | 23 / 16 / 21 |
+| 未検証の数 | 12 / 15 / 14 | 6 / 1 / 6 |
+| criteria(対象外·該当·要確認) | 10·7·10 / 8·6·9 / 14·7·9 | 11·8·8 / 11·9·8 / 12·8·8 |
+
+#### 測り直しの quote と commands の集合の大きさ
+
+「3 回すべてにある」は、3 回の集合の共通部分の要素の数、「和集合」は 3 回のどれかにある要素の数。
+
+| CVE | quote 件数(回 1 / 回 2 / 回 3) | 3 回すべてにある quote | quote の和集合 | commands 件数(回 1 / 回 2 / 回 3) | 3 回すべてにある command | commands の和集合 |
+| --- | --- | ---: | ---: | --- | ---: | ---: |
+| CVE-2021-41524(apache) | 3 / 2 / 3 | 2 | 3 | 4 / 4 / 4 | 3 | 5 |
+| CVE-2021-41773(apache) | 3 / 4 / 4 | 3 | 4 | 4 / 6 / 3 | 3 | 6 |
+| CVE-2026-42055(nginx) | 1 / 1 / 1 | 1 | 1 | 4 / 5 / 5 | 4 | 5 |
+| CVE-2026-48142(nginx) | 1 / 1 / 1 | 1 | 1 | 3 / 3 / 3 | 2 | 4 |
+| CVE-2026-21637(node) | 2 / 2 / 2 | 2 | 2 | 1 / 1 / 2 | 1 | 2 |
+| CVE-2026-21710(node) | 2 / 2 / 2 | 2 | 2 | 1 / 1 / 2 | 1 | 2 |
+| CVE-2026-21713(node) | 1 / 2 / 2 | 1 | 3 | 1 / 1 / 1 | 1 | 1 |
+| CVE-2026-21714(node) | 2 / 2 / 2 | 2 | 2 | 2 / 1 / 2 | 1 | 3 |
+| CVE-2026-21715(node) | 2 / 2 / 2 | 2 | 2 | 4 / 4 / 4 | 4 | 4 |
+| CVE-2026-21716(node) | 2 / 2 / 2 | 2 | 2 | 4 / 4 / 4 | 4 | 4 |
+| CVE-2026-21717(node) | 1 / 2 / 1 | 1 | 2 | 1 / 1 / 2 | 1 | 2 |
+| CVE-2024-8925(php) | 3 / 2 / 3 | 2 | 3 | 2 / 3 / 2 | 1 | 5 |
+| CVE-2024-8926(php) | 5 / 3 / 3 | 2 | 6 | 2 / 2 / 2 | 1 | 3 |
+| CVE-2024-8927(php) | 2 / 2 / 2 | 2 | 2 | 4 / 4 / 4 | 3 | 6 |
+| CVE-2024-9026(php) | 6 / 5 / 6 | 5 | 6 | 3 / 3 / 4 | 2 | 5 |
+
+### 3 回の間の違い(測り直し)
+
+- `quote` の集合が 3 回で同じだった CVE は 15 件のうち 8 件(nginx の 2 件・Apache httpd の 0 件・Node.js の 5 件・PHP の 1 件)。違った 7 件は、Apache httpd の 2 件・Node.js の CVE-2026-21713・21717・PHP の CVE-2024-8925・8926・9026。nginx の 2 件は、3 回とも 1 件の quote で同じ。
+- `commands` の集合が 3 回で同じだった CVE は 15 件のうち 3 件(Node.js の CVE-2026-21713・21715・21716)。集合は、各コマンドの空白の並びを 1 つの空白に揃えた後の字で見ている(引用符の有無は揃えない)。
+- `needs_review`(CVE ごと)が `true` だったのは、Node.js の CVE-2026-21713 の 3 回すべて。他の CVE はすべての回で `false`。
+- `criteria` の内訳が 3 回で違った CVE は 7 件(Apache httpd の CVE-2021-41773・nginx の CVE-2026-42055・Node.js の CVE-2026-21637・PHP の CVE-2024-8925・8926・8927・9026)。
+- 番号で引かれた condition の集合が 3 回で違った CVE は 5 件(Apache httpd の CVE-2021-41773・Node.js の CVE-2026-21637・PHP の CVE-2024-8925・8926・9026)。
+
+回によって出たり出なかったりした quote:
+
+- CVE-2021-41524(Apache httpd): 回 1・3 だけ `(see CVE-2021-41524 at https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-41524.json).`
+- CVE-2021-41773(Apache httpd): 回 2・3 だけ `(see CVE-2021-41773 at https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-41773.json and CVE-2021-42013 at https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-42013.json).`
+- CVE-2026-21713(Node.js): 回 3 だけ `A flaw in Node.js HMAC verification uses a non-constant-time comparison when validating user-provided signatures, potentially leaking timing information proportional to the number of matching bytes.`、回 2 だけ `This vulnerability affects **20.x, 22.x, 24.x, and 25.x**.`
+- CVE-2026-21717(Node.js): 回 2 だけ `This vulnerability affects **20.x, 22.x, 24.x, and 25.x**.`
+- CVE-2024-8925(PHP): 回 1・3 だけ `(see GHSA-9pqp-7h25-4f32 at https://github.com/php/php-src/security/advisories/GHSA-9pqp-7h25-4f32).`
+- CVE-2024-8926(PHP): 回 2 だけ `(see GHSA-p99j-rfp4-xqvq at https://github.com/php/php-src/security/advisories/GHSA-p99j-rfp4-xqvq).`、回 1・3 だけ `(see GHSA-p99j-rfp4-xqvq at https://github.com/php/php-src/security/advisories/GHSA-p99j-rfp4-xqvq).`、回 1 だけ `(see GHSA-p99j-rfp4-xqvq at https://github.com/php/php-src/security/advisories/GHSA-p99j-rfp4-xqvq):` と `(see GHSA-p99j-rfp4-xqvq at https://github.com/php/php-src/security/advisories/GHSA-p99j-rfp4-xqvq) …\CodePage` で始まる文
+- CVE-2024-9026(PHP): 回 1・3 だけ `(see GHSA-865w-9rf3-2wh5 at https://github.com/php/php-src/security/advisories/GHSA-865w-9rf3-2wh5).`
+- 上記以外の CVE は、3 回で quote の集合が同じ。
+
+回によって出たり出なかったりした command(二重引用符 `"` を含む command は、最初の測りで 88 件中 12 件・測り直しで 127 件中 0 件。ここでの件数は、全 CVE・全回の `commands` の要素の延べ数):
+
+- Apache httpd: CVE-2021-41524 は回 3 だけ `apachectl -S`・回 1・2 だけ `apachectl -V`。CVE-2021-41773 は回 1・2 だけ `apachectl -V`、回 2 だけ `grep -RniE 'Alias|Require|ExecCGI' <path>` と `grep -RniE 'ExecCGI|cgi-script' <path>`。
+- nginx: CVE-2026-42055 は回 2・3 だけ `grep -rn proxy_http_version .`。CVE-2026-48142 は回 1・2 だけ `grep -rn charset .`、回 3 だけ `grep -rn source_charset .`。
+- Node.js: CVE-2026-21637・21710 は回 3 だけ `node -v`。CVE-2026-21714 は回 1 だけ `grep -rnE 'http2\.create(Secure)?Server' .`・回 3 だけ `node -v`。CVE-2026-21717 は回 3 だけ `node -p process.versions`。
+- PHP: CVE-2024-8925 は回 2 だけ `grep -rn _FILES <path>` と `grep -rn multipart/form-data <path>`、回 1 だけ `grep -rnE '\$_POST|\$_FILES|multipart/form-data' <path>`、回 3 だけ `grep -rnE '_POST|_FILES|_REQUEST' <path>`。CVE-2024-8926 は回 2・3 だけ `grep -rn php-cgi <path>`、回 1 だけ `grep -rni php-cgi <path>`。CVE-2024-8927 は回 2 だけ `cat -v /proc/<pid>/cmdline`、回 3 だけ `grep -rn php-cgi <path>`、回 1 だけ `php -v`。CVE-2024-9026 は回 3 だけ `grep -RniE 'error_log|syslog' <path>` と `grep -rn catch_workers_output <path>`、回 1・2 だけ `grep -rn error_log <path>`。
+
+### 未検証のコマンドの数の読み方
+
+「未検証」は、`commands` の各コマンドが、ルール集(`plugin/skills/advisory-runbook/references/`)の確認コマンドと字どおりに一致しない数(`rules.unverified`)。ルール集の照合は字どおりで、`<pid>`・`<path>` の置き場所の字を含むコマンドも、字がルール集と同じなら一致する。
+
+- 最初の測りの記録を `2e97bce` のルール集で数え直すと、nginx・Apache httpd・PHP の未検証の数は、最初の「結果」の節の表の値と同じ。Node.js だけ、最初の節の結果ファイルの `unverified_commands`(実行時のルール集で数えた値)は回 1 / 2 / 3 で 6 / 2 / 2、数え直した値は 4 / 0 / 0(`tools.variance` の「読めなかった所・食い違い」に 3 行で出る)。
+- 測り直しの記録を測り直しのルール集で数えた値は、結果ファイルの値と、12 回すべてで一致した(測り直しの側の「読めなかった所・食い違い」は無し)。
+- 未検証に数えられた command の種類の数(3 回・全 CVE を通して)。測り直し: Apache httpd 2・nginx 7・Node.js 9・PHP 12。最初の測り(`2e97bce` のルール集で数え直し): Apache httpd 2・nginx 10・Node.js 4・PHP 1。種類の数は、command の集合(正規化後)の違う要素の数で、同じ command が回をまたいで出た回数は含まない。
+- 測り直しで未検証に数えられた command の例: nginx の `grep -rn grpc_pass .`・`grep -rn ignore_invalid_headers .`・`grep -rn large_client_header_buffers .`・`grep -rn charset_map .`(3 回とも)、Node.js の `grep -rn -- --permission .`・`grep -rn -- --allow-fs-read .`・`grep -rn -- --allow-fs-write .`、PHP の `grep -rn php-cgi <path>`・`grep -rn cgi.force_redirect <path>`・`reg query HKLM\SYSTEM\CurrentControlSet\Control\Nls\CodePage /v ACP`(3 回とも)。
+
+### 起動の記録(`system/init` の `plugins`・測り直し)
+
+12 回すべての `system/init` で、`tools` は `["Read", "StructuredOutput"]`、`mcp_servers` は空、`advisory-runbook` の `path` は写した木の `plugin/`(12 回とも)。`plugins` の数は回によって違った。最初の測りと同じ形。
+
+| 入力 | 回 | `plugins` の数 | 内訳 |
+| --- | ---: | ---: | --- |
+| nginx-1.30.3 | 1 | 6 | `advisory-runbook` と組み込み 5 つ(`cc-plugin-agents-md`・`cc-plugin-telemetry`・`cc-plugin-privacy`・`cc-plugin-plugin-authoring`・`cc-plugin-easel`) |
+| 上記以外の 11 回 | — | 5 | `advisory-runbook` と組み込み 4 つ(上の 5 つから `cc-plugin-easel` を除いたもの) |
+
+12 回とも結果は `success` で、記録の `failure` は無し(`null`)。起動の記録の検査(`docs/claude-invocation.md` 10 節)で落ちた回は無い。
+
+### 落ちた回と理由(測り直し)
+
+無し(12 回すべて `success`)。時間切れ・`claude` の失敗・検証に落ちた回は 0。数える道具の「読めなかった所・食い違い」(測り直しの側)も 0 件。落ちた回が無いので、走らせ直した回も無い。
+
+### 所要時間(測り直し)
+
+`claude -p` の呼び出しだけの秒数(記録の `duration_seconds`)。各欄は「回 1 / 回 2 / 回 3」の順。
+
+| 測り直しの入力 | 呼び出しの秒数 | 最短〜最長 | 最初の測りの入力 | 呼び出しの秒数 | 最短〜最長 |
+| --- | --- | --- | --- | --- | --- |
+| apache-2.4.50 | 48.8 / 52.1 / 52.1 | 48.8〜52.1 | apache-2.4.50 | 51.1 / 50.5 / 34.6 | 34.6〜51.1 |
+| nginx-1.30.3 | 51.8 / 52.2 / 33.8 | 33.8〜52.2 | nginx-1.30.3 | 53.6 / 47.4 / 35.1 | 35.1〜53.6 |
+| node-22.22.2 | 86.4 / 87.8 / 84.0 | 84.0〜87.8 | node-20.15.1 | 47.5 / 49.1 / 74.5 | 47.5〜74.5 |
+| php-8.3.12 | 100.4 / 79.9 / 140.7 | 79.9〜140.7 | php-8.3.12 | 87.7 / 64.4 / 63.0 | 63.0〜87.7 |
+
 ## 走らせ方と置き方
 
 ### 入力
