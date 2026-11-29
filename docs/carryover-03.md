@@ -12,7 +12,7 @@ CI・定期実行・手動実行を作った段(以下「前の段」)の終わ�
 | 案を出した | 案と根拠を並べた。**直すかは利用者(このリポジトリの管理者)が決める** |
 | 記録した | 本物の確かめの結果を、docs に写した |
 
-この文書が書いた時点の HEAD は `8d16008`。commit の hash は `git log` で引ける。まだ commit に入っていない物は「未」と印した(下の「この文書の時点で閉じていない所」)。
+この文書が書いた時点の HEAD は `8d16008`。commit の hash は `git log` で引ける。この文書を書いた後に入った直しの hash は、件 3・5 の行に足した。
 
 ## 一覧
 
@@ -20,9 +20,9 @@ CI・定期実行・手動実行を作った段(以下「前の段」)の終わ�
 | --- | --- | --- | --- | --- |
 | 1 | 出力のぶれと、組み込みのプラグイン(`cc-plugin-*`) | 直した(プラグイン)・別の資料で扱う(ぶれ) | 組み込みのプラグインを外す正式な方法は公式に無い。そこで、許す名の一覧(完全一致)を持ち、一覧に無い名が起動の記録に出たら結果を採らず失敗にした。数は回で変わるので問わない。ぶれは、同じ入力で 3 回ずつ走らせ、記録から機械的に数えて `docs/variance.md` に書く(本物の回が終わるまで、結果の節は空) | プラグイン: `3df76c1`・`8d16008`(形を厳しくし、作業フォルダの `AGENTS.md` を拒む)、`docs/claude-invocation.md` 11 節、試験 `tests/test_runbook_claude.py`・`tests/test_e2e_fake_claude.py`。ぶれ: 数える道具 `21c14df`(`tools/variance.py`)、結果は [`docs/variance.md`](variance.md) |
 | 2 | README の「公開範囲」の理由の節が予告のまま | 直した | Issue に使っている製品や対応中の脆弱性が読み取れるため、非公開のリポジトリでの運用を勧める、と理由を書いた | `b91af29`、`README.md` の「Notes for users (visibility)」・`README.ja.md` の「利用者への注意(公開範囲)」、試験 `tests/test_readme.py` |
-| 3 | 起動の記録の検査が通ったことを示す専用のログの 1 行が無い | 直した(code)・**見方の字は未**(下の節) | 通ったことが `claude_called=1` と Issue の有無からの推し量りでしか分からなかった。検査が通ったときだけ、名前だけ(道具の名・MCP の数・プラグインの名)を 1 行で出す。値と本文は出さず、落ちたときは出さない | `7247ae3`(`run_claude` の標準エラー出力の 1 行 `advisory_runbook: claude start record check passed: …`)、`docs/claude-invocation.md` 10 節、試験 `tests/test_runbook_claude.py`・`tests/test_e2e_fake_claude.py` |
+| 3 | 起動の記録の検査が通ったことを示す専用のログの 1 行が無い | 直した | 通ったことが `claude_called=1` と Issue の有無からの推し量りでしか分からなかった。検査が通ったときだけ、名前だけ(道具の名・MCP の数・プラグインの名)を 1 行で出す。値と本文は出さず、落ちたときは出さない | `7247ae3`(`run_claude` の標準エラー出力の 1 行 `advisory_runbook: claude start record check passed: …`)、`docs/claude-invocation.md` 10 節、試験 `tests/test_runbook_claude.py`・`tests/test_e2e_fake_claude.py`。見方の字: `5d9caf1`(`docs/first-run.md` の「起動の記録の検査が通ったことの見方」。行の形と、欄ごとに何が書かれていれば通ったかを書いた) |
 | 4 | 通知の 1 度の失敗で、赤が長く続きうる | 決めた | 下の「件 4」 | `97ea7a4`、`docs/notify.md` 8 節、`docs/scheduled.md` 5・6 節、試験 `tests/test_scheduled_failures.py` |
-| 5 | Issue を作った後にアドバイザリの中身も変わると、更新として出ない | 直した | Issue の本文に、アドバイザリごとの中身の印(`content`)を入れ、後の実行が見つけた Issue の印と今の中身を照らす。合わぬ・印が無いときは、更新のコメントを 1 つ書く。印は更新のコメントにも付くので、二重に書かぬ。更新として書いた回は、すでにある通知の種類 `update_commented` で知らせる(購読者だけが GitHub の知らせで知る形では、Slack・汎用 Webhook の利用者に取りこぼしになるため。実装は進行中) | 印と更新のコメント: `f04a09b`、`docs/issue.md` 3・4.1 節、試験 `tests/test_issues_content_marks.py`。通知: **未**(下の節) |
+| 5 | Issue を作った後にアドバイザリの中身も変わると、更新として出ない | 直した | Issue の本文に、アドバイザリごとの中身の印(`content`)を入れ、後の実行が見つけた Issue の印と今の中身を照らす。合わぬ・印が無いときは、更新のコメントを 1 つ書く。印は更新のコメントにも付くので、二重に書かぬ。更新として書いた回は、すでにある通知の種類 `update_commented` で知らせる(購読者だけが GitHub の知らせで知る形では、Slack・汎用 Webhook の利用者に取りこぼしになるため) | 印と更新のコメント: `f04a09b`、`docs/issue.md` 3・4.1 節、試験 `tests/test_issues_content_marks.py`。通知: `5d813c2`(アクションの値 `already_exists` は変えず、更新のコメントの URL を項目に持たせて `update_commented` を送る)、`docs/notify.md`・`docs/issue.md`、試験 `tests/test_notices_caught_up.py` |
 | 6 | 古い Issue を作り直して閉じるとき、新しい Issue への URL が無い | 直した | 閉じた古い Issue に行き当たった人が、新しい方へ辿れるようにする。コメントが書けなかったときは、黙って成功にせず、そのイベントを失敗にして、理由に新しい Issue の URL と古い Issue の番号を残す | `f04a09b`、`docs/issue.md` 7.3 節・決め 17・18、試験 `tests/test_issues_replaced.py` |
 | 7 | Slack の文で `[advisory-runbook]` が 2 度続く | 直した | 題の接頭辞(`[advisory-runbook]`)を、Slack の見出しの接頭辞と重ねぬ。見出しの接頭辞は、題の接頭辞の定数から取り、二重に決めぬ | `215fcfa`・`7334f61`、試験 `tests/test_notify_slack.py` |
 | 8 | `list_comments` の呼び出しが増える | 後へ送った | 下の「件 8」 | 下の「件 8」(呼び出しの場所) |
@@ -34,7 +34,7 @@ CI・定期実行・手動実行を作った段(以下「前の段」)の終わ�
 
 ## 件 3: 見方の字
 
-ログの 1 行を足す code(`7247ae3`)は入っているが、`docs/first-run.md` の「起動の記録の検査が通ったことの見方」の段落(130 行目)は、まだ「通ったことを示す専用の 1 行は、今はありません」と書いている。この段落の直しは、この文書の対象ではない。直すまでは、first-run.md の見方が実物と食い違っている。
+ログの 1 行を足す code(`7247ae3`)の後も、`docs/first-run.md` の「起動の記録の検査が通ったことの見方」の段落は「通ったことを示す専用の 1 行は、今はありません」のままで、実物と食い違っていた。`5d9caf1` で、その段落を直した。1 行の形(`advisory_runbook: claude start record check passed: tools=… mcp_servers=… plugins=…`)・出る場所(`Run` のログ、`advisory_runbook: manual run: …` の行より前)・欄ごとに通ったと分かる中身(`mcp_servers=0`・`plugins=` は自分のプラグインと許した組み込みだけ・`tools=` は許した道具だけ)を、`runbook/claude.py` の `launch_check_line` と検査の字どおりに書いた。
 
 ## 件 4: 通知の失敗の後に赤が続く件
 
@@ -137,6 +137,4 @@ GitHub の docs には、**コードブロックの中でメンションや自�
 
 ## この文書の時点で閉じていない所
 
-- 件 3: `docs/first-run.md` の見方の段落が、ログの 1 行を足す前の字のまま(上の「件 3」)。
-- 件 5: 作った後に中身が変わって書いた更新のコメント(`publish.py` の更新の追いつき)を、通知の種類 `update_commented` で知らせる直しは、この文書の時点で commit に入っていない。入ったら、件 5 の行の「未」を commit の hash に直す。
 - 件 1 の `docs/variance.md` の「結果」の節は、本物の 12 回が終わるまで空。
