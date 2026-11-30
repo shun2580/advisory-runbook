@@ -111,10 +111,10 @@ quote と commands の集合の大きさ。「3 回すべてにある」は、3 
 
 - CVE-2026-42055(nginx): 3 回すべてにある quote は 0 件。回 1 は 1 件で、アドバイザリの該当する 1 文(`a heap memory buffer overflow might occur … (CVE-2026-42055).`)の全体を引いた。回 2 は 3 件で、その 1 文の全体と、`when using a configuration with "ignore_invalid_headers off;" and "large_client_header_buffers" with large configured values` と `when proxying a specially crafted request to HTTP/2 or gRPC backend` の 2 つの句。回 3 は 2 件で、その 2 つの句だけ(1 文の全体は無い)。
 - CVE-2026-48142(nginx): 3 回すべてにある quote は 0 件。回 1・回 2 は `a heap memory buffer overread might occur … (CVE-2026-48142).` の 1 文の全体を引き、回 3 は同じ文の前半(`… via the "charset_map" directive` まで)だけを引いた。回 2 にはさらに、`while handling a specially sent response with decoding from UTF-8 via the "charset_map" directive` の句がある。
-- CVE-2021-41773(apache): 回 2 だけ `(see CVE-2021-41773 at https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-41773.json).` を引いた(回 1・3 は 3 件、回 2 は 4 件)。
-- CVE-2024-8925(php): 3 回とも 3 件だが、回 1・3 は `(see GHSA-9pqp-7h25-4f32 at https://github.com/php/php-src/security/advisories/GHSA-9pqp-7h25-4f32).` を、回 2 は `` (see GHSA-9pqp-7h25-4f32 at https://github.com/php/php-src/security/advisories/GHSA-9pqp-7h25-4f32) … `` を引いた(他の 2 件は 3 回で同じ)。
-- CVE-2024-8927(php): 回 2・3 だけ `` (see GHSA-94p6-54jq-9mwp at https://github.com/php/php-src/security/advisories/GHSA-94p6-54jq-9mwp): `` を引いた(回 1 は 3 件、回 2・3 は 4 件)。
-- CVE-2024-9026(php): 回 3 だけ `` (see GHSA-865w-9rf3-2wh5 at https://github.com/php/php-src/security/advisories/GHSA-865w-9rf3-2wh5). `` を引いた(回 1・2 は 4 件、回 3 は 5 件)。
+- CVE-2021-41773(apache): 回 2 だけ CVE-2021-41773 の本文(https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-41773.json)の 1 文を引いた(回 1・3 は 3 件、回 2 は 4 件)。
+- CVE-2024-8925(php): 3 回とも 3 件だが、回 1・3 は GHSA-9pqp-7h25-4f32 の本文(https://github.com/php/php-src/security/advisories/GHSA-9pqp-7h25-4f32)の 1 文を、回 2 は同じ本文の別の 1 文(境界文字列の接頭辞の長さの条件を述べた文)を引いた(他の 2 件は 3 回で同じ)。
+- CVE-2024-8927(php): 回 2・3 だけ GHSA-94p6-54jq-9mwp の本文(https://github.com/php/php-src/security/advisories/GHSA-94p6-54jq-9mwp)の、`cgi.force_redirect` が有効なときについての 1 文を引いた(回 1 は 3 件、回 2・3 は 4 件)。
+- CVE-2024-9026(php): 回 3 だけ GHSA-865w-9rf3-2wh5 の本文(https://github.com/php/php-src/security/advisories/GHSA-865w-9rf3-2wh5)の、メッセージの長さを制御できる場合についての 1 文を引いた(回 1・2 は 4 件、回 3 は 5 件)。
 - 上記以外の CVE(apache の CVE-2021-41524、node の 5 件、php の CVE-2024-8926)は、3 回で quote の集合が同じ。
 
 #### commands
@@ -174,9 +174,9 @@ quote と commands の集合の大きさ。「3 回すべてにある」は、3 
 
 | CVE | 3 回とも入った、条件でないと読んだ文(quote) | 読んだ種類 |
 | --- | --- | --- |
-| PHP CVE-2024-8925 | `(see GHSA-9pqp-7h25-4f32 at https://github.com/php/php-src/security/advisories/GHSA-9pqp-7h25-4f32).` | 影響 |
-| PHP CVE-2024-8926 | `(see GHSA-p99j-rfp4-xqvq at https://github.com/php/php-src/security/advisories/GHSA-p99j-rfp4-xqvq).` | 仕組み |
-| PHP CVE-2024-8927 | `(see GHSA-94p6-54jq-9mwp at https://github.com/php/php-src/security/advisories/GHSA-94p6-54jq-9mwp).` | 影響 |
+| PHP CVE-2024-8925 | GHSA-9pqp-7h25-4f32 の本文(https://github.com/php/php-src/security/advisories/GHSA-9pqp-7h25-4f32)の 1 文 | 影響 |
+| PHP CVE-2024-8926 | GHSA-p99j-rfp4-xqvq の本文(https://github.com/php/php-src/security/advisories/GHSA-p99j-rfp4-xqvq)の 1 文 | 仕組み |
+| PHP CVE-2024-8927 | GHSA-94p6-54jq-9mwp の本文(https://github.com/php/php-src/security/advisories/GHSA-94p6-54jq-9mwp)の 1 文 | 影響 |
 | Node.js CVE-2024-22018 | `This flaw arises from an inadequate permission model that fails to restrict file stats through the `fs.lstat` API.` | 仕組み |
 | Node.js CVE-2024-36137 | `Node.js Permission Model do not operate on file descriptors, however, operations such as `fs.fchown` or `fs.fchmod` can use a "read-only" file descriptor to change the owner and permissions of a file.` | 仕組み |
 | Node.js CVE-2024-36138 | `A malicious command line argument can inject arbitrary commands and achieve code execution even if the shell option is not enabled.` | 影響 |
@@ -190,9 +190,9 @@ Node.js CVE-2024-22020 は、`conditions` が 3 回とも上の 2 文だけだ�
 
 | CVE | 引いた回 | 引かなかった回 | 引かれなかった条件の文(quote) | 落ちた条件(読み) |
 | --- | --- | --- | --- | --- |
-| PHP CVE-2024-8925 | 回 2 | 回 1・3 | `` (see GHSA-9pqp-7h25-4f32 at https://github.com/php/php-src/security/advisories/GHSA-9pqp-7h25-4f32). `` | 境界文字列の接頭辞の長さの条件(`5Kib < \|X\| < \|B\| < 8Kib`)。実際に起きる条件そのもの。回 1・3 は代わりに `(see GHSA-9pqp-7h25-4f32 at https://github.com/php/php-src/security/advisories/GHSA-9pqp-7h25-4f32).` を引いた |
-| PHP CVE-2024-8927 | 回 2・3 | 回 1 | `` (see GHSA-94p6-54jq-9mwp at https://github.com/php/php-src/security/advisories/GHSA-94p6-54jq-9mwp): `` | `cgi.force_redirect` が有効なこと(設定の条件)。回 1 は別の文(`(see GHSA-94p6-54jq-9mwp at https://github.com/php/php-src/security/advisories/GHSA-94p6-54jq-9mwp).`)で `cgi.force_redirect` を回避する、とだけ触れた |
-| PHP CVE-2024-9026 | 回 3 | 回 1・2 | `` (see GHSA-865w-9rf3-2wh5 at https://github.com/php/php-src/security/advisories/GHSA-865w-9rf3-2wh5). `` | 「メッセージの長さを制御できる場合」(攻撃者の側の条件) |
+| PHP CVE-2024-8925 | 回 2 | 回 1・3 | GHSA-9pqp-7h25-4f32 の本文(https://github.com/php/php-src/security/advisories/GHSA-9pqp-7h25-4f32)の、境界文字列の接頭辞の長さの条件を述べた 1 文 | 境界文字列の接頭辞の長さの条件(`5Kib < \|X\| < \|B\| < 8Kib`)。実際に起きる条件そのもの。回 1・3 は代わりに同じ本文の別の 1 文を引いた |
+| PHP CVE-2024-8927 | 回 2・3 | 回 1 | GHSA-94p6-54jq-9mwp の本文(https://github.com/php/php-src/security/advisories/GHSA-94p6-54jq-9mwp)の、`cgi.force_redirect` が有効なときについての 1 文 | `cgi.force_redirect` が有効なこと(設定の条件)。回 1 は同じ本文の別の文で `cgi.force_redirect` を回避する、とだけ触れた |
+| PHP CVE-2024-9026 | 回 3 | 回 1・2 | GHSA-865w-9rf3-2wh5 の本文(https://github.com/php/php-src/security/advisories/GHSA-865w-9rf3-2wh5)の、メッセージの長さを制御できる場合についての 1 文 | 「メッセージの長さを制御できる場合」(攻撃者の側の条件) |
 
 次は、取りこぼしと読まなかったもの(点検した者の読み)。
 
@@ -205,7 +205,7 @@ Node.js CVE-2024-22020 は、`conditions` が 3 回とも上の 2 文だけだ�
 
 **1. PHP CVE-2024-8927 で、`cgi.force_redirect` が無効の構成**
 
-本文(`tests/fixtures/php/ghsa_php_src_p1.json`)は、`cgi.force_redirect` の既定値が `1` であること、有効なときの挙動、それを回避できることを述べる。無効のときについては述べていない。
+本文(GHSA-94p6-54jq-9mwp。https://github.com/php/php-src/security/advisories/GHSA-94p6-54jq-9mwp)は、`cgi.force_redirect` の既定値が `1` であること、有効なときの挙動、それを回避できることを述べる。無効のときについては述べていない。
 
 | 回 | この構成についての判定基準 | 判定 |
 | --- | --- | --- |
@@ -434,13 +434,13 @@ Node.js 22.22.2 の CVE は CVE-2026-21637・21710・21713・21714・21715・217
 
 回によって出たり出なかったりした quote:
 
-- CVE-2021-41524(Apache httpd): 回 1・3 だけ `(see CVE-2021-41524 at https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-41524.json).`
-- CVE-2021-41773(Apache httpd): 回 2・3 だけ `(see CVE-2021-41773 at https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-41773.json and CVE-2021-42013 at https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-42013.json).`
+- CVE-2021-41524(Apache httpd): 回 1・3 だけ CVE-2021-41524 の本文(https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-41524.json)の 1 文
+- CVE-2021-41773(Apache httpd): 回 2・3 だけ CVE-2021-41773 の本文(https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-41773.json)の 1 文
 - CVE-2026-21713(Node.js): 回 3 だけ `A flaw in Node.js HMAC verification uses a non-constant-time comparison when validating user-provided signatures, potentially leaking timing information proportional to the number of matching bytes.`、回 2 だけ `This vulnerability affects **20.x, 22.x, 24.x, and 25.x**.`
 - CVE-2026-21717(Node.js): 回 2 だけ `This vulnerability affects **20.x, 22.x, 24.x, and 25.x**.`
-- CVE-2024-8925(PHP): 回 1・3 だけ `(see GHSA-9pqp-7h25-4f32 at https://github.com/php/php-src/security/advisories/GHSA-9pqp-7h25-4f32).`
-- CVE-2024-8926(PHP): 回 2 だけ `(see GHSA-p99j-rfp4-xqvq at https://github.com/php/php-src/security/advisories/GHSA-p99j-rfp4-xqvq).`、回 1・3 だけ `(see GHSA-p99j-rfp4-xqvq at https://github.com/php/php-src/security/advisories/GHSA-p99j-rfp4-xqvq).`、回 1 だけ `(see GHSA-p99j-rfp4-xqvq at https://github.com/php/php-src/security/advisories/GHSA-p99j-rfp4-xqvq):` と `(see GHSA-p99j-rfp4-xqvq at https://github.com/php/php-src/security/advisories/GHSA-p99j-rfp4-xqvq) …\CodePage` で始まる文
-- CVE-2024-9026(PHP): 回 1・3 だけ `(see GHSA-865w-9rf3-2wh5 at https://github.com/php/php-src/security/advisories/GHSA-865w-9rf3-2wh5).`
+- CVE-2024-8925(PHP): 回 1・3 だけ GHSA-9pqp-7h25-4f32 の本文(https://github.com/php/php-src/security/advisories/GHSA-9pqp-7h25-4f32)の 1 文
+- CVE-2024-8926(PHP): 回 2 だけ GHSA-p99j-rfp4-xqvq の本文(https://github.com/php/php-src/security/advisories/GHSA-p99j-rfp4-xqvq)の、php-cgi.exe の問題が残りうることを述べた 1 文、回 1・3 だけ その文の後半、回 1 だけ 同じ本文の再現の手順の 2 文
+- CVE-2024-9026(PHP): 回 1・3 だけ GHSA-865w-9rf3-2wh5 の本文(https://github.com/php/php-src/security/advisories/GHSA-865w-9rf3-2wh5)の、ログに null 文字が含まれる場合を述べた 1 文
 - 上記以外の CVE は、3 回で quote の集合が同じ。
 
 回によって出たり出なかったりした command(二重引用符 `"` を含む command は、最初の測りで 88 件中 12 件・測り直しで 127 件中 0 件。ここでの件数は、全 CVE・全回の `commands` の要素の延べ数):
@@ -501,9 +501,9 @@ Node.js 22.22.2 の CVE は CVE-2026-21637・21710・21713・21714・21715・217
 
 | CVE | 最初の測りで 3 回とも入っていた文(quote) | 測り直し |
 | --- | --- | --- |
-| PHP CVE-2024-8925 | `(see GHSA-9pqp-7h25-4f32 at https://github.com/php/php-src/security/advisories/GHSA-9pqp-7h25-4f32).` | 3 回とも入らず(減った) |
-| PHP CVE-2024-8926 | `(see GHSA-p99j-rfp4-xqvq at https://github.com/php/php-src/security/advisories/GHSA-p99j-rfp4-xqvq).` | 3 回とも入らず(減った) |
-| PHP CVE-2024-8927 | `(see GHSA-94p6-54jq-9mwp at https://github.com/php/php-src/security/advisories/GHSA-94p6-54jq-9mwp).` | 3 回とも入らず(減った) |
+| PHP CVE-2024-8925 | GHSA-9pqp-7h25-4f32 の本文(https://github.com/php/php-src/security/advisories/GHSA-9pqp-7h25-4f32)の 1 文 | 3 回とも入らず(減った) |
+| PHP CVE-2024-8926 | GHSA-p99j-rfp4-xqvq の本文(https://github.com/php/php-src/security/advisories/GHSA-p99j-rfp4-xqvq)の 1 文 | 3 回とも入らず(減った) |
+| PHP CVE-2024-8927 | GHSA-94p6-54jq-9mwp の本文(https://github.com/php/php-src/security/advisories/GHSA-94p6-54jq-9mwp)の 1 文 | 3 回とも入らず(減った) |
 
 最初の測りの Node.js の 4 CVE(CVE-2024-22018・36137・36138・22020)の混入は、Node.js を差し替えたので並べられない。
 
@@ -511,16 +511,16 @@ Node.js 22.22.2 の CVE は CVE-2026-21637・21710・21713・21714・21715・217
 
 最初の測りで、回によって引かれなかった PHP の 3 件の条件の文は、測り直しでは 3 回とも引かれた(減った)。
 
-- PHP CVE-2024-8925(最初の測り: 回 2 だけ → 測り直し: 3 回とも。`php-8.3.12-r1`・`-r2`・`-r3`): ``(see GHSA-9pqp-7h25-4f32 at https://github.com/php/php-src/security/advisories/GHSA-9pqp-7h25-4f32).``
-- PHP CVE-2024-8927(最初の測り: 回 2・3 → 測り直し: 3 回とも): ``(see GHSA-94p6-54jq-9mwp at https://github.com/php/php-src/security/advisories/GHSA-94p6-54jq-9mwp):``
-- PHP CVE-2024-9026(最初の測り: 回 3 だけ → 測り直し: 3 回とも): ``(see GHSA-865w-9rf3-2wh5 at https://github.com/php/php-src/security/advisories/GHSA-865w-9rf3-2wh5).``
+- PHP CVE-2024-8925(最初の測り: 回 2 だけ → 測り直し: 3 回とも。`php-8.3.12-r1`・`-r2`・`-r3`): GHSA-9pqp-7h25-4f32 の本文(https://github.com/php/php-src/security/advisories/GHSA-9pqp-7h25-4f32)の、境界文字列の接頭辞の長さの条件を述べた 1 文
+- PHP CVE-2024-8927(最初の測り: 回 2・3 → 測り直し: 3 回とも): GHSA-94p6-54jq-9mwp の本文(https://github.com/php/php-src/security/advisories/GHSA-94p6-54jq-9mwp)の、`cgi.force_redirect` が有効なときについての 1 文
+- PHP CVE-2024-9026(最初の測り: 回 3 だけ → 測り直し: 3 回とも): GHSA-865w-9rf3-2wh5 の本文(https://github.com/php/php-src/security/advisories/GHSA-865w-9rf3-2wh5)の、メッセージの長さを制御できる場合についての 1 文
 
 nginx の CVE-2026-42055・CVE-2026-48142 は、最初の測りでは quote の数と切り方が回ごとに違った(減った)。測り直しでは 3 回とも、1 件の quote で、1 文の全体を同じ字で引いた(`nginx-1.30.3-r1`〜`-r3`。CVE-2026-42055 は `a heap memory buffer overflow might occur in a worker process when using a configuration with "ignore_invalid_headers off;" and "large_client_header_buffers" …` で始まる 1 文、CVE-2026-48142 は `a heap memory buffer overread might occur in a worker process while handling a specially sent response with decoding from UTF-8 via the "charset_map" directive, …` で始まる 1 文)。
 
 残ったもの(読み):
 
-- Apache httpd CVE-2021-41773: 最初の測りは 3 回とも引いた次の文を、測り直しでは回 1 が引かなかった(残った。`apache-2.4.50-r1`。回 2・3 は引いた): `(see CVE-2021-41773 at https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-41773.json and CVE-2021-42013 at https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-42013.json).`
-- PHP CVE-2024-8926: 回 1(`php-8.3.12-r1`)だけが、再現の手順の 2 文を条件として引いた。`(see GHSA-p99j-rfp4-xqvq at https://github.com/php/php-src/security/advisories/GHSA-p99j-rfp4-xqvq):` と、`(see GHSA-p99j-rfp4-xqvq at https://github.com/php/php-src/security/advisories/GHSA-p99j-rfp4-xqvq)` で始まる文。回 2・3 は引かなかった。
+- Apache httpd CVE-2021-41773: 最初の測りは 3 回とも引いた次の文を、測り直しでは回 1 が引かなかった(残った。`apache-2.4.50-r1`。回 2・3 は引いた): CVE-2021-41773 の本文(https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-41773.json)の 1 文
+- PHP CVE-2024-8926: 回 1(`php-8.3.12-r1`)だけが、再現の手順の 2 文(GHSA-p99j-rfp4-xqvq の本文(https://github.com/php/php-src/security/advisories/GHSA-p99j-rfp4-xqvq)の 2 文)を条件として引いた。回 2・3 は引かなかった。
 
 #### 3. 本文に無い条件での判定(点検した者の読み)
 
