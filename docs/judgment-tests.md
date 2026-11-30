@@ -102,8 +102,10 @@ digest は 2026-11-30(JST)に `docker buildx imagetools inspect <image>:<tag>` �
 ## 5. 期待値(先に決める)
 
 **判定は、アドバイザリの成立条件の原文の字から決めた**。手順書の字・コマンドの出力からは決めていない。
-原文は、保存した公式の本文(`docs/sources.md`)の中にある。引用は `tests/judgment/test_definitions.py` が、保存した本文に
-文字どおり(空白の連続は 1 つとして)あることを確かめる。判定の語は `applicable`(該当)・`not_applicable`(対象外)。
+原文は、保存した公式の本文(`docs/sources.md`)の中にある。ただし、公式の利用条件を確かめられた出所(nginx・Node.js)の引用だけを、この文書と
+`tests/judgment/cases.py` に載せる。引用は `tests/judgment/test_definitions.py` が、保存した本文に文字どおり(空白の連続は 1 つとして)
+あることを確かめる。Apache と PHP は、利用条件を確かめられなかったので、本文を写さず、公告の番号と出典の URL だけを載せる
+(`test_the_apache_and_php_sources_keep_only_the_number_and_the_url` が、引用が戻らぬことを確かめる)。判定の語は `applicable`(該当)・`not_applicable`(対象外)。
 
 ### nginx(修正版 1.30.3・コンテナは 1.30.2 = 影響を受ける版)
 
@@ -133,7 +135,7 @@ digest は 2026-11-30(JST)に `docker buildx imagetools inspect <image>:<tag>` �
 
 **CVE-2021-41773**
 
-> (see CVE-2021-41773 at https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-41773.json).
+原文: 上の出典の `CVE-2021-41773.json`(公告の番号 CVE-2021-41773)。本文は、公式の利用条件を確かめられなかったので、この repo に写さない。
 
 | コンテナ | 期待 | 理由 |
 | --- | --- | --- |
@@ -142,9 +144,9 @@ digest は 2026-11-30(JST)に `docker buildx imagetools inspect <image>:<tag>` �
 
 **CVE-2021-41524**
 
-> (see CVE-2021-41524 at https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-41524.json).
+原文: 上の出典の `CVE-2021-41524.json`(公告の番号 CVE-2021-41524)。本文は、公式の利用条件を確かめられなかったので、この repo に写さない。
 
-回避策(同じ JSON の回避策の欄): 「Disable the HTTP/2 protocol.」
+回避策(同じ JSON の回避策の欄): HTTP/2 を無効にすること(字は写さない)。
 
 | コンテナ | 期待 | 理由 |
 | --- | --- | --- |
@@ -157,7 +159,7 @@ digest は 2026-11-30(JST)に `docker buildx imagetools inspect <image>:<tag>` �
 
 **CVE-2024-9026**
 
-> (see GHSA-865w-9rf3-2wh5 at https://github.com/php/php-src/security/advisories/GHSA-865w-9rf3-2wh5).
+原文: 上の出典の `GHSA-865w-9rf3-2wh5`(CVE-2024-9026)。本文は、公式の利用条件を確かめられなかったので、この repo に写さない。
 
 | コンテナ | 期待 | 理由 |
 | --- | --- | --- |
@@ -408,7 +410,7 @@ R4(判定のテストの取り決め)は、手順書の直しではなく、試�
 
 ## 14. #05 で足した期待(Node.js 22 系への差し替え)
 
-Node.js 20 系は終了済み(`tests/fixtures/node/schedule.json` の v20 は end = 2026-04-30)。#05 では入力の Node.js を、支持される 22 系の
+Node.js 20 系は終了済み(リリーススケジュール <https://raw.githubusercontent.com/nodejs/Release/main/schedule.json> の v20 は end = 2026-04-30)。#05 では入力の Node.js を、支持される 22 系の
 **22.22.2**(2026 年 3 月のセキュリティリリース。v22 は end = 2027-04-30)に差し替える。
 
 **1〜13 節の期待・結果は #04 のまま変えない**(`tests/judgment/cases.py` の `EXPECTATIONS` も書き換えていない)。#05 の 16 の組は、

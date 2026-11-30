@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from advisory_runbook.models import Advisory
-from advisory_runbook.sources import apache, nginx, node, php
+from advisory_runbook.sources import nginx, node
 from tests.judgment.cases import (
     CASES,
     CASES_05,
@@ -36,7 +36,7 @@ from tests.judgment.cases import (
 )
 from tests.judgment.run import DEFAULT_SUITE, DOCKER_DIR, SUITES, docker_args, write_reason
 from tests.judgment.tally import Observed, classify, tally
-from tests.test_nginx_apache_wiring import _apache_files, _client, _nginx_files
+from tests.test_nginx_apache_wiring import _client, _nginx_files
 from tests.test_php_node_wiring import _client as _php_node_client
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -55,11 +55,14 @@ def _squash(text: str) -> str:
 
 @cache
 def _saved_advisories() -> dict[tuple[str, str], str]:
-    """(product, advisory id) -> the saved official text, read the way the tool reads it."""
+    """(product, advisory id) -> the saved official text, read the way the tool reads it.
+
+    Only nginx and Node.js: they are the sources whose official text is saved verbatim (their
+    terms of use were confirmed). Apache and PHP are read from synthetic samples, which are not
+    the advisories the judgment tests are about, so they are left out on purpose.
+    """
     sources = {
         "nginx": (nginx, _client(_nginx_files())),
-        "apache": (apache, _client(_apache_files())),
-        "php": (php, _php_node_client()),
         "node": (node, _php_node_client()),
     }
     out: dict[tuple[str, str], str] = {}
@@ -215,14 +218,38 @@ def test_left_out_cves_are_not_expected() -> None:
     assert all(reason.strip() for reason in LEFT_OUT.values())
 
 
+#: The sources whose official text is saved verbatim, so that a quote can be checked against it.
+QUOTED_PRODUCTS = {"nginx", "node"}
+#: The sources whose official text is not redistributed: they keep only the number and the URL.
+UNQUOTED_PRODUCTS = {"apache", "php"}
+
+
 def test_every_quote_is_in_the_saved_official_text() -> None:
     saved = _saved_advisories()
+    checked = 0
     for source in SOURCES:
-        text = _squash(saved[(source.product, source.advisory_id)])
         assert source.url.startswith("https://")
+        if source.product not in QUOTED_PRODUCTS:
+            continue
+        text = _squash(saved[(source.product, source.advisory_id)])
         assert source.quotes
         for quote in source.quotes:
             assert _squash(quote) in text, (source.cve, quote)
+            checked += 1
+    assert checked
+
+
+def test_the_apache_and_php_sources_keep_only_the_number_and_the_url() -> None:
+    # Their official text may not be redistributed (docs/sources.md), so none of it is quoted.
+    # This keeps a quote from being added back by accident.
+    products = {s.product for s in (*SOURCES, *SOURCES_05)}
+    assert products == QUOTED_PRODUCTS | UNQUOTED_PRODUCTS
+    for source in (*SOURCES, *SOURCES_05):
+        if source.product in UNQUOTED_PRODUCTS:
+            assert source.quotes == (), source.cve
+            assert source.advisory_id and source.url.startswith("https://"), source.cve
+        else:
+            assert source.quotes, source.cve
 
 
 # --- the document ----------------------------------------------------------------------------

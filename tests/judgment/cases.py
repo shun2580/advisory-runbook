@@ -5,8 +5,10 @@ configuration the advisory says is affected and ``not_applicable`` for one it sa
 
 The expected verdicts below were fixed from the wording of each advisory **before** any container
 was started, and are not edited to fit a result (see ``docs/judgment-tests.md``). Each expectation
-quotes the advisory; ``tests/judgment/test_definitions.py`` checks that every quote is in the saved
-official text.
+names the advisory it rests on. The nginx and Node.js ones also quote it, and
+``tests/judgment/test_definitions.py`` checks that every such quote is in the saved official text
+(those two sources are the ones whose terms of use were confirmed). The Apache and PHP ones carry
+only the advisory number and the URL of the official page, never its words.
 
 Nothing here talks to Docker. ``run.py`` turns these definitions into ``docker`` commands.
 """
@@ -76,7 +78,9 @@ class Source:
     product: str
     advisory_id: str  # the key in the saved advisories
     url: str  # the official page the saved text comes from
-    quotes: tuple[str, ...]  # verbatim from the saved official text (whitespace may differ)
+    # Verbatim from the saved official text (whitespace may differ). Empty for Apache and PHP:
+    # their official text is not redistributed, so only ``advisory_id`` and ``url`` are kept.
+    quotes: tuple[str, ...]
 
 
 # Digests read on 2026-11-30 (JST) with ``docker buildx imagetools inspect`` and confirmed by
@@ -210,9 +214,7 @@ SOURCES: Final[tuple[Source, ...]] = (
         "CVE-2021-41773",
         "https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/"
         "CVE-2021-41773.json",
-        (
-            "(see CVE-2021-41773 at https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-41773.json).",
-        ),
+        (),
     ),
     Source(
         "CVE-2021-41524",
@@ -220,18 +222,14 @@ SOURCES: Final[tuple[Source, ...]] = (
         "CVE-2021-41524",
         "https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/"
         "CVE-2021-41524.json",
-        (
-            "(see CVE-2021-41524 at https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2021-41524.json).",
-        ),
+        (),
     ),
     Source(
         "CVE-2024-9026",
         "php",
         "GHSA-865w-9rf3-2wh5",
         "https://github.com/php/php-src/security/advisories/GHSA-865w-9rf3-2wh5",
-        (
-            "(see GHSA-865w-9rf3-2wh5 at https://github.com/php/php-src/security/advisories/GHSA-865w-9rf3-2wh5).",
-        ),
+        (),
     ),
     Source(
         "CVE-2024-36137",
