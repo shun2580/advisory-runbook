@@ -24,7 +24,7 @@
 | (陣の作り物) | `rules_ok/`・`runbook/live/README.md` | そのまま | 作り物(元から) |
 
 - **件数の訂正**: これまでここに「Apache は代表 10 件」と書いていたが、実際に repo に置いていたのは **CVE の JSON 全 291 件+一覧 1 件**だった(取得も全 291 件〔5-1 節〕)。
-- **替えた物の消した数**(元の路・`git rm`。履歴から戻せる): `apache/cve_json/` 291 件・`apache/` の一覧 1 件・`php/` 3 件・`node/schedule.json` 1 件=計 296 件。作り物は別の路(`synthetic/`)に置き、古い路は残していない。
+- **替えた物の消した数**(元の路・`git rm`。公開の repo では履歴からも外した): `apache/cve_json/` 291 件・`apache/` の一覧 1 件・`php/` 3 件・`node/schedule.json` 1 件=計 296 件。作り物は別の路(`synthetic/`)に置き、古い路は残していない。
 - この調査での取得はすべて認証なし。このあとの各節の「取った日時」は、**元の写しを取った時刻**で、今の `synthetic/` の見本の物ではない(見本は取得していない)。
 
 ### repo の外に残した物(試験が読まぬ・URL と sha256 のみ)
@@ -73,7 +73,7 @@
 
 取得の形(web-php のソースで確認し、実物で裏づけ):
 
-| 呼び方 | 返るもの | 保存先(`php_releases_v8_all.json` だけ repo の `tests/fixtures/php/` にあったが 2026-12-01 に木から外して作り物に替えた〔履歴には残る〕。他は repo の外) | 取った日時 |
+| 呼び方 | 返るもの | 保存先(`php_releases_v8_all.json` だけ repo の `tests/fixtures/php/` にあったが 2026-12-01 に木から外して作り物に替えた〔公開の repo では履歴からも外した〕。他は repo の外) | 取った日時 |
 | --- | --- | --- | --- |
 | `?json&version=8` | **最新の 1 件だけ**(`version`・`supported_versions` の欄つき) | `php_releases_v8.json` | 10:09:29 |
 | `?json&version=8&max=30` | 新しい順(下記の注意あり)に 30 件。`{ "8.5.13": {...}, ... }`。`version`・`supported_versions` は付かない | `php_releases_v8_max30.json` | 10:10:06 |
@@ -104,7 +104,7 @@
 | --- | --- |
 | URL | `https://api.github.com/repos/php/php-src/security-advisories?per_page=100&sort=published&direction=desc`(ヘッダ `Accept: application/vnd.github+json`・`X-GitHub-Api-Version: 2022-11-28`) |
 | 形式 | JSON 配列(HTTP 200・838 KB・83 件。`Link` ヘッダ無し=1 ページで全件。100 件を超えたら `Link: rel="next"` で続きを取る必要がある) |
-| 取った日時 | 2026-11-27T10:10:42(2026-12-01 に写し `tests/fixtures/php/ghsa_php_src_p1.json` を木から外した〔履歴には残る〕。試験は作り物 `tests/fixtures/synthetic/php/ghsa_php_src_p1.json` を読む) |
+| 取った日時 | 2026-11-27T10:10:42(2026-12-01 に写し `tests/fixtures/php/ghsa_php_src_p1.json` を木から外した〔公開の repo では履歴からも外した〕。試験は作り物 `tests/fixtures/synthetic/php/ghsa_php_src_p1.json` を読む) |
 | 認証 | 不要(公開済みの `state: published` のみ見える。83 件すべて `published`) |
 | spec との一致/食い違い | 一致(「GHSA を使う」)+補足(下記の揺れ) |
 
@@ -145,7 +145,7 @@
 | URL(構造化) | `https://www.php.net/releases/branches.php`(JSON。`public/releases/branches.php` が出す。**仕様書にない取得元**) |
 | URL(HTML) | `https://www.php.net/supported-versions.php`(HTML 表。構造化データではない。使わなくて済む) |
 | 形式 | JSON 配列(25 件=系列ごと)。各件: `branch`・`latest`・`state`(`stable`/`security`/`eol`)・`initial_release`・`active_support_end`・`security_support_end`(いずれも `2026-12-31T00:00:00+00:00` 形式) |
-| 取った日時 | 2026-11-27T10:10:35(2026-12-01 に写し `tests/fixtures/php/php_branches.json` を木から外した〔履歴には残る〕。試験は作り物 `tests/fixtures/synthetic/php/php_branches.json` を読む)。ソース: 同 10:10:00〜10:10:30(`web-php_include_branches.inc.txt`・`web-php_public_supported-versions.php.txt`・`web-php_public_releases_branches.php.txt`) |
+| 取った日時 | 2026-11-27T10:10:35(2026-12-01 に写し `tests/fixtures/php/php_branches.json` を木から外した〔公開の repo では履歴からも外した〕。試験は作り物 `tests/fixtures/synthetic/php/php_branches.json` を読む)。ソース: 同 10:10:00〜10:10:30(`web-php_include_branches.inc.txt`・`web-php_public_supported-versions.php.txt`・`web-php_public_releases_branches.php.txt`) |
 | spec との一致/食い違い | 一致(サイトのソースの規則どおり)+補足(構造化 JSON がある=HTML 解析は要らぬ) |
 
 実物(抜粋・`security_support_end`): 8.6=2030-12-31・8.5=2029-12-31・8.4=2028-12-31・8.3=2027-12-31・**8.2=2026-12-31**・8.1=2025-12-31(eol)。8.2 は取得時点で残り 34 日=**90 日前の警告の対象**。
@@ -188,7 +188,7 @@ php/web-php のソース(`include/branches.inc`)の計算の規則:
 | --- | --- |
 | URL | `https://raw.githubusercontent.com/nodejs/Release/main/schedule.json` |
 | 形式 | JSON オブジェクト(キー `"v0.8"`〜`"v27"`=27 系列)。`content-type: text/plain`・`cache-control: max-age=300` |
-| 取った日時 | 2026-11-27T10:12:04(2026-12-01 に写し `tests/fixtures/node/schedule.json` を木から外した〔履歴には残る〕。試験は作り物 `tests/fixtures/synthetic/node/schedule.json` を読む) |
+| 取った日時 | 2026-11-27T10:12:04(2026-12-01 に写し `tests/fixtures/node/schedule.json` を木から外した〔公開の repo では履歴からも外した〕。試験は作り物 `tests/fixtures/synthetic/node/schedule.json` を読む) |
 | spec との一致/食い違い | 一致(終了日が取れる=90 日前の警告ができる) |
 
 **欄の名**: `start`・`end`(全 27 件)・`maintenance`(23)・`lts`(13)・`codename`(13)・`alpha`(1・`v27` のみ)。日付はすべて `YYYY-MM-DD`(例外なし)。
@@ -271,7 +271,7 @@ php/web-php のソース(`include/branches.inc`)の計算の規則:
 - どちらも 1 回の呼び出し。contents API は 1 ディレクトリ **1,000 件まで**(超えると打切り)、git trees API は `truncated` で打切りが分かる。**`truncated` が真なら失敗にする**検査を入れること。ページングは無い。
 - **更新の検知**: ファイルごとの git blob `sha` が内容の版になる=「既存アドバイザリの更新」は `sha` の変化で検知でき、変わった物だけ raw で取れる。
 - 実装では、この一覧の呼び出し(`api.github.com`)にだけ `GITHUB_TOKEN` を付ける(上の PHP の「実装(トークンの渡し方)」と同じ。本文の取得には付けぬ)。
-- 本文: `https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/<CVE>.json`(API の回数に数えぬ)。全 291 件を 24 秒で取得(並列 4・失敗 0・計 1.3MB・最大 15KB)。repo に置いていた写し(全 291 件)は 2026-12-01 に木から外した〔履歴には残る〕(「代表 10 件」は誤りだった。上の「repo の試験に入れた物」の節)。試験は作り物の 22 件(`tests/fixtures/synthetic/apache/`)を読む。公式サイトの生成スクリプト(`cvejsontohtml.py`・`vulnerabilities_{24,22}.sh`・`impact_levels.md`)は同 repo の物(repo の外に保存)。
+- 本文: `https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/<CVE>.json`(API の回数に数えぬ)。全 291 件を 24 秒で取得(並列 4・失敗 0・計 1.3MB・最大 15KB)。repo に置いていた写し(全 291 件)は 2026-12-01 に木から外した〔公開の repo では履歴からも外した〕(「代表 10 件」は誤りだった。上の「repo の試験に入れた物」の節)。試験は作り物の 22 件(`tests/fixtures/synthetic/apache/`)を読む。公式サイトの生成スクリプト(`cvejsontohtml.py`・`vulnerabilities_{24,22}.sh`・`impact_levels.md`)は同 repo の物(repo の外に保存)。
 
 ### 5-2. JSON の形式 — **spec が実装時に確認とした所の答え(spec の記述と実物が違う)**
 
