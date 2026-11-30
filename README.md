@@ -16,6 +16,52 @@ Existing vulnerability scanners only tell you whether a version is affected. Thi
 
 See [docs/spec.md](docs/spec.md) for the details (most of the documents under `docs/` are written in Japanese).
 
+## Getting started
+
+### What you need
+
+- A GitHub account, to hold a new **private** repository where the tool runs (it uses that repository's Actions and Issues).
+- A way for Claude to log in, **exactly one** of these: an OAuth token (made with `claude setup-token`; it needs a Claude subscription), an API key, or Bedrock, Vertex or Foundry (see "Using Bedrock, Vertex or Foundry" below).
+- Optional: a Slack Incoming Webhook, a generic webhook receiver.
+
+### Steps
+
+1. On GitHub, create a new **private** repository and leave it empty (no README or licence added).
+2. Clone this tool and push it to that repository. Do not use a fork: the fork of a public repository is public, and you cannot change the visibility of a fork by itself (GitHub, "About forks": <https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/about-forks>). `<upstream-repository-URL>` is the address of this tool's public repository. The commands:
+
+```
+git clone <upstream-repository-URL> advisory-runbook
+cd advisory-runbook
+git remote set-url origin <your-private-repository-URL>
+git push -u origin main
+```
+
+3. Set the secrets (see "Secrets and variables" below): the Claude log-in, and the Slack or generic webhook if you want them. From the push on, scheduled runs start by themselves, and one that starts before the secrets are in place ends red and opens a failures Issue (it closes by itself after a later run that has the secrets). To avoid that, do this step on the empty repository before the push in step 2.
+4. First run: on the Actions page choose `scheduled` and "Run workflow". It only records what is already published; it creates no Issue and does not call Claude.
+5. Try one release: choose `manual`, "Run workflow", and name a product and a release (nginx 1.30.3 is the example in [docs/first-run.md](docs/first-run.md)). This calls Claude once and creates one Issue. What to look for at each step is in [docs/first-run.md](docs/first-run.md).
+
+### Taking in updates
+
+To take the improvements of this tool into your own repository, add this tool's repository as `upstream`, fetch it and merge its `main`:
+
+```
+git remote add upstream <upstream-repository-URL>
+git fetch upstream
+git merge upstream/main
+```
+
+Then push as usual. If you changed a file that the update also changed (for example the `cron` line), Git asks you to resolve the conflict. The record branch `advisory-runbook-state` has nothing to do with this; leave it as it is.
+
+### What it costs
+
+- Claude: each runbook uses Claude usage, as many calls as there are new events in a run (a run with nothing new does not call it). With a token it is your subscription's usage; with an API key it is billed as API usage.
+- GitHub Actions: in a private repository, a run uses the compute usage that your GitHub plan includes, which GitHub states as a monetary amount per plan, not as a number of minutes. The amounts and what happens when it is used up are on GitHub's page: <https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions>.
+- This tool does not measure either one, so this README gives no figure.
+
+### If your code is not on GitHub
+
+The tool does not read your code or your servers; it reads only the official public information of the four products. So even if your code is kept on GitLab or elsewhere, you can run just this tool in a private GitHub repository. Notices can go to Slack or a generic webhook (see "Notices" below). GitLab itself is not supported: there are no workflows for it.
+
 ## Development
 
 ```
@@ -168,5 +214,7 @@ To report a vulnerability in this tool itself, follow [SECURITY.md](SECURITY.md)
 ## License
 
 MIT ([LICENSE](LICENSE))
+
+Some of the test data in this repository is derived from the official texts of third parties. Where it comes from, under which terms, and the notices that go with it are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 The English wording of the disclaimer at the top is a translation made by this project; the fixed original is the Japanese text in [README.ja.md](README.ja.md).

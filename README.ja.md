@@ -16,6 +16,52 @@
 
 詳しくは [docs/spec.md](docs/spec.md) を参照してください(`docs/` の資料の多くは日本語で書かれています)。
 
+## 導入
+
+### 必要なもの
+
+- GitHub のアカウント。ツールを動かす新しい**非公開**リポジトリを置くためです(そのリポジトリの Actions と Issue を使います)。
+- Claude のログインの道。次の**ちょうど 1 つ**: OAuth トークン(`claude setup-token` で作る。Claude のサブスクリプションが要ります)・API キー・Bedrock・Vertex・Foundry(下の「Bedrock・Vertex・Foundry を使う」)。
+- 任意: Slack の Incoming Webhook・汎用 Webhook の受け口。
+
+### 手順
+
+1. GitHub で、新しい**非公開**リポジトリを作り、空のままにします(README やライセンスを足しません)。
+2. このツールを clone して、そのリポジトリへ push します。fork は使いません。公開リポジトリの fork は公開で、fork 単独では可視性を変えられないためです(GitHub「About forks」: <https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/about-forks>)。`<upstream-repository-URL>` は、このツールの公開リポジトリのアドレスです。コマンドは次のとおりです。
+
+```
+git clone <upstream-repository-URL> advisory-runbook
+cd advisory-runbook
+git remote set-url origin <your-private-repository-URL>
+git push -u origin main
+```
+
+3. シークレットを設定します(下の「シークレットと変数」): Claude のログインと、使うなら Slack か汎用 Webhook。定期実行は push のときから自動で動き始めます。シークレットが揃う前に動いた回は赤で終わり、失敗用 Issue が立ちます(シークレットが揃ったあとの回で、自動で閉じます)。避けるには、この手順を、2 の push の前に、空のリポジトリで済ませます。
+4. 最初の実行: Actions の画面で `scheduled` →「Run workflow」。公開済みの分を記録するだけで、Issue も Claude の呼び出しも出しません。
+5. 1 件試す: `manual` →「Run workflow」で、製品とリリースを指定します(nginx 1.30.3 が [docs/first-run.md](docs/first-run.md) の例です)。Claude を 1 回呼び、Issue を 1 つ作ります。各手順で何を見るかは [docs/first-run.md](docs/first-run.md) にあります。
+
+### 更新の取り込み
+
+このツールの改善を自分のリポジトリへ取り込むには、このツールのリポジトリを `upstream` として足し、取得して、その `main` をマージします。
+
+```
+git remote add upstream <upstream-repository-URL>
+git fetch upstream
+git merge upstream/main
+```
+
+そのあとは、いつもどおり push します。更新と同じファイルを自分でも変えていた場合(たとえば `cron` の行)は、Git が衝突の解消を求めます。記録のブランチ `advisory-runbook-state` はこの取り込みと関係なく、そのままにします。
+
+### かかる費用
+
+- Claude: 手順書を作るたびに Claude の使用量を使います。1 回の実行で、新着のイベントの数だけ呼びます(新着が無い回は呼びません)。トークンなら契約のサブスクリプションの使用量、API キーなら API の課金になります。
+- GitHub Actions: 非公開リポジトリでは、実行のたびに、GitHub のプランに含まれる計算の枠を使います。枠は、分の数ではなく、プランごとの金額で GitHub が示しています。金額と、使い切ったときの扱いは GitHub の頁にあります: <https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions>。
+- このツールはどちらも測っていないので、この README は数を書きません。
+
+### コードが GitHub の外にある場合
+
+このツールは、あなたのコードやサーバーを読みません。4 製品の公式の公開情報だけを読みます。したがって、コードが GitLab などにあっても、このツールだけを非公開の GitHub リポジトリで動かせます。通知は Slack や汎用 Webhook で受け取れます(下の「通知」)。GitLab そのものには対応しません(そのための workflow はありません)。
+
 ## 開発
 
 ```
@@ -168,5 +214,7 @@ workflow は Claude Code を `2.1.332` に固定して入れます(配布元の�
 ## ライセンス
 
 MIT([LICENSE](LICENSE))
+
+このリポジトリの試験データの一部は、第三者の公式の本文をもとにしています。出どころ・利用条件・添えるべき表示は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) にあります。
 
 英語の README([README.md](README.md))の冒頭の免責の英文は、このプロジェクトによる訳です。固定の原文は、この README の冒頭の日本語の文です。
