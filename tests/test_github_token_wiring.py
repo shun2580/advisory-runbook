@@ -28,7 +28,7 @@ from tests.fakes import NoNetwork
 from tests.memory_github import MemoryGitHub
 from tests.replay_client import ReplayClient
 
-FIXTURES = Path(__file__).parent / "fixtures" / "php"
+FIXTURES = Path(__file__).parent / "fixtures" / "synthetic" / "php"
 NOW = datetime(2026, 11, 27, 1, 30, tzinfo=UTC)
 TOKEN = "test-token-do-not-leak"
 ENV: Mapping[str, str] = {"GITHUB_TOKEN": TOKEN}

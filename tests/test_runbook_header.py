@@ -1,6 +1,9 @@
-"""Section 0 of the runbook: built from saved real documents and from small hand-made events.
+"""Section 0 of the runbook: built from saved documents and from small hand-made events.
 
-The real events come from ``run_release`` over the saved documents (no network). The warning
+The nginx and Node.js vulnerability documents are saved copies (see ``THIRD_PARTY_NOTICES.md``);
+the Apache and PHP documents and the Node.js schedule are made up
+(``tests/fixtures/synthetic/*/README.md``).
+The events come from ``run_release`` over the saved documents (no network). The warning
 window is exercised with ``today`` overrides, so the same saved documents give an ending series.
 """
 
@@ -60,7 +63,8 @@ def _is(url: str) -> Callable[[str], bool]:
 
 def _client() -> ReplayClient:
     c = ReplayClient()
-    ng, ap, php, node = (FIXTURES / d for d in ("nginx", "apache", "php", "node"))
+    ng, node = (FIXTURES / d for d in ("nginx", "node"))
+    ap, php, schedule = (FIXTURES / "synthetic" / d for d in ("apache", "php", "node"))
     c.serve(lambda u: u == nginx.ADVISORIES_URL, (ng / "security_advisories.xml").read_bytes())
     c.serve(
         lambda u: u == nginx.CHANGES_URL.format(ref="master"),
@@ -82,7 +86,7 @@ def _client() -> ReplayClient:
         (php / "ghsa_php_src_p1.json").read_bytes(),
     )
     c.serve(lambda u: u == node_source.VULN_URL, (node / "vuln_core_index.json").read_bytes())
-    c.serve(lambda u: u == node_source.SCHEDULE_URL, (node / "schedule.json").read_bytes())
+    c.serve(lambda u: u == node_source.SCHEDULE_URL, (schedule / "schedule.json").read_bytes())
     return c
 
 

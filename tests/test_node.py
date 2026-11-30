@@ -1,7 +1,9 @@
-"""Node.js source: saved real documents -> parsed result checked against a hand-made answer table.
+"""Node.js source: saved documents -> parsed result checked against a hand-made answer table.
 
-The answer table was made by hand from the raw JSON (see the report), not by running
-``parse``. Nothing here touches the network.
+``vuln_core_index.json`` is a saved copy of the MIT-licensed security database (see
+``THIRD_PARTY_NOTICES.md``). The release schedule is a made-up document
+(``tests/fixtures/synthetic/node/README.md``). The answer table was made by hand from the JSON,
+not by running ``parse``. Nothing here touches the network.
 """
 
 from __future__ import annotations
@@ -22,12 +24,14 @@ from advisory_runbook.sources import node as node_source
 from tests.replay_client import ReplayClient
 
 FIXTURES = Path(__file__).parent / "fixtures" / "node"
+SCHEDULE_DIR = Path(__file__).parent / "fixtures" / "synthetic" / "node"
 NOW = datetime(2026, 11, 27, 1, 30, tzinfo=UTC)
 BLOG = "https://nodejs.org/en/blog/vulnerability/october-2026-security-releases"
 
 
 def _load(name: str) -> Any:
-    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+    folder = SCHEDULE_DIR if name == "schedule.json" else FIXTURES
+    return json.loads((folder / name).read_text(encoding="utf-8"))
 
 
 def _bundle(vuln: Any = None, schedule: Any = None) -> RawBundle:
@@ -65,7 +69,7 @@ def test_totals(result: ProductSuccess) -> None:
     assert result.product is Product.NODE
     assert result.fetched_at == NOW
     assert len(result.advisories) == 204  # keys "1".."204"
-    assert len(result.series) == 27  # v0.8 .. v27
+    assert len(result.series) == 7  # v0.8, v4, v22, v24, v25, v26, v27
     assert all(r.has_security_fix for r in result.releases)  # the DB lists only fixes
     assert all(r.released_on is None for r in result.releases)  # the DB gives no date
 
@@ -327,7 +331,9 @@ def test_fetch_collects_both_documents_and_parse_accepts_them() -> None:
     client.serve(
         lambda u: u == node_source.VULN_URL, (FIXTURES / "vuln_core_index.json").read_bytes()
     )
-    client.serve(lambda u: u == node_source.SCHEDULE_URL, (FIXTURES / "schedule.json").read_bytes())
+    client.serve(
+        lambda u: u == node_source.SCHEDULE_URL, (SCHEDULE_DIR / "schedule.json").read_bytes()
+    )
     bundle = node_source.fetch(client, NOW)
     assert set(bundle.documents) == {"vuln_core", "schedule"}
     assert bundle.fetched_at == NOW

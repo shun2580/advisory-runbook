@@ -1,0 +1,183 @@
+{
+  "sha": "e0375acc69af4500e8e9ddb3499e80059044c918",
+  "url": "https://example.invalid/synthetic/git/trees/e0375acc69af4500e8e9ddb3499e80059044c918",
+  "tree": [
+    {
+      "path": "CVE-0000-0001.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5190d210a2f86555e8434b9838e20f1593205264",
+      "size": 1826,
+      "url": "https://example.invalid/synthetic/git/blobs/5190d210a2f86555e8434b9838e20f1593205264"
+    },
+    {
+      "path": "CVE-0000-0002.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c49afd045aeccf5ca1176a801927e53062df6721",
+      "size": 1807,
+      "url": "https://example.invalid/synthetic/git/blobs/c49afd045aeccf5ca1176a801927e53062df6721"
+    },
+    {
+      "path": "CVE-0000-0003.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "340de39ee392a62cd82f18c1142ae2817fe27044",
+      "size": 1807,
+      "url": "https://example.invalid/synthetic/git/blobs/340de39ee392a62cd82f18c1142ae2817fe27044"
+    },
+    {
+      "path": "CVE-0000-0004.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "12cdf946faad43069765cb4da71504267f24f6a6",
+      "size": 1831,
+      "url": "https://example.invalid/synthetic/git/blobs/12cdf946faad43069765cb4da71504267f24f6a6"
+    },
+    {
+      "path": "CVE-0000-0005.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f37926d62bc1047a0ff8c7811ac7ac7ba119bf67",
+      "size": 1804,
+      "url": "https://example.invalid/synthetic/git/blobs/f37926d62bc1047a0ff8c7811ac7ac7ba119bf67"
+    },
+    {
+      "path": "CVE-0000-0006.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2ad01d9dc96a6cd2cc58c015bf1d5defd1fd158c",
+      "size": 2049,
+      "url": "https://example.invalid/synthetic/git/blobs/2ad01d9dc96a6cd2cc58c015bf1d5defd1fd158c"
+    },
+    {
+      "path": "CVE-0000-0007.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0afb5c929f78e89c8f61b8db32d74f9e2d673adc",
+      "size": 1980,
+      "url": "https://example.invalid/synthetic/git/blobs/0afb5c929f78e89c8f61b8db32d74f9e2d673adc"
+    },
+    {
+      "path": "CVE-0000-0008.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3165491a03ec8ddeef6202d813f0c66315a87ee8",
+      "size": 1902,
+      "url": "https://example.invalid/synthetic/git/blobs/3165491a03ec8ddeef6202d813f0c66315a87ee8"
+    },
+    {
+      "path": "CVE-0000-0009.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c24a156b2481cdecbf3b27ce66c5c21f23bc5574",
+      "size": 1808,
+      "url": "https://example.invalid/synthetic/git/blobs/c24a156b2481cdecbf3b27ce66c5c21f23bc5574"
+    },
+    {
+      "path": "CVE-0000-0010.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6b27d1619417e0052d2ecb9240ecbf888a37a5b8",
+      "size": 1804,
+      "url": "https://example.invalid/synthetic/git/blobs/6b27d1619417e0052d2ecb9240ecbf888a37a5b8"
+    },
+    {
+      "path": "CVE-0000-0011.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1c3326bd6bd1f426610d9a27ff68c9698e7b9e2c",
+      "size": 1732,
+      "url": "https://example.invalid/synthetic/git/blobs/1c3326bd6bd1f426610d9a27ff68c9698e7b9e2c"
+    },
+    {
+      "path": "CVE-0000-0012.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a2cd09c3118bb910a410e1c524cc9da14dd1c54e",
+      "size": 1816,
+      "url": "https://example.invalid/synthetic/git/blobs/a2cd09c3118bb910a410e1c524cc9da14dd1c54e"
+    },
+    {
+      "path": "CVE-0000-0013.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "48d5dd9f87131900c83b7e69937f268d3479d695",
+      "size": 1624,
+      "url": "https://example.invalid/synthetic/git/blobs/48d5dd9f87131900c83b7e69937f268d3479d695"
+    },
+    {
+      "path": "CVE-0000-0014.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c29b1872f86c1d7a22a8f2f7e853fa877d1e18ae",
+      "size": 1642,
+      "url": "https://example.invalid/synthetic/git/blobs/c29b1872f86c1d7a22a8f2f7e853fa877d1e18ae"
+    },
+    {
+      "path": "CVE-0000-0015.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "829a1e6d0b659fab4de3a12d68c9bb2e119dbea7",
+      "size": 1829,
+      "url": "https://example.invalid/synthetic/git/blobs/829a1e6d0b659fab4de3a12d68c9bb2e119dbea7"
+    },
+    {
+      "path": "CVE-0000-0016.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "37a077064be5cf091d668c182e2a87c0fd67bd60",
+      "size": 1912,
+      "url": "https://example.invalid/synthetic/git/blobs/37a077064be5cf091d668c182e2a87c0fd67bd60"
+    },
+    {
+      "path": "CVE-0000-0017.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "52f271e5f243f727d760e8ed61413d13ab21d18a",
+      "size": 1711,
+      "url": "https://example.invalid/synthetic/git/blobs/52f271e5f243f727d760e8ed61413d13ab21d18a"
+    },
+    {
+      "path": "CVE-0000-0018.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2ba16bf315b957f2e2762efd6443e64417a89297",
+      "size": 1617,
+      "url": "https://example.invalid/synthetic/git/blobs/2ba16bf315b957f2e2762efd6443e64417a89297"
+    },
+    {
+      "path": "CVE-0000-0019.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3e51bd61f8298a4c940e9588547d48b95340a5be",
+      "size": 1617,
+      "url": "https://example.invalid/synthetic/git/blobs/3e51bd61f8298a4c940e9588547d48b95340a5be"
+    },
+    {
+      "path": "CVE-0000-0020.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "aa04e421ff34fe2387e9b6d0be076c3b18391e5f",
+      "size": 1617,
+      "url": "https://example.invalid/synthetic/git/blobs/aa04e421ff34fe2387e9b6d0be076c3b18391e5f"
+    },
+    {
+      "path": "CVE-0000-0021.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d0ef9c88be497f09b650b323b999da4c8890f302",
+      "size": 2034,
+      "url": "https://example.invalid/synthetic/git/blobs/d0ef9c88be497f09b650b323b999da4c8890f302"
+    },
+    {
+      "path": "CVE-0000-0022.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a8dde0fc76ee28e8b64ca27eac9f2efb4f610af9",
+      "size": 1987,
+      "url": "https://example.invalid/synthetic/git/blobs/a8dde0fc76ee28e8b64ca27eac9f2efb4f610af9"
+    }
+  ],
+  "truncated": false
+}

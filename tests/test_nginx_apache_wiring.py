@@ -1,9 +1,12 @@
 """nginx and Apache httpd are reached through ``run`` by name, with saved documents and no network.
 
+The nginx documents are saved copies (see ``THIRD_PARTY_NOTICES.md``); the Apache documents are
+made up (``tests/fixtures/synthetic/apache/README.md``).
+
 This is the wiring check: ``run_check`` imports ``advisory_runbook.sources.<product>``, calls its
 ``fetch`` with the client and its ``parse`` with the result, hands the outcome to the detection and
 the state file. The "second run" tests build an older snapshot by removing one release from the
-saved real documents, so the newer snapshot's extra release is the only new arrival.
+saved documents, so the newer snapshot's extra release is the only new arrival.
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ TODAY = date(2026, 11, 27)
 
 NGINX_MASTER = nginx.CHANGES_URL.format(ref="master")
 NGINX_STABLE = nginx.CHANGES_URL.format(ref="stable-1.30")
-APACHE_NEW_CVES = ("CVE-2026-106023", "CVE-2026-109163", "CVE-2026-119618")  # all fixed in 2.4.71
+APACHE_NEW_CVES = ("CVE-0000-0018", "CVE-0000-0019", "CVE-0000-0020")  # all fixed in 2.4.71
 
 
 def _nginx_files(*, without_latest: bool = False) -> dict[str, bytes]:
@@ -51,7 +54,7 @@ def _nginx_files(*, without_latest: bool = False) -> dict[str, bytes]:
 
 
 def _apache_files(*, without_latest: bool = False) -> dict[str, bytes]:
-    d = FIXTURES / "apache"
+    d = FIXTURES / "synthetic" / "apache"
     listing = json.loads((d / "git_tree_json_dir.json").read_bytes())
     gone = {f"{c}.json" for c in APACHE_NEW_CVES} if without_latest else set()
     listing["tree"] = [t for t in listing["tree"] if t["path"] not in gone]
@@ -94,7 +97,7 @@ def test_first_run_records_both_and_reports_nothing(tmp_path: Path) -> None:
     assert nginx_out.status == apache_out.status == "ok"
     assert nginx_out.initialized and apache_out.initialized
     assert nginx_out.recorded_advisories == 79
-    assert apache_out.recorded_advisories == 183
+    assert apache_out.recorded_advisories == 20
     assert report.state_written is True
     state = json.loads((tmp_path / "s.json").read_text(encoding="utf-8"))
     assert set(state["products"]) == {"nginx", "apache"}
@@ -125,7 +128,7 @@ def test_a_changed_apache_severity_is_reported_as_an_update(tmp_path: Path) -> N
     state = tmp_path / "s.json"
     files = _new()
     run_check([Product.APACHE], client=_client(files), state_path=state, now=NOW, today=TODAY)
-    url = apache.RAW_URL.format(name="CVE-2026-93546.json")
+    url = apache.RAW_URL.format(name="CVE-0000-0016.json")
     data = json.loads(files[url])
     data["containers"]["cna"]["metrics"][0]["other"]["content"]["text"] = "important"
     files[url] = json.dumps(data, indent=2).encode()
@@ -135,7 +138,7 @@ def test_a_changed_apache_severity_is_reported_as_an_update(tmp_path: Path) -> N
     assert [e.kind for e in report.events] == ["advisory_update"]
     (event,) = report.events
     assert event.kind == "advisory_update"
-    assert event.advisory.advisory_id == "CVE-2026-93546"
+    assert event.advisory.advisory_id == "CVE-0000-0016"
     assert [(c.field, c.old, c.new) for c in event.changes] == [
         ("severity", "moderate", "important")
     ]
@@ -159,7 +162,7 @@ def test_a_broken_nginx_document_fails_nginx_and_leaves_apache_going(tmp_path: P
 
 def test_a_broken_apache_record_fails_apache_and_leaves_nginx_going(tmp_path: Path) -> None:
     files = _new()
-    url = apache.RAW_URL.format(name="CVE-2026-93546.json")
+    url = apache.RAW_URL.format(name="CVE-0000-0016.json")
     files[url] = b"<html>rate limited</html>"
     state = tmp_path / "s.json"
     report = run_check(BOTH, client=_client(files), state_path=state, now=NOW, today=TODAY)

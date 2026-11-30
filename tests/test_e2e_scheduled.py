@@ -68,7 +68,7 @@ GENERIC_PATH = f"/hook/{GENERIC_SECRET}"
 
 NGINX_EVENT = "nginx:release:1.30.8"
 PHP_EVENT = "php:release:8.4.28"
-APACHE_UPDATE = "apache:update:CVE-2006-20001"
+APACHE_UPDATE = "apache:update:CVE-0000-0001"
 SIGNATURE = "x-advisory-runbook-signature"
 
 #: Claude answers with a quotation that is not in the evidence: the check of the runbook fails.
@@ -782,12 +782,12 @@ def test_an_update_is_a_comment_on_the_issue_with_the_mark_once_only_and_closed_
 ) -> None:
     """advisory_update -> a comment on the Issue that carries the advisory mark; the same
     update does not come twice; the Issue stays closed when it was closed."""
-    seeded = with_changed_advisory(fresh_state(), Product.APACHE, "CVE-2006-20001")
+    seeded = with_changed_advisory(fresh_state(), Product.APACHE, "CVE-0000-0001")
     world.seed(seeded)
     earlier = world.gh.add_issue(
-        "[advisory-runbook] Apache httpd 2.4.55",
-        body="<!-- advisory-runbook:event_key=apache:release:2.4.55 -->\n"
-        "<!-- advisory-runbook:advisory=apache:CVE-2006-20001 -->\n\nmade earlier\n",
+        "[advisory-runbook] Apache httpd 2.4.10",
+        body="<!-- advisory-runbook:event_key=apache:release:2.4.10 -->\n"
+        "<!-- advisory-runbook:advisory=apache:CVE-0000-0001 -->\n\nmade earlier\n",
         labels=["advisory-runbook", "product:apache"],
         state="closed",
     )
@@ -800,7 +800,7 @@ def test_an_update_is_a_comment_on_the_issue_with_the_mark_once_only_and_closed_
     assert issue.state == "closed"  # not opened again
     assert len(issue.comments) == 1
     comment = issue.comments[0].body
-    assert re.match(r"<!-- advisory-runbook:update=apache:CVE-2006-20001:[0-9a-f]+ -->\n", comment)
+    assert re.match(r"<!-- advisory-runbook:update=apache:CVE-0000-0001:[0-9a-f]+ -->\n", comment)
     assert "severity" in comment.lower() or "深刻度" in comment
     assert len(world.event_issues()) == 1  # no Issue was made for the update
     assert [n["kind"] for n in world.generic()] == ["update_commented"]
@@ -824,7 +824,7 @@ def test_an_update_is_a_comment_on_the_issue_with_the_mark_once_only_and_closed_
 def test_an_update_with_no_issue_to_put_it_on_makes_an_update_issue(world: World) -> None:
     """advisory_update and no Issue with the mark -> an Issue of the update alone (label
     ``advisory-update``); it is not dropped, and it is not made twice."""
-    seeded = with_changed_advisory(fresh_state(), Product.APACHE, "CVE-2006-20001")
+    seeded = with_changed_advisory(fresh_state(), Product.APACHE, "CVE-0000-0001")
     world.seed(seeded)
 
     run = world.scheduled()
@@ -834,8 +834,8 @@ def test_an_update_with_no_issue_to_put_it_on_makes_an_update_issue(world: World
     issue = only(world.event_issues())
     assert "advisory-update" in issue.labels and "product:apache" in issue.labels
     marks = marks_of(body_of(issue))
-    assert "advisory=apache:CVE-2006-20001" in marks
-    assert any(m.startswith("update=apache:CVE-2006-20001:") for m in marks)
+    assert "advisory=apache:CVE-0000-0001" in marks
+    assert any(m.startswith("update=apache:CVE-0000-0001:") for m in marks)
     assert [n["kind"] for n in world.generic()] == ["issue_created"]  # an Issue was made
     # the same update, the record put back: the Issue is found by its mark, nothing new is made
     world.seed(seeded)
@@ -1141,7 +1141,7 @@ def test_without_a_login_claude_is_not_called_and_fetch_and_detection_still_run(
     """no auth secret -> Claude is not called, the run fails (red), fetching and detecting
     run; an update (which needs no Claude) still goes all the way."""
     seeded = with_changed_advisory(
-        without_release(fresh_state(), Product.NGINX, "1.30.8"), Product.APACHE, "CVE-2006-20001"
+        without_release(fresh_state(), Product.NGINX, "1.30.8"), Product.APACHE, "CVE-0000-0001"
     )
     world.seed(seeded)
 

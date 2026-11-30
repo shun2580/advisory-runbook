@@ -1,0 +1,74 @@
+[
+  {
+    "branch": "8.6",
+    "latest": "8.6.0",
+    "state": "stable",
+    "initial_release": "2026-11-19T00:00:00+00:00",
+    "active_support_end": "2028-12-31T00:00:00+00:00",
+    "security_support_end": "2030-12-31T00:00:00+00:00"
+  },
+  {
+    "branch": "8.5",
+    "latest": "8.5.0",
+    "state": "stable",
+    "initial_release": "2025-11-20T00:00:00+00:00",
+    "active_support_end": "2027-12-31T00:00:00+00:00",
+    "security_support_end": "2029-12-31T00:00:00+00:00"
+  },
+  {
+    "branch": "8.4",
+    "latest": "8.4.0",
+    "state": "stable",
+    "initial_release": "2024-11-21T00:00:00+00:00",
+    "active_support_end": "2026-12-31T00:00:00+00:00",
+    "security_support_end": "2028-12-31T00:00:00+00:00"
+  },
+  {
+    "branch": "8.3",
+    "latest": "8.3.0",
+    "state": "security",
+    "initial_release": "2023-11-23T00:00:00+00:00",
+    "active_support_end": "2025-12-31T00:00:00+00:00",
+    "security_support_end": "2027-12-31T00:00:00+00:00"
+  },
+  {
+    "branch": "8.2",
+    "latest": "8.2.0",
+    "state": "security",
+    "initial_release": "2022-12-08T00:00:00+00:00",
+    "active_support_end": "2024-12-31T00:00:00+00:00",
+    "security_support_end": "2026-12-31T00:00:00+00:00"
+  },
+  {
+    "branch": "8.1",
+    "latest": "8.1.0",
+    "state": "eol",
+    "initial_release": "2021-11-25T00:00:00+00:00",
+    "active_support_end": "2023-11-25T00:00:00+00:00",
+    "security_support_end": "2025-12-31T00:00:00+00:00"
+  },
+  {
+    "branch": "8.0",
+    "latest": "8.0.0",
+    "state": "eol",
+    "initial_release": "2020-11-26T00:00:00+00:00",
+    "active_support_end": "2022-11-26T00:00:00+00:00",
+    "security_support_end": "2023-11-26T00:00:00+00:00"
+  },
+  {
+    "branch": "7.4",
+    "latest": "7.4.0",
+    "state": "eol",
+    "initial_release": "2019-11-28T00:00:00+00:00",
+    "active_support_end": "2021-11-28T00:00:00+00:00",
+    "security_support_end": "2022-11-28T00:00:00+00:00"
+  },
+  {
+    "branch": "3.0",
+    "latest": "3.0.x (latest)",
+    "state": null,
+    "initial_release": null,
+    "active_support_end": null,
+    "security_support_end": "2000-10-20T00:00:00+00:00"
+  }
+]

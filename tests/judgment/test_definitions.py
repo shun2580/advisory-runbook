@@ -215,12 +215,22 @@ def test_left_out_cves_are_not_expected() -> None:
     assert all(reason.strip() for reason in LEFT_OUT.values())
 
 
+#: The products whose official text is still saved in the repository (nginx, and the Node.js
+#: vulnerability list; ``THIRD_PARTY_NOTICES.md``). The Apache and PHP documents the tests read
+#: are made up, so a quote of their official text can no longer be looked up here: those quotes
+#: were checked against the official text when the definitions were written (the document
+#: ``docs/judgment-tests.md`` names each one with its official URL).
+OFFICIAL_TEXT_SAVED = {"nginx", "node"}
+
+
 def test_every_quote_is_in_the_saved_official_text() -> None:
     saved = _saved_advisories()
     for source in SOURCES:
-        text = _squash(saved[(source.product, source.advisory_id)])
         assert source.url.startswith("https://")
         assert source.quotes
+        if source.product not in OFFICIAL_TEXT_SAVED:
+            continue
+        text = _squash(saved[(source.product, source.advisory_id)])
         for quote in source.quotes:
             assert _squash(quote) in text, (source.cve, quote)
 

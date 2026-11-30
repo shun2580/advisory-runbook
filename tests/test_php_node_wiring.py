@@ -1,4 +1,8 @@
-"""PHP and Node.js are reached through ``run`` by name, with saved documents and no network."""
+"""PHP and Node.js are reached through ``run`` by name, with saved documents and no network.
+
+The PHP documents and the Node.js schedule are made up (``tests/fixtures/synthetic/*/README.md``);
+the Node.js vulnerability list is a saved copy (see ``THIRD_PARTY_NOTICES.md``).
+"""
 
 from __future__ import annotations
 
@@ -17,7 +21,8 @@ TODAY = date(2026, 11, 27)
 
 def _client(*, node_vuln: bytes | None = None) -> ReplayClient:
     c = ReplayClient()
-    php, node = FIXTURES / "php", FIXTURES / "node"
+    php, node = FIXTURES / "synthetic" / "php", FIXTURES / "node"
+    schedule = FIXTURES / "synthetic" / "node"
     c.serve(lambda u: "branches.php" in u, (php / "php_branches.json").read_bytes())
     c.serve(lambda u: "releases/index.php" in u, (php / "php_releases_v8_all.json").read_bytes())
     c.serve(
@@ -28,7 +33,7 @@ def _client(*, node_vuln: bytes | None = None) -> ReplayClient:
         lambda u: u == node_source.VULN_URL,
         node_vuln if node_vuln is not None else (node / "vuln_core_index.json").read_bytes(),
     )
-    c.serve(lambda u: u == node_source.SCHEDULE_URL, (node / "schedule.json").read_bytes())
+    c.serve(lambda u: u == node_source.SCHEDULE_URL, (schedule / "schedule.json").read_bytes())
     return c
 
 

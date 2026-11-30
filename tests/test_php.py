@@ -1,7 +1,8 @@
-"""PHP source: saved real documents -> parsed result checked against a hand-made answer table.
+"""PHP source: synthetic documents -> parsed result checked against a hand-made answer table.
 
-The answer table below was made from the raw JSON by hand-written counting (see the
-report), not by running ``parse``. Nothing here touches the network.
+The documents are made up (``tests/fixtures/synthetic/php/README.md``); none holds text of an
+official document. The answer table below was made from the JSON by hand-written counting, not
+by running ``parse``. Nothing here touches the network.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from advisory_runbook.sources import RawBundle, RawDocument
 from advisory_runbook.sources import php as php_source
 from tests.replay_client import ReplayClient
 
-FIXTURES = Path(__file__).parent / "fixtures" / "php"
+FIXTURES = Path(__file__).parent / "fixtures" / "synthetic" / "php"
 NOW = datetime(2026, 11, 27, 1, 30, tzinfo=UTC)
 
 
@@ -67,20 +68,20 @@ def _release(result: ProductSuccess, version: str) -> Release:
 def test_totals(result: ProductSuccess) -> None:
     assert result.product is Product.PHP
     assert result.fetched_at == NOW
-    assert len(result.releases) == 179
-    assert len(result.advisories) == 83
-    assert len(result.series) == 25
-    # 76 releases tagged "security" + 2 that only a GHSA names (8.4.25, 8.5.10)
-    assert sum(r.has_security_fix for r in result.releases) == 78
+    assert len(result.releases) == 26
+    assert len(result.advisories) == 21
+    assert len(result.series) == 9
+    # 19 releases tagged "security" + 2 that only a GHSA names (8.4.25, 8.5.10)
+    assert sum(r.has_security_fix for r in result.releases) == 21
 
 
 @pytest.mark.parametrize(
     ("version", "date_", "n_advisories"),
     [
-        ("8.5.13", date(2026, 11, 19), 17),
-        ("8.4.28", date(2026, 11, 19), 14),
-        ("8.3.37", date(2026, 11, 19), 13),
-        ("8.2.36", date(2026, 11, 19), 12),
+        ("8.5.13", date(2026, 11, 19), 10),
+        ("8.4.28", date(2026, 11, 19), 9),
+        ("8.3.37", date(2026, 11, 19), 8),
+        ("8.2.36", date(2026, 11, 19), 7),
     ],
 )
 def test_security_releases_of_2026_11_19(
@@ -119,7 +120,7 @@ def test_ghsa_names_a_release_that_php_net_does_not_tag(result: ProductSuccess) 
     for version in ("8.4.25", "8.5.10"):
         r = _release(result, version)
         assert r.has_security_fix is True
-        assert r.advisory_ids == ("GHSA-ch8v-r6jh-4vvr",)
+        assert r.advisory_ids == ("GHSA-0000-0000-0014",)
         assert r.cve_ids == ()
         assert r.needs_review is True
         assert "does not tag it security" in r.review_reasons[0]
@@ -138,8 +139,8 @@ def test_tagged_security_but_no_ghsa_is_kept_and_flagged(
 
 
 def test_one_advisory_in_full(result: ProductSuccess) -> None:
-    a = next(x for x in result.advisories if x.advisory_id == "GHSA-qc49-hpvq-g2w6")
-    assert a.cve_ids == ("CVE-2026-129289",)
+    a = next(x for x in result.advisories if x.advisory_id == "GHSA-0000-0000-0001")
+    assert a.cve_ids == ("CVE-0000-0101",)
     assert a.severity is Severity.CRITICAL
     assert set(a.fixed_versions) == {"8.2.36", "8.3.37", "8.4.28", "8.5.13"}
     assert set(a.affected_versions) == {
@@ -149,7 +150,7 @@ def test_one_advisory_in_full(result: ProductSuccess) -> None:
         ">= 8.5.0, < 8.5.13",
     }
     assert a.evidence_urls == (
-        "https://github.com/php/php-src/security/advisories/GHSA-qc49-hpvq-g2w6",
+        "https://example.invalid/synthetic/security/advisories/GHSA-0000-0000-0001",
     )
     assert a.needs_review is False
     assert a.evidence_text is not None
@@ -159,25 +160,25 @@ def test_one_advisory_in_full(result: ProductSuccess) -> None:
 
 def test_the_title_is_the_ghsa_summary(result: ProductSuccess) -> None:
     by_id = {a.advisory_id: a for a in result.advisories}
-    assert by_id["GHSA-qc49-hpvq-g2w6"].title == (
-        "(see GHSA-qc49-hpvq-g2w6 at https://github.com/php/php-src/security/advisories/GHSA-qc49-hpvq-g2w6)"
+    assert by_id["GHSA-0000-0000-0001"].title == (
+        "Synthetic request smuggling in the example server API"
     )
-    assert by_id["GHSA-w8hw-w9fx-j79w"].title == "RCE via OOM corruption"
+    assert by_id["GHSA-0000-0000-0002"].title == "Synthetic remote code execution"
     # the source's summary has a trailing space; only that is stripped
-    assert by_id["GHSA-h35g-vwh6-m678"].title == (
-        "[(see GHSA-h35g-vwh6-m678 at https://github.com/php/php-src/security/advisories/GHSA-h35g-vwh6-m678)"
+    assert by_id["GHSA-0000-0000-0020"].title == (
+        "[Synthetic extension] Summary with a trailing space"
     )
-    assert by_id["GHSA-865w-9rf3-2wh5"].title == "[(see GHSA-865w-9rf3-2wh5 at https://github.com/php/php-src/security/advisories/GHSA-865w-9rf3-2wh5)"
-    assert all(a.title for a in result.advisories)  # all 83 have a summary
+    assert by_id["GHSA-0000-0000-0021"].title == "[Synthetic SAPI] Logs may be altered"
+    assert all(a.title for a in result.advisories)  # all 21 have a summary
 
 
 def test_there_is_no_workaround_field_so_none_and_the_text_is_kept(
     result: ProductSuccess,
 ) -> None:
     assert all(a.workaround is None for a in result.advisories)
-    a = next(x for x in result.advisories if x.advisory_id == "GHSA-5j3f-64r7-f564")
+    a = next(x for x in result.advisories if x.advisory_id == "GHSA-0000-0000-0019")
     assert a.evidence_text is not None
-    assert "cgi.fix_pathinfo=0" in a.evidence_text  # the maintainers' own workaround words
+    assert "example.setting=0" in a.evidence_text  # the maintainers' own workaround words
 
 
 def test_a_missing_summary_leaves_no_title_and_is_flagged() -> None:
@@ -204,16 +205,16 @@ def test_a_changed_title_changes_the_hash_of_that_advisory_only(result: ProductS
 
 def test_every_advisory_text_has_no_carriage_return(result: ProductSuccess) -> None:
     assert all("\r" not in (a.evidence_text or "") for a in result.advisories)
-    assert all(a.evidence_text for a in result.advisories)  # all 83 have a description
+    assert all(a.evidence_text for a in result.advisories)  # all 21 have a description
 
 
 @pytest.mark.parametrize(
     ("ghsa", "fixed"),
     [
-        ("GHSA-9fcc-425m-g385", ("8.1.29", "8.2.20", "8.3.8")),  # comma separated
-        ("GHSA-w8qr-v226-r27w", ("8.1.29", "8.2.20", "8.3.8")),  # trailing dot "8.3.8."
-        ("GHSA-h746-cjrr-wfmr", ("8.1.28", "8.2.18", "8.3.6")),  # " 8.1.28": leading space
-        ("GHSA-ch8v-r6jh-4vvr", ("8.2.34", "8.3.35", "8.4.25", "8.5.10")),
+        ("GHSA-0000-0000-0011", ("8.1.29", "8.2.20", "8.3.8")),  # comma separated
+        ("GHSA-0000-0000-0012", ("8.1.29", "8.2.20", "8.3.8")),  # trailing dot "8.3.8."
+        ("GHSA-0000-0000-0013", ("8.1.28", "8.2.18", "8.3.6")),  # " 8.1.28": leading space
+        ("GHSA-0000-0000-0014", ("8.2.34", "8.3.35", "8.4.25", "8.5.10")),
     ],
 )
 def test_patched_versions_are_cleaned(
@@ -226,7 +227,7 @@ def test_patched_versions_are_cleaned(
 def test_the_word_none_in_patched_versions_is_no_fix_not_a_version(
     result: ProductSuccess,
 ) -> None:
-    a = next(x for x in result.advisories if x.advisory_id == "GHSA-mmf9-xm3v-hg2x")
+    a = next(x for x in result.advisories if x.advisory_id == "GHSA-0000-0000-0002")
     assert tuple(sorted(a.fixed_versions)) == ("8.2.36", "8.3.37", "8.4.28", "8.5.13")
     assert a.needs_review is False  # the 8.1 row has no fix; the others do
     assert ">= 8.1.32, <= 8.1.34" in a.affected_versions
@@ -235,19 +236,19 @@ def test_the_word_none_in_patched_versions_is_no_fix_not_a_version(
 def test_advisories_that_need_review_and_why(result: ProductSuccess) -> None:
     flagged = {a.advisory_id: a.review_reasons for a in result.advisories if a.needs_review}
     no_cve = {
-        "GHSA-ch8v-r6jh-4vvr",
-        "GHSA-www2-q4fc-65wf",
-        "GHSA-wg4p-4hqh-c3g9",
-        "GHSA-4w77-75f9-2c8w",
+        "GHSA-0000-0000-0014",
+        "GHSA-0000-0000-0015",
+        "GHSA-0000-0000-0016",
+        "GHSA-0000-0000-0017",
     }
-    assert set(flagged) == no_cve | {"GHSA-hh26-4ppw-5864"}
+    assert set(flagged) == no_cve | {"GHSA-0000-0000-0018"}
     for ghsa in no_cve:
         assert flagged[ghsa] == ("the GHSA has no CVE id yet (it may be assigned later)",)
-    hh26 = next(x for x in result.advisories if x.advisory_id == "GHSA-hh26-4ppw-5864")
+    hh26 = next(x for x in result.advisories if x.advisory_id == "GHSA-0000-0000-0018")
     assert hh26.no_fix_stated is False  # empty string: unreadable, not "None"
-    assert len(flagged["GHSA-hh26-4ppw-5864"]) == 2
-    assert "the fix is not stated" in flagged["GHSA-hh26-4ppw-5864"][0]
-    assert "no patched version could be read" in flagged["GHSA-hh26-4ppw-5864"][1]
+    assert len(flagged["GHSA-0000-0000-0018"]) == 2
+    assert "the fix is not stated" in flagged["GHSA-0000-0000-0018"][0]
+    assert "no patched version could be read" in flagged["GHSA-0000-0000-0018"][1]
 
 
 def test_series_support(result: ProductSuccess) -> None:
@@ -287,23 +288,23 @@ def test_a_changed_severity_changes_the_hash_of_that_advisory_only(
     result: ProductSuccess,
 ) -> None:
     pages = [_load("ghsa_php_src_p1.json")]
-    target = next(g for g in pages[0] if g["ghsa_id"] == "GHSA-qc49-hpvq-g2w6")
+    target = next(g for g in pages[0] if g["ghsa_id"] == "GHSA-0000-0000-0001")
     target["severity"] = "high"
     changed = php_source.parse(_bundle(ghsa_pages=pages))
     before = {a.advisory_id: a.content_hash() for a in result.advisories}
     after = {a.advisory_id: a.content_hash() for a in changed.advisories}
-    assert [k for k in before if before[k] != after[k]] == ["GHSA-qc49-hpvq-g2w6"]
+    assert [k for k in before if before[k] != after[k]] == ["GHSA-0000-0000-0001"]
 
 
 def test_a_cve_added_later_changes_the_hash(result: ProductSuccess) -> None:
     pages = [_load("ghsa_php_src_p1.json")]
-    target = next(g for g in pages[0] if g["ghsa_id"] == "GHSA-www2-q4fc-65wf")
+    target = next(g for g in pages[0] if g["ghsa_id"] == "GHSA-0000-0000-0015")
     assert target["cve_id"] is None
-    target["cve_id"] = "CVE-2026-999999"
+    target["cve_id"] = "CVE-0000-999999"
     changed = php_source.parse(_bundle(ghsa_pages=pages))
-    old = next(a for a in result.advisories if a.advisory_id == "GHSA-www2-q4fc-65wf")
-    new = next(a for a in changed.advisories if a.advisory_id == "GHSA-www2-q4fc-65wf")
-    assert new.cve_ids == ("CVE-2026-999999",)
+    old = next(a for a in result.advisories if a.advisory_id == "GHSA-0000-0000-0015")
+    new = next(a for a in changed.advisories if a.advisory_id == "GHSA-0000-0000-0015")
+    assert new.cve_ids == ("CVE-0000-999999",)
     assert new.needs_review is False
     assert new.content_hash() != old.content_hash()
 
@@ -321,7 +322,7 @@ def _broken_releases(mutate: Callable[[dict[str, Any]], None]) -> RawBundle:
 
 def _broken_ghsa(mutate: Callable[[dict[str, Any]], None]) -> RawBundle:
     page = copy.deepcopy(_load("ghsa_php_src_p1.json"))
-    mutate(next(g for g in page if g["ghsa_id"] == "GHSA-qc49-hpvq-g2w6"))
+    mutate(next(g for g in page if g["ghsa_id"] == "GHSA-0000-0000-0001"))
     return _bundle(ghsa_pages=[page])
 
 
@@ -401,7 +402,7 @@ def test_a_patched_entry_that_is_not_a_version_is_kept_and_flagged() -> None:
         lambda g: g["vulnerabilities"][0].update(patched_versions="8.2.36, upcoming")
     )
     a = next(
-        x for x in php_source.parse(bundle).advisories if x.advisory_id == "GHSA-qc49-hpvq-g2w6"
+        x for x in php_source.parse(bundle).advisories if x.advisory_id == "GHSA-0000-0000-0001"
     )
     assert a.needs_review is True
     assert any("could not be read as a version: 'upcoming'" in r for r in a.review_reasons)
@@ -415,7 +416,7 @@ def test_a_source_that_states_there_is_no_fix_is_not_a_reading_failure() -> None
     a = next(
         x
         for x in php_source.parse(_broken_ghsa(all_none)).advisories
-        if x.advisory_id == "GHSA-qc49-hpvq-g2w6"
+        if x.advisory_id == "GHSA-0000-0000-0001"
     )
     assert a.fixed_versions == ()
     assert a.no_fix_stated is True
@@ -432,7 +433,7 @@ def test_a_fix_that_is_not_stated_is_told_apart_from_none_and_flagged() -> None:
         a = next(
             x
             for x in php_source.parse(_broken_ghsa(one_blank)).advisories
-            if x.advisory_id == "GHSA-qc49-hpvq-g2w6"
+            if x.advisory_id == "GHSA-0000-0000-0001"
         )
         assert a.needs_review is True
         assert any("the fix is not stated" in r and "'< 8.2.36'" in r for r in a.review_reasons)
@@ -443,7 +444,7 @@ def test_a_fix_that_is_not_stated_is_told_apart_from_none_and_flagged() -> None:
 def test_a_patched_version_missing_from_the_release_list_is_flagged() -> None:
     bundle = _broken_ghsa(lambda g: g["vulnerabilities"][0].update(patched_versions="8.2.99"))
     a = next(
-        x for x in php_source.parse(bundle).advisories if x.advisory_id == "GHSA-qc49-hpvq-g2w6"
+        x for x in php_source.parse(bundle).advisories if x.advisory_id == "GHSA-0000-0000-0001"
     )
     assert a.needs_review is True
     assert any("8.2.99 is not in the php.net release list" in r for r in a.review_reasons)
@@ -480,7 +481,7 @@ def test_fetch_collects_every_document_and_parse_accepts_it() -> None:
     assert set(bundle.documents) == {"branches", "releases_8", "ghsa_p1"}
     assert bundle.product is Product.PHP
     assert bundle.fetched_at == NOW
-    assert len(php_source.parse(bundle).releases) == 179
+    assert len(php_source.parse(bundle).releases) == 26
 
 
 def test_fetch_adds_a_cache_buster_to_php_net_but_not_to_github() -> None:

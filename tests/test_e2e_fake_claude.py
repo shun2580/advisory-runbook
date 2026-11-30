@@ -387,7 +387,7 @@ VALIDATE_CASES = [
     pytest.param(
         APACHE,
         mutations({"op": "drop_cve", "index": 0}),
-        ("check 2", "missing from the output: CVE-2026-106023"),
+        ("check 2", "missing from the output: CVE-0000-0018"),
         id="a CVE is missing",
     ),
     pytest.param(
@@ -399,7 +399,7 @@ VALIDATE_CASES = [
     pytest.param(
         APACHE,
         mutations({"op": "duplicate_cve", "index": 0}),
-        ("check 2", "given more than once: CVE-2026-106023"),
+        ("check 2", "given more than once: CVE-0000-0018"),
         id="the same CVE twice",
     ),
     pytest.param(

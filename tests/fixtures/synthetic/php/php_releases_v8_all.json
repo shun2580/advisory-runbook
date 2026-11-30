@@ -1,0 +1,178 @@
+{
+  "8.6.0": {
+    "announcement": true,
+    "tags": [],
+    "date": "19 Nov 2026"
+  },
+  "8.5.13": {
+    "announcement": true,
+    "tags": [
+      "security"
+    ],
+    "date": "19 Nov 2026"
+  },
+  "8.5.10": {
+    "announcement": true,
+    "tags": [
+      ""
+    ],
+    "date": "27 Aug 2026"
+  },
+  "8.5.7": {
+    "announcement": true,
+    "tags": [],
+    "date": "4 Jun 2026"
+  },
+  "8.5.0": {
+    "announcement": true,
+    "tags": [],
+    "date": "20 Nov 2025"
+  },
+  "8.4.28": {
+    "announcement": {
+      "English": "/example/announce-8.4.28.php"
+    },
+    "tags": [
+      "security"
+    ],
+    "date": "19 Nov 2026"
+  },
+  "8.4.25": {
+    "announcement": true,
+    "tags": [
+      ""
+    ],
+    "date": "27 Aug 2026"
+  },
+  "8.4.22": {
+    "announcement": true,
+    "tags": [],
+    "date": "4 Jun 2026"
+  },
+  "8.4.20": {
+    "announcement": true,
+    "tags": [
+      "security"
+    ],
+    "date": "12 Mar 2026"
+  },
+  "8.4.11": {
+    "announcement": true,
+    "tags": [
+      ""
+    ],
+    "date": "3 Jul 2025"
+  },
+  "8.4.1": {
+    "announcement": true,
+    "tags": [
+      "security"
+    ],
+    "date": "5 Dec 2024"
+  },
+  "8.3.37": {
+    "announcement": true,
+    "tags": [
+      "security"
+    ],
+    "date": "19 Nov 2026"
+  },
+  "8.3.35": {
+    "announcement": true,
+    "tags": [
+      "security"
+    ],
+    "date": "27 Aug 2026"
+  },
+  "8.3.30": {
+    "announcement": true,
+    "tags": [
+      "security"
+    ],
+    "date": "15 Jan 2026"
+  },
+  "8.3.8": {
+    "announcement": true,
+    "tags": [
+      "security"
+    ],
+    "date": "6 Jun 2024"
+  },
+  "8.3.6": {
+    "announcement": true,
+    "tags": [
+      "security"
+    ],
+    "date": "11 Apr 2024"
+  },
+  "8.2.36": {
+    "announcement": true,
+    "tags": [
+      "security"
+    ],
+    "date": "19 Nov 2026"
+  },
+  "8.2.34": {
+    "announcement": true,
+    "tags": [
+      "security"
+    ],
+    "date": "27 Aug 2026"
+  },
+  "8.2.30": {
+    "announcement": true,
+    "tags": [
+      "security"
+    ],
+    "date": "15 Jan 2026"
+  },
+  "8.2.20": {
+    "announcement": true,
+    "tags": [
+      "security"
+    ],
+    "date": "6 Jun 2024"
+  },
+  "8.2.18": {
+    "announcement": true,
+    "tags": [
+      "security"
+    ],
+    "date": "11 Apr 2024"
+  },
+  "8.2.9": {
+    "announcement": true,
+    "tags": [
+      "security"
+    ],
+    "date": "3 Aug 2023"
+  },
+  "8.1.29": {
+    "announcement": true,
+    "tags": [
+      "security"
+    ],
+    "date": "6 Jun 2024"
+  },
+  "8.1.28": {
+    "announcement": true,
+    "tags": [
+      "security"
+    ],
+    "date": "11 Apr 2024"
+  },
+  "8.1.22": {
+    "announcement": true,
+    "tags": [
+      "security"
+    ],
+    "date": "6 Jul 2023"
+  },
+  "8.0.10": {
+    "announcement": true,
+    "tags": [
+      "security"
+    ],
+    "date": "26 Aug 2021"
+  }
+}

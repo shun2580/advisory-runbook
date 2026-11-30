@@ -1,0 +1,782 @@
+[
+  {
+    "ghsa_id": "GHSA-0000-0000-0001",
+    "cve_id": "CVE-0000-0101",
+    "url": "https://example.invalid/synthetic/security-advisories/GHSA-0000-0000-0001",
+    "html_url": "https://example.invalid/synthetic/security/advisories/GHSA-0000-0000-0001",
+    "summary": "Synthetic request smuggling in the example server API",
+    "description": "### Summary\r\nSynthetic advisory 1: the example extension mishandles a crafted input.\r\n\r\n### Details\r\nThis text is made up for the tests.\r\n",
+    "severity": "critical",
+    "state": "published",
+    "published_at": "2026-01-01T00:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": "< 8.2.36",
+        "patched_versions": "8.2.36",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.3.0, < 8.3.37",
+        "patched_versions": "8.3.37",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.4.0, < 8.4.28",
+        "patched_versions": "8.4.28",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.5.0, < 8.5.13",
+        "patched_versions": "8.5.13",
+        "vulnerable_functions": []
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-0000-0000-0002",
+    "cve_id": "CVE-0000-0102",
+    "url": "https://example.invalid/synthetic/security-advisories/GHSA-0000-0000-0002",
+    "html_url": "https://example.invalid/synthetic/security/advisories/GHSA-0000-0000-0002",
+    "summary": "Synthetic remote code execution",
+    "description": "### Summary\r\nSynthetic advisory 2: the example extension mishandles a crafted input.\r\n\r\n### Details\r\nThis text is made up for the tests.\r\n",
+    "severity": "high",
+    "state": "published",
+    "published_at": "2026-01-01T00:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": "< 8.2.36",
+        "patched_versions": "8.2.36",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.3.0, < 8.3.37",
+        "patched_versions": "8.3.37",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.4.0, < 8.4.28",
+        "patched_versions": "8.4.28",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.5.0, < 8.5.13",
+        "patched_versions": "8.5.13",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.1.32, <= 8.1.34",
+        "patched_versions": "None",
+        "vulnerable_functions": []
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-0000-0000-0003",
+    "cve_id": "CVE-0000-0103",
+    "url": "https://example.invalid/synthetic/security-advisories/GHSA-0000-0000-0003",
+    "html_url": "https://example.invalid/synthetic/security/advisories/GHSA-0000-0000-0003",
+    "summary": "Synthetic issue 3",
+    "description": "### Summary\r\nSynthetic advisory 3: the example extension mishandles a crafted input.\r\n\r\n### Details\r\nThis text is made up for the tests.\r\n",
+    "severity": "medium",
+    "state": "published",
+    "published_at": "2026-01-01T00:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": "< 8.2.36",
+        "patched_versions": "8.2.36",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.3.0, < 8.3.37",
+        "patched_versions": "8.3.37",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.4.0, < 8.4.28",
+        "patched_versions": "8.4.28",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.5.0, < 8.5.13",
+        "patched_versions": "8.5.13",
+        "vulnerable_functions": []
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-0000-0000-0004",
+    "cve_id": "CVE-0000-0104",
+    "url": "https://example.invalid/synthetic/security-advisories/GHSA-0000-0000-0004",
+    "html_url": "https://example.invalid/synthetic/security/advisories/GHSA-0000-0000-0004",
+    "summary": "Synthetic issue 4",
+    "description": "### Summary\r\nSynthetic advisory 4: the example extension mishandles a crafted input.\r\n\r\n### Details\r\nThis text is made up for the tests.\r\n",
+    "severity": "low",
+    "state": "published",
+    "published_at": "2026-01-01T00:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": "< 8.2.36",
+        "patched_versions": "8.2.36",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.3.0, < 8.3.37",
+        "patched_versions": "8.3.37",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.4.0, < 8.4.28",
+        "patched_versions": "8.4.28",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.5.0, < 8.5.13",
+        "patched_versions": "8.5.13",
+        "vulnerable_functions": []
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-0000-0000-0005",
+    "cve_id": "CVE-0000-0105",
+    "url": "https://example.invalid/synthetic/security-advisories/GHSA-0000-0000-0005",
+    "html_url": "https://example.invalid/synthetic/security/advisories/GHSA-0000-0000-0005",
+    "summary": "Synthetic issue 5",
+    "description": "### Summary\r\nSynthetic advisory 5: the example extension mishandles a crafted input.\r\n\r\n### Details\r\nThis text is made up for the tests.\r\n",
+    "severity": "high",
+    "state": "published",
+    "published_at": "2026-01-01T00:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": "< 8.2.36",
+        "patched_versions": "8.2.36",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.3.0, < 8.3.37",
+        "patched_versions": "8.3.37",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.4.0, < 8.4.28",
+        "patched_versions": "8.4.28",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.5.0, < 8.5.13",
+        "patched_versions": "8.5.13",
+        "vulnerable_functions": []
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-0000-0000-0006",
+    "cve_id": "CVE-0000-0106",
+    "url": "https://example.invalid/synthetic/security-advisories/GHSA-0000-0000-0006",
+    "html_url": "https://example.invalid/synthetic/security/advisories/GHSA-0000-0000-0006",
+    "summary": "Synthetic issue 6",
+    "description": "### Summary\r\nSynthetic advisory 6: the example extension mishandles a crafted input.\r\n\r\n### Details\r\nThis text is made up for the tests.\r\n",
+    "severity": "medium",
+    "state": "published",
+    "published_at": "2026-01-01T00:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": "< 8.2.36",
+        "patched_versions": "8.2.36",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.3.0, < 8.3.37",
+        "patched_versions": "8.3.37",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.4.0, < 8.4.28",
+        "patched_versions": "8.4.28",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.5.0, < 8.5.13",
+        "patched_versions": "8.5.13",
+        "vulnerable_functions": []
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-0000-0000-0007",
+    "cve_id": "CVE-0000-0107",
+    "url": "https://example.invalid/synthetic/security-advisories/GHSA-0000-0000-0007",
+    "html_url": "https://example.invalid/synthetic/security/advisories/GHSA-0000-0000-0007",
+    "summary": "Synthetic issue 7",
+    "description": "### Summary\r\nSynthetic advisory 7: the example extension mishandles a crafted input.\r\n\r\n### Details\r\nThis text is made up for the tests.\r\n",
+    "severity": "critical",
+    "state": "published",
+    "published_at": "2026-01-01T00:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": "< 8.2.36",
+        "patched_versions": "8.2.36",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.3.0, < 8.3.37",
+        "patched_versions": "8.3.37",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.4.0, < 8.4.28",
+        "patched_versions": "8.4.28",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.5.0, < 8.5.13",
+        "patched_versions": "8.5.13",
+        "vulnerable_functions": []
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-0000-0000-0008",
+    "cve_id": "CVE-0000-0108",
+    "url": "https://example.invalid/synthetic/security-advisories/GHSA-0000-0000-0008",
+    "html_url": "https://example.invalid/synthetic/security/advisories/GHSA-0000-0000-0008",
+    "summary": "Synthetic issue 8",
+    "description": "### Summary\r\nSynthetic advisory 8: the example extension mishandles a crafted input.\r\n\r\n### Details\r\nThis text is made up for the tests.\r\n",
+    "severity": "medium",
+    "state": "published",
+    "published_at": "2026-01-01T00:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.3.0, < 8.3.37",
+        "patched_versions": "8.3.37",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.4.0, < 8.4.28",
+        "patched_versions": "8.4.28",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.5.0, < 8.5.13",
+        "patched_versions": "8.5.13",
+        "vulnerable_functions": []
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-0000-0000-0009",
+    "cve_id": "CVE-0000-0109",
+    "url": "https://example.invalid/synthetic/security-advisories/GHSA-0000-0000-0009",
+    "html_url": "https://example.invalid/synthetic/security/advisories/GHSA-0000-0000-0009",
+    "summary": "Synthetic issue 9",
+    "description": "### Summary\r\nSynthetic advisory 9: the example extension mishandles a crafted input.\r\n\r\n### Details\r\nThis text is made up for the tests.\r\n",
+    "severity": "low",
+    "state": "published",
+    "published_at": "2026-01-01T00:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.4.0, < 8.4.28",
+        "patched_versions": "8.4.28",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.5.0, < 8.5.13",
+        "patched_versions": "8.5.13",
+        "vulnerable_functions": []
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-0000-0000-0010",
+    "cve_id": "CVE-0000-0110",
+    "url": "https://example.invalid/synthetic/security-advisories/GHSA-0000-0000-0010",
+    "html_url": "https://example.invalid/synthetic/security/advisories/GHSA-0000-0000-0010",
+    "summary": "Synthetic issue 10",
+    "description": "### Summary\r\nSynthetic advisory 10: the example extension mishandles a crafted input.\r\n\r\n### Details\r\nThis text is made up for the tests.\r\n",
+    "severity": "high",
+    "state": "published",
+    "published_at": "2026-01-01T00:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.5.0, < 8.5.13",
+        "patched_versions": "8.5.13",
+        "vulnerable_functions": []
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-0000-0000-0011",
+    "cve_id": "CVE-0000-0111",
+    "url": "https://example.invalid/synthetic/security-advisories/GHSA-0000-0000-0011",
+    "html_url": "https://example.invalid/synthetic/security/advisories/GHSA-0000-0000-0011",
+    "summary": "Synthetic comma separated fixes",
+    "description": "### Summary\r\nSynthetic advisory 11: the example extension mishandles a crafted input.\r\n\r\n### Details\r\nThis text is made up for the tests.\r\n",
+    "severity": "medium",
+    "state": "published",
+    "published_at": "2026-01-01T00:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.1.0, < 8.3.8",
+        "patched_versions": "8.1.29, 8.2.20, 8.3.8",
+        "vulnerable_functions": []
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-0000-0000-0012",
+    "cve_id": "CVE-0000-0112",
+    "url": "https://example.invalid/synthetic/security-advisories/GHSA-0000-0000-0012",
+    "html_url": "https://example.invalid/synthetic/security/advisories/GHSA-0000-0000-0012",
+    "summary": "Synthetic trailing dot",
+    "description": "### Summary\r\nSynthetic advisory 12: the example extension mishandles a crafted input.\r\n\r\n### Details\r\nThis text is made up for the tests.\r\n",
+    "severity": "medium",
+    "state": "published",
+    "published_at": "2026-01-01T00:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": "< 8.1.29",
+        "patched_versions": "8.1.29",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.2.0, < 8.2.20",
+        "patched_versions": "8.2.20",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.3.0, < 8.3.8",
+        "patched_versions": "8.3.8.",
+        "vulnerable_functions": []
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-0000-0000-0013",
+    "cve_id": "CVE-0000-0113",
+    "url": "https://example.invalid/synthetic/security-advisories/GHSA-0000-0000-0013",
+    "html_url": "https://example.invalid/synthetic/security/advisories/GHSA-0000-0000-0013",
+    "summary": "Synthetic leading space",
+    "description": "### Summary\r\nSynthetic advisory 13: the example extension mishandles a crafted input.\r\n\r\n### Details\r\nThis text is made up for the tests.\r\n",
+    "severity": "low",
+    "state": "published",
+    "published_at": "2026-01-01T00:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": "< 8.1.28",
+        "patched_versions": " 8.1.28",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.2.0, < 8.2.18",
+        "patched_versions": "8.2.18",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.3.0, < 8.3.6",
+        "patched_versions": "8.3.6",
+        "vulnerable_functions": []
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-0000-0000-0014",
+    "cve_id": null,
+    "url": "https://example.invalid/synthetic/security-advisories/GHSA-0000-0000-0014",
+    "html_url": "https://example.invalid/synthetic/security/advisories/GHSA-0000-0000-0014",
+    "summary": "Synthetic issue without a CVE yet",
+    "description": "### Summary\r\nSynthetic advisory 14: the example extension mishandles a crafted input.\r\n\r\n### Details\r\nThis text is made up for the tests.\r\n",
+    "severity": "high",
+    "state": "published",
+    "published_at": "2026-01-01T00:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": "< 8.2.34",
+        "patched_versions": "8.2.34",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.3.0, < 8.3.35",
+        "patched_versions": "8.3.35",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.4.0, < 8.4.25",
+        "patched_versions": "8.4.25",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.5.0, < 8.5.10",
+        "patched_versions": "8.5.10",
+        "vulnerable_functions": []
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-0000-0000-0015",
+    "cve_id": null,
+    "url": "https://example.invalid/synthetic/security-advisories/GHSA-0000-0000-0015",
+    "html_url": "https://example.invalid/synthetic/security/advisories/GHSA-0000-0000-0015",
+    "summary": "Synthetic issue 15 without a CVE yet",
+    "description": "### Summary\r\nSynthetic advisory 15: the example extension mishandles a crafted input.\r\n\r\n### Details\r\nThis text is made up for the tests.\r\n",
+    "severity": "low",
+    "state": "published",
+    "published_at": "2026-01-01T00:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": "< 8.2.30",
+        "patched_versions": "8.2.30",
+        "vulnerable_functions": []
+      },
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.3.0, < 8.3.30",
+        "patched_versions": "8.3.30",
+        "vulnerable_functions": []
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-0000-0000-0016",
+    "cve_id": null,
+    "url": "https://example.invalid/synthetic/security-advisories/GHSA-0000-0000-0016",
+    "html_url": "https://example.invalid/synthetic/security/advisories/GHSA-0000-0000-0016",
+    "summary": "Synthetic issue 16 without a CVE yet",
+    "description": "### Summary\r\nSynthetic advisory 16: the example extension mishandles a crafted input.\r\n\r\n### Details\r\nThis text is made up for the tests.\r\n",
+    "severity": "medium",
+    "state": "published",
+    "published_at": "2026-01-01T00:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.4.0, < 8.4.20",
+        "patched_versions": "8.4.20",
+        "vulnerable_functions": []
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-0000-0000-0017",
+    "cve_id": null,
+    "url": "https://example.invalid/synthetic/security-advisories/GHSA-0000-0000-0017",
+    "html_url": "https://example.invalid/synthetic/security/advisories/GHSA-0000-0000-0017",
+    "summary": "Synthetic issue 17 without a CVE yet",
+    "description": "### Summary\r\nSynthetic advisory 17: the example extension mishandles a crafted input.\r\n\r\n### Details\r\nThis text is made up for the tests.\r\n",
+    "severity": "low",
+    "state": "published",
+    "published_at": "2026-01-01T00:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.3.0, < 8.3.30",
+        "patched_versions": "8.3.30",
+        "vulnerable_functions": []
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-0000-0000-0018",
+    "cve_id": "CVE-0000-0118",
+    "url": "https://example.invalid/synthetic/security-advisories/GHSA-0000-0000-0018",
+    "html_url": "https://example.invalid/synthetic/security/advisories/GHSA-0000-0000-0018",
+    "summary": "Synthetic issue whose fix is not stated",
+    "description": "### Summary\r\nSynthetic advisory 18: the example extension mishandles a crafted input.\r\n\r\n### Details\r\nThis text is made up for the tests.\r\n",
+    "severity": "medium",
+    "state": "published",
+    "published_at": "2026-01-01T00:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.2.0, < 8.2.99",
+        "patched_versions": "",
+        "vulnerable_functions": []
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-0000-0000-0019",
+    "cve_id": "CVE-0000-0119",
+    "url": "https://example.invalid/synthetic/security-advisories/GHSA-0000-0000-0019",
+    "html_url": "https://example.invalid/synthetic/security/advisories/GHSA-0000-0000-0019",
+    "summary": "Synthetic issue with a workaround in the text",
+    "description": "### Summary\r\nSynthetic advisory 19: the example extension mishandles a crafted input.\r\n\r\n### Details\r\nThis text is made up for the tests.\r\n\r\n### Mitigation\r\nSet `example.setting=0` in the configuration to avoid the issue.\r\n",
+    "severity": "medium",
+    "state": "published",
+    "published_at": "2026-01-01T00:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.4.0, < 8.4.20",
+        "patched_versions": "8.4.20",
+        "vulnerable_functions": []
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-0000-0000-0020",
+    "cve_id": "CVE-0000-0120",
+    "url": "https://example.invalid/synthetic/security-advisories/GHSA-0000-0000-0020",
+    "html_url": "https://example.invalid/synthetic/security/advisories/GHSA-0000-0000-0020",
+    "summary": "[Synthetic extension] Summary with a trailing space ",
+    "description": "### Summary\r\nSynthetic advisory 20: the example extension mishandles a crafted input.\r\n\r\n### Details\r\nThis text is made up for the tests.\r\n",
+    "severity": "low",
+    "state": "published",
+    "published_at": "2026-01-01T00:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": ">= 8.3.0, < 8.3.30",
+        "patched_versions": "8.3.30",
+        "vulnerable_functions": []
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-0000-0000-0021",
+    "cve_id": "CVE-0000-0121",
+    "url": "https://example.invalid/synthetic/security-advisories/GHSA-0000-0000-0021",
+    "html_url": "https://example.invalid/synthetic/security/advisories/GHSA-0000-0000-0021",
+    "summary": "[Synthetic SAPI] Logs may be altered",
+    "description": "### Summary\r\nSynthetic advisory 21: the example extension mishandles a crafted input.\r\n\r\n### Details\r\nThis text is made up for the tests.\r\n",
+    "severity": "low",
+    "state": "published",
+    "published_at": "2026-01-01T00:00:00Z",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": {
+          "ecosystem": "php",
+          "name": "synthetic-extension"
+        },
+        "vulnerable_version_range": "< 8.2.30",
+        "patched_versions": "8.2.30",
+        "vulnerable_functions": []
+      }
+    ]
+  }
+]
