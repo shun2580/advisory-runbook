@@ -4641,6 +4641,30 @@
           "updated_at": "2026-12-01T16:15:10.726381Z",
           "workaround_sha256": null
         },
+        "CVE-2026-106165": {
+          "affected_versions": [
+            ">= 2.4.23, <= 2.4.71"
+          ],
+          "content_hash": "017da2de9001fcaa05e8e50f514cd64cb207f65962667bfc280804dcbaa1f2ae",
+          "cve_ids": [
+            "CVE-2026-106165"
+          ],
+          "evidence_text_sha256": "27d6d2a9cccb0e7fdba9205d42bcb23895af42cf85a57370f4478ede73fe5535",
+          "evidence_urls": [
+            "https://httpd.apache.org/security/vulnerabilities_24.html",
+            "https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2026-106165.json"
+          ],
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "fixed_versions": [
+            "2.4.72"
+          ],
+          "no_fix_stated": false,
+          "review_reasons": [],
+          "severity": "moderate",
+          "title": "mod_ssl HTTP/2 per-location authentication bypass",
+          "updated_at": "2026-12-09T18:32:53.483713Z",
+          "workaround_sha256": null
+        },
         "CVE-2026-109163": {
           "affected_versions": [
             ">= 2.4.69, <= 2.4.70"
@@ -4687,6 +4711,294 @@
           "severity": "critical",
           "title": "mod_http2: heap corruption and RCE in assign_headers",
           "updated_at": "2026-12-01T16:15:10.726381Z",
+          "workaround_sha256": null
+        },
+        "CVE-2026-121991": {
+          "affected_versions": [
+            ">= 2.4.26, <= 2.4.71"
+          ],
+          "content_hash": "fd144788bb21b3734c0bb3bb98ca144c562f5cf34a0a20ef0b342e3a44cebb14",
+          "cve_ids": [
+            "CVE-2026-121991"
+          ],
+          "evidence_text_sha256": "44aee532577a364209c23fcb7bdee8a1c0913e683cca715b6344ecd2610f14a2",
+          "evidence_urls": [
+            "https://httpd.apache.org/security/vulnerabilities_24.html",
+            "https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2026-121991.json"
+          ],
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "fixed_versions": [
+            "2.4.72"
+          ],
+          "no_fix_stated": false,
+          "review_reasons": [],
+          "severity": "important",
+          "title": "mod_ssl: use after free affecting ssl_callback_SSLVerify with per-directory SSLVerifyClient",
+          "updated_at": "2026-12-09T18:32:53.483713Z",
+          "workaround_sha256": null
+        },
+        "CVE-2026-128881": {
+          "affected_versions": [
+            ">= 2.4.0, <= 2.4.71"
+          ],
+          "content_hash": "a0f79d43aa4fa709de5d711a6e8c6f6097985ac138e1240a8156d3565c48677c",
+          "cve_ids": [
+            "CVE-2026-128881"
+          ],
+          "evidence_text_sha256": "af4545c57a6ca453aa39d14ed12f67c07b34597a45245599ce680e8ed789aa9d",
+          "evidence_urls": [
+            "https://httpd.apache.org/security/vulnerabilities_24.html",
+            "https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2026-128881.json"
+          ],
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "fixed_versions": [
+            "2.4.72"
+          ],
+          "no_fix_stated": false,
+          "review_reasons": [],
+          "severity": "moderate",
+          "title": "mod_authn_socache race conditions",
+          "updated_at": "2026-12-09T18:32:53.483713Z",
+          "workaround_sha256": null
+        },
+        "CVE-2026-130807": {
+          "affected_versions": [
+            ">= 2.4.17, <= 2.4.71"
+          ],
+          "content_hash": "256e22af609c0070c48fff60273a17507c273f50867b56b0ebcb75628c5f319d",
+          "cve_ids": [
+            "CVE-2026-130807"
+          ],
+          "evidence_text_sha256": "8dac35f6cd6b9efb0337d6e3bec28337a5eed9443e2c2cb712249b7e7c116dc2",
+          "evidence_urls": [
+            "https://httpd.apache.org/security/vulnerabilities_24.html",
+            "https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2026-130807.json"
+          ],
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "fixed_versions": [
+            "2.4.72"
+          ],
+          "no_fix_stated": false,
+          "review_reasons": [],
+          "severity": "important",
+          "title": "mod_ssl UAF in connection shutdown with HTTP/2",
+          "updated_at": "2026-12-09T18:32:53.483713Z",
+          "workaround_sha256": null
+        },
+        "CVE-2026-130902": {
+          "affected_versions": [
+            ">= 2.4.0, <= 2.4.71"
+          ],
+          "content_hash": "cfbafff722a79737670aa7ef3699e2afeff47dfd8071495db934594290281afc",
+          "cve_ids": [
+            "CVE-2026-130902"
+          ],
+          "evidence_text_sha256": "feb96aea7f11eb4bf7552a42b66d66931b7a6ac932c348427ba2818bc15f039b",
+          "evidence_urls": [
+            "https://httpd.apache.org/security/vulnerabilities_24.html",
+            "https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2026-130902.json"
+          ],
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "fixed_versions": [
+            "2.4.72"
+          ],
+          "no_fix_stated": false,
+          "review_reasons": [],
+          "severity": "low",
+          "title": "htcacheclean escalation of privileges",
+          "updated_at": "2026-12-09T18:32:53.483713Z",
+          "workaround_sha256": null
+        },
+        "CVE-2026-135118": {
+          "affected_versions": [
+            ">= 2.4.0, <= 2.4.71"
+          ],
+          "content_hash": "fa91bd13d1df3dc5736d35b981c1c40dea887377feaa066886311ad7695c06ad",
+          "cve_ids": [
+            "CVE-2026-135118"
+          ],
+          "evidence_text_sha256": "e0f08fe66b1a255841bf90a777feb984421e06fdf9c7f37655ae523051d2bb06",
+          "evidence_urls": [
+            "https://httpd.apache.org/security/vulnerabilities_24.html",
+            "https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2026-135118.json"
+          ],
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "fixed_versions": [
+            "2.4.72"
+          ],
+          "no_fix_stated": false,
+          "review_reasons": [],
+          "severity": "low",
+          "title": "mod_authnz_ldap incorrect authorization with \"AuthLDAPCompareDNOnServer  ON\" and \"Require ldap-dn\"",
+          "updated_at": "2026-12-09T18:32:53.483713Z",
+          "workaround_sha256": null
+        },
+        "CVE-2026-136280": {
+          "affected_versions": [
+            ">= 2.4.28, <= 2.4.71"
+          ],
+          "content_hash": "aba1becf4924d5f25f9ed54dcbedb238dd706f309097b710e828133c0358ea8c",
+          "cve_ids": [
+            "CVE-2026-136280"
+          ],
+          "evidence_text_sha256": "bd6a421069cabb052075cd985001731a7c9d20c0f2ae5566070b4aef1e8b7b52",
+          "evidence_urls": [
+            "https://httpd.apache.org/security/vulnerabilities_24.html",
+            "https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2026-136280.json"
+          ],
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "fixed_versions": [
+            "2.4.72"
+          ],
+          "no_fix_stated": false,
+          "review_reasons": [],
+          "severity": "moderate",
+          "title": "event MPM defer_linger_chain UAF",
+          "updated_at": "2026-12-09T18:32:53.483713Z",
+          "workaround_sha256": null
+        },
+        "CVE-2026-137827": {
+          "affected_versions": [
+            ">= 2.4.17, <= 2.4.71"
+          ],
+          "content_hash": "bd037f794bb15fbd91f8d4caa8166603adb001bbebe2b1a692be49f519239ecf",
+          "cve_ids": [
+            "CVE-2026-137827"
+          ],
+          "evidence_text_sha256": "880bcbef7ccdb18cd2e21c2aadd713dca89daaac83670a2843949a2e017f2992",
+          "evidence_urls": [
+            "https://httpd.apache.org/security/vulnerabilities_24.html",
+            "https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2026-137827.json"
+          ],
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "fixed_versions": [
+            "2.4.72"
+          ],
+          "no_fix_stated": false,
+          "review_reasons": [],
+          "severity": "critical",
+          "title": "mod_http2 RCE via host name lookups",
+          "updated_at": "2026-12-09T18:32:53.483713Z",
+          "workaround_sha256": null
+        },
+        "CVE-2026-137884": {
+          "affected_versions": [
+            ">= 2.4.55, <= 2.4.71"
+          ],
+          "content_hash": "8608b36d335e5d86beda744116b2186d8ee737bdebc6f622273f6526fdc6aec0",
+          "cve_ids": [
+            "CVE-2026-137884"
+          ],
+          "evidence_text_sha256": "3faff613a0540e47f145b15ac0db577382d2192bd06b4046e576ae55734685e3",
+          "evidence_urls": [
+            "https://httpd.apache.org/security/vulnerabilities_24.html",
+            "https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2026-137884.json"
+          ],
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "fixed_versions": [
+            "2.4.72"
+          ],
+          "no_fix_stated": false,
+          "review_reasons": [],
+          "severity": "moderate",
+          "title": "mod_http2 mmap() use-after-free",
+          "updated_at": "2026-12-09T18:32:53.483713Z",
+          "workaround_sha256": null
+        },
+        "CVE-2026-138782": {
+          "affected_versions": [
+            ">= 2.4.47, <= 2.4.71"
+          ],
+          "content_hash": "081074a671175782bcf9d0f383345b3b3debf82810aa3a99dfa9d0e3a2d67f97",
+          "cve_ids": [
+            "CVE-2026-138782"
+          ],
+          "evidence_text_sha256": "379eac14f415850277b13117e884de96e4ae09e4a823f617ca777821d0553ee7",
+          "evidence_urls": [
+            "https://httpd.apache.org/security/vulnerabilities_24.html",
+            "https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2026-138782.json"
+          ],
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "fixed_versions": [
+            "2.4.72"
+          ],
+          "no_fix_stated": false,
+          "review_reasons": [],
+          "severity": "important",
+          "title": "mod_http2 method pseudo-header NULL pointer dereference",
+          "updated_at": "2026-12-09T18:32:53.483713Z",
+          "workaround_sha256": null
+        },
+        "CVE-2026-138785": {
+          "affected_versions": [
+            ">= 2.4.55, <= 2.4.71"
+          ],
+          "content_hash": "ae0eac817d48fc8a58e2bd89c6753505676a9431ca80de600f5cb29c3aa87b98",
+          "cve_ids": [
+            "CVE-2026-138785"
+          ],
+          "evidence_text_sha256": "a8617a8ea96d21ed63094a014ebb722681e941356350195b0f45ee2d506ec6a5",
+          "evidence_urls": [
+            "https://httpd.apache.org/security/vulnerabilities_24.html",
+            "https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2026-138785.json"
+          ],
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "fixed_versions": [
+            "2.4.72"
+          ],
+          "no_fix_stated": false,
+          "review_reasons": [],
+          "severity": "low",
+          "title": "mod_http2 race condition in allocator",
+          "updated_at": "2026-12-09T18:32:53.483713Z",
+          "workaround_sha256": null
+        },
+        "CVE-2026-140065": {
+          "affected_versions": [
+            ">= 2.4.20, <= 2.4.71"
+          ],
+          "content_hash": "57ceb373e183fc4e5befdd96deb5a32798a4b5d6162e0abe9592b9a7ac61be26",
+          "cve_ids": [
+            "CVE-2026-140065"
+          ],
+          "evidence_text_sha256": "45d9b6d2cfdecab8ddb062e8237e9d6297fe871cc4d0de27287243712a2750e9",
+          "evidence_urls": [
+            "https://httpd.apache.org/security/vulnerabilities_24.html",
+            "https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2026-140065.json"
+          ],
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "fixed_versions": [
+            "2.4.72"
+          ],
+          "no_fix_stated": false,
+          "review_reasons": [],
+          "severity": "low",
+          "title": "mod_ssl per-directory SSLVerifyDepth bypass",
+          "updated_at": "2026-12-09T18:32:53.483713Z",
+          "workaround_sha256": null
+        },
+        "CVE-2026-141404": {
+          "affected_versions": [
+            ">= 2.4.55, <= 2.4.71"
+          ],
+          "content_hash": "ef593d496f20a4e314e4505cc1b58d7c769477197054ba4b7962c1e100b8ba9e",
+          "cve_ids": [
+            "CVE-2026-141404"
+          ],
+          "evidence_text_sha256": "7429db734f759dd260d1a993a30a4ae7140354283890e74f3442776535198d46",
+          "evidence_urls": [
+            "https://httpd.apache.org/security/vulnerabilities_24.html",
+            "https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2026-141404.json"
+          ],
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "fixed_versions": [
+            "2.4.72"
+          ],
+          "no_fix_stated": false,
+          "review_reasons": [],
+          "severity": "important",
+          "title": "mod_http2 assertion in stream setup",
+          "updated_at": "2026-12-09T18:32:53.483713Z",
           "workaround_sha256": null
         },
         "CVE-2026-23918": {
@@ -5505,6 +5817,30 @@
           "updated_at": "2026-12-01T16:15:10.726381Z",
           "workaround_sha256": null
         },
+        "CVE-2026-58577": {
+          "affected_versions": [
+            ">= 2.4.58, <= 2.4.71"
+          ],
+          "content_hash": "cec32ea056d456e53600cfb966d066817a7ac502248f5391ba919e711d96c7cd",
+          "cve_ids": [
+            "CVE-2026-58577"
+          ],
+          "evidence_text_sha256": "af6e9150689f63b3c4e5f6f231595ff90fb2b599c322a29e9e58f783f48b478d",
+          "evidence_urls": [
+            "https://httpd.apache.org/security/vulnerabilities_24.html",
+            "https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2026-58577.json"
+          ],
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "fixed_versions": [
+            "2.4.72"
+          ],
+          "no_fix_stated": false,
+          "review_reasons": [],
+          "severity": "low",
+          "title": "mod_http2 Use-After-Free in nghttp2 user_data",
+          "updated_at": "2026-12-09T18:32:53.483713Z",
+          "workaround_sha256": null
+        },
         "CVE-2026-59685": {
           "affected_versions": [
             ">= 2.4.0, <= 2.4.68"
@@ -5920,12 +6256,16 @@
           "first_seen_at": "2026-12-01T16:15:10.726381Z",
           "released_on": "2026-11-11"
         },
+        "2.4.72": {
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "released_on": "2026-12-09"
+        },
         "2.4.9": {
           "first_seen_at": "2026-12-01T16:15:10.726381Z",
           "released_on": "2014-03-17"
         }
       },
-      "updated_at": "2026-12-01T16:15:10.726381Z"
+      "updated_at": "2026-12-09T18:32:53.483713Z"
     },
     "nginx": {
       "advisories": {
@@ -7317,6 +7657,162 @@
           "updated_at": "2026-12-01T16:15:10.726381Z",
           "workaround_sha256": null
         },
+        "CVE-2026-137663": {
+          "affected_versions": [
+            "0.8.21-1.31.10"
+          ],
+          "content_hash": "cd02c2dcd7ad517f73c19aa963694594df126fa59bbe8e04c597a0fe23bd6f7f",
+          "cve_ids": [
+            "CVE-2026-137663"
+          ],
+          "evidence_text_sha256": "c9a0a4e195e8940ff0154eda8216ae2925ccf688eb7f4b1d64b098a02d81cb47",
+          "evidence_urls": [
+            "https://my.f5.com/manage/s/article/K000163952",
+            "https://nginx.org/en/security_advisories.html",
+            "https://raw.githubusercontent.com/nginx/nginx/master/docs/xml/nginx/changes.xml"
+          ],
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "fixed_versions": [
+            "1.30.9",
+            "1.31.11"
+          ],
+          "no_fix_stated": false,
+          "review_reasons": [],
+          "severity": null,
+          "title": "Use-after-free when discarding request body",
+          "updated_at": "2026-12-09T18:32:53.483713Z",
+          "workaround_sha256": null
+        },
+        "CVE-2026-141128": {
+          "affected_versions": [
+            "1.13.0-1.31.10"
+          ],
+          "content_hash": "00e6703aa4e341e35ebcf927103193ce46ca6bb2788d0f22f1bc19cc718375a9",
+          "cve_ids": [
+            "CVE-2026-141128"
+          ],
+          "evidence_text_sha256": "f5bfa6de48ab17334cd92220b5fa36412f86c4895fad1c769e426d563f25a937",
+          "evidence_urls": [
+            "https://my.f5.com/manage/s/article/K000163953",
+            "https://nginx.org/en/security_advisories.html",
+            "https://raw.githubusercontent.com/nginx/nginx/master/docs/xml/nginx/changes.xml"
+          ],
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "fixed_versions": [
+            "1.30.9",
+            "1.31.11"
+          ],
+          "no_fix_stated": false,
+          "review_reasons": [],
+          "severity": null,
+          "title": "Segmentation fault in TLS 1.3 keepalive connections",
+          "updated_at": "2026-12-09T18:32:53.483713Z",
+          "workaround_sha256": null
+        },
+        "CVE-2026-141132": {
+          "affected_versions": [
+            "1.23.0-1.31.10"
+          ],
+          "content_hash": "d1b7a91b2e2aa335265ac071a1f2f693aa4fd7ee1e904134c3e58b849d770188",
+          "cve_ids": [
+            "CVE-2026-141132"
+          ],
+          "evidence_text_sha256": "90b1b2f4468a03b1365999d11bd1786d6a61d0b1d395fb88ab2aceac4c4acad2",
+          "evidence_urls": [
+            "https://my.f5.com/manage/s/article/K000163955",
+            "https://nginx.org/en/security_advisories.html",
+            "https://raw.githubusercontent.com/nginx/nginx/master/docs/xml/nginx/changes.xml"
+          ],
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "fixed_versions": [
+            "1.30.9",
+            "1.31.11"
+          ],
+          "no_fix_stated": false,
+          "review_reasons": [],
+          "severity": null,
+          "title": "Buffer overflow when using underscores_in_headers",
+          "updated_at": "2026-12-09T18:32:53.483713Z",
+          "workaround_sha256": null
+        },
+        "CVE-2026-141133": {
+          "affected_versions": [
+            "0.7.44-1.31.10"
+          ],
+          "content_hash": "3bbe58ba830d7f0832b8484703c0e51cc72429a6b3270b4c07bca8ae85380fdf",
+          "cve_ids": [
+            "CVE-2026-141133"
+          ],
+          "evidence_text_sha256": "19092236d05e3dc6d45c123e97e775e59c3e4dc3fd3245cfb7b0733322f407e1",
+          "evidence_urls": [
+            "https://my.f5.com/manage/s/article/K000163956",
+            "https://nginx.org/en/security_advisories.html",
+            "https://raw.githubusercontent.com/nginx/nginx/master/docs/xml/nginx/changes.xml"
+          ],
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "fixed_versions": [
+            "1.30.9",
+            "1.31.11"
+          ],
+          "no_fix_stated": false,
+          "review_reasons": [],
+          "severity": null,
+          "title": "Memory disclosure via $document_root",
+          "updated_at": "2026-12-09T18:32:53.483713Z",
+          "workaround_sha256": null
+        },
+        "CVE-2026-141135": {
+          "affected_versions": [
+            "1.25.0-1.31.10"
+          ],
+          "content_hash": "4abf0a876ba600622d9bbef52cbf1b4f14d506d4d6c9b628022214f76387ef7d",
+          "cve_ids": [
+            "CVE-2026-141135"
+          ],
+          "evidence_text_sha256": "0119b08eb363e473bde69229609391cbe0b9de2849d8e04f19361c044ca0c81d",
+          "evidence_urls": [
+            "https://my.f5.com/manage/s/article/K000163957",
+            "https://nginx.org/en/security_advisories.html",
+            "https://raw.githubusercontent.com/nginx/nginx/master/docs/xml/nginx/changes.xml"
+          ],
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "fixed_versions": [
+            "1.30.9",
+            "1.31.11"
+          ],
+          "no_fix_stated": false,
+          "review_reasons": [],
+          "severity": null,
+          "title": "Use-after-free in HTTP/3 with OCSP",
+          "updated_at": "2026-12-09T18:32:53.483713Z",
+          "workaround_sha256": null
+        },
+        "CVE-2026-141138": {
+          "affected_versions": [
+            "1.21.4-1.31.10"
+          ],
+          "content_hash": "5517df5e53a34d64ff704037f3728fba8a63d13047e3edd9af4bf60e56cee303",
+          "cve_ids": [
+            "CVE-2026-141138"
+          ],
+          "evidence_text_sha256": "d1f6b817a08ece7dd9f618571072ff9a2798faca27d77e4c6e7115d45f07abbd",
+          "evidence_urls": [
+            "https://my.f5.com/manage/s/article/K000163958",
+            "https://nginx.org/en/security_advisories.html",
+            "https://raw.githubusercontent.com/nginx/nginx/master/docs/xml/nginx/changes.xml"
+          ],
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "fixed_versions": [
+            "1.30.9",
+            "1.31.11"
+          ],
+          "no_fix_stated": false,
+          "review_reasons": [],
+          "severity": null,
+          "title": "Buffer overflow in the ngx_http_mp4_module",
+          "updated_at": "2026-12-09T18:32:53.483713Z",
+          "workaround_sha256": null
+        },
         "CVE-2026-15176": {
           "affected_versions": [
             "0.1.29-1.31.6"
@@ -8028,6 +8524,10 @@
           "first_seen_at": "2026-12-01T16:15:10.726381Z",
           "released_on": "2026-11-23"
         },
+        "1.30.9": {
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "released_on": "2026-12-09"
+        },
         "1.31.0": {
           "first_seen_at": "2026-12-01T16:15:10.726381Z",
           "released_on": "2026-05-13"
@@ -8039,6 +8539,10 @@
         "1.31.10": {
           "first_seen_at": "2026-12-01T16:15:10.726381Z",
           "released_on": "2026-11-23"
+        },
+        "1.31.11": {
+          "first_seen_at": "2026-12-09T18:32:53.483713Z",
+          "released_on": "2026-12-09"
         },
         "1.31.2": {
           "first_seen_at": "2026-12-01T16:15:10.726381Z",
@@ -8061,7 +8565,7 @@
           "released_on": "2026-11-18"
         }
       },
-      "updated_at": "2026-12-01T16:15:10.726381Z"
+      "updated_at": "2026-12-09T18:32:53.483713Z"
     },
     "node": {
       "advisories": {
