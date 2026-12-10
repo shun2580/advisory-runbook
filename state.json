@@ -4885,11 +4885,11 @@
           "affected_versions": [
             ">= 2.4.55, <= 2.4.71"
           ],
-          "content_hash": "8608b36d335e5d86beda744116b2186d8ee737bdebc6f622273f6526fdc6aec0",
+          "content_hash": "5369858a352ff8dcba13d6f660d9acd9f47de3af6167e6a1d1326992d7c9dae3",
           "cve_ids": [
             "CVE-2026-137884"
           ],
-          "evidence_text_sha256": "3faff613a0540e47f145b15ac0db577382d2192bd06b4046e576ae55734685e3",
+          "evidence_text_sha256": "a27515d60a851f9dc74cfc7f228b55bd0e095ce1d2cdc1abb412ddd1edf54d9f",
           "evidence_urls": [
             "https://httpd.apache.org/security/vulnerabilities_24.html",
             "https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2026-137884.json"
@@ -4902,7 +4902,7 @@
           "review_reasons": [],
           "severity": "moderate",
           "title": "mod_http2 mmap() use-after-free",
-          "updated_at": "2026-12-09T18:32:53.483713Z",
+          "updated_at": "2026-12-10T00:53:44.137242Z",
           "workaround_sha256": null
         },
         "CVE-2026-138782": {
@@ -6265,7 +6265,7 @@
           "released_on": "2014-03-17"
         }
       },
-      "updated_at": "2026-12-09T18:32:53.483713Z"
+      "updated_at": "2026-12-10T00:53:44.137242Z"
     },
     "nginx": {
       "advisories": {
