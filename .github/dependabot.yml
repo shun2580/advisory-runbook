@@ -1,0 +1,33 @@
+# Version updates run monthly. The minor and patch updates of each package ecosystem arrive as one pull request;
+# each major update arrives as its own pull request.
+# https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#groups--
+#
+# The groups and the cooldown below apply to version updates only, not to security updates.
+version: 2
+
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # requirements.txt, requirements-dev.txt and requirements-audit.txt are made by pip-compile (hash-locked). It is not yet
+  # verified that Dependabot rewrites them with their hashes: open the first monthly pip pull request and check that every
+  # package line in it still carries its "--hash=sha256:" lines. If the hashes are dropped, close that pull request and
+  # regenerate the file with pip-compile --generate-hashes instead.
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 7
+    groups:
+      pip:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
