@@ -37,7 +37,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      # The tool itself is installed from a hash-locked file (requirements-audit.txt, made from requirements-audit.in).
+      # The tool itself is installed from a hash-locked file (requirements-audit.txt, made from requirements-audit.pins).
       - name: Install pip-audit (hash-locked)
         run: python -m pip install --require-hashes -r requirements-audit.txt
       # Nothing is installed from the audited files: pip-audit only reads the pinned names and versions.

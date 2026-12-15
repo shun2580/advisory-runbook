@@ -17,10 +17,11 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
 
-  # requirements.txt, requirements-dev.txt and requirements-audit.txt are made by pip-compile (hash-locked). It is not yet
-  # verified that Dependabot rewrites them with their hashes: open the first monthly pip pull request and check that every
-  # package line in it still carries its "--hash=sha256:" lines. If the hashes are dropped, close that pull request and
-  # regenerate the file with pip-compile --generate-hashes instead.
+  # requirements.txt, requirements-dev.txt and requirements-audit.txt are made by pip-compile (hash-locked). Keep no
+  # "*.in" file here: with one, Dependabot treats these .txt files as pip-compile output, finds no source to compile for
+  # them and fails. Without one it edits the pinned lines and their hashes directly. Check in the first monthly pip pull
+  # request that every package line still carries its "--hash=sha256:" lines; if not, close it and regenerate the file
+  # with pip-compile --generate-hashes instead.
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
