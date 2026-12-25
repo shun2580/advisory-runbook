@@ -1,5 +1,32 @@
 {
   "generation_failures": {},
-  "items": [],
+  "items": [
+    {
+      "consecutive": 1,
+      "event_key": null,
+      "first_failed_at": "2026-12-25T06:36:20.264324Z",
+      "info": null,
+      "kind": "fetch",
+      "last_failed_at": "2026-12-25T06:36:20.264324Z",
+      "needs_human": false,
+      "product": "apache",
+      "reason": "https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-2001-0729.json: HTTP 503 Backend.max_conn reached",
+      "renotified": false,
+      "stage": "fetch"
+    },
+    {
+      "consecutive": 1,
+      "event_key": null,
+      "first_failed_at": "2026-12-25T06:36:20.264324Z",
+      "info": null,
+      "kind": "fetch",
+      "last_failed_at": "2026-12-25T06:36:20.264324Z",
+      "needs_human": false,
+      "product": "nginx",
+      "reason": "https://raw.githubusercontent.com/nginx/nginx/stable-1.30/docs/xml/nginx/changes.xml: HTTP 503 Backend.max_conn reached",
+      "renotified": false,
+      "stage": "fetch"
+    }
+  ],
   "schema_version": 1
 }
