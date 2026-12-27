@@ -1,45 +1,5 @@
 {
   "generation_failures": {},
-  "items": [
-    {
-      "consecutive": 1,
-      "event_key": null,
-      "first_failed_at": "2026-12-27T06:34:46.437173Z",
-      "info": null,
-      "kind": "fetch",
-      "last_failed_at": "2026-12-27T06:34:46.437173Z",
-      "needs_human": false,
-      "product": "apache",
-      "reason": "https://raw.githubusercontent.com/apache/httpd-site/main/content/security/json/CVE-1999-1199.json: HTTP 503 Backend.max_conn reached",
-      "renotified": false,
-      "stage": "fetch"
-    },
-    {
-      "consecutive": 1,
-      "event_key": null,
-      "first_failed_at": "2026-12-27T06:34:46.437173Z",
-      "info": null,
-      "kind": "fetch",
-      "last_failed_at": "2026-12-27T06:34:46.437173Z",
-      "needs_human": false,
-      "product": "nginx",
-      "reason": "https://raw.githubusercontent.com/nginx/nginx.org/master/xml/en/security_advisories.xml: HTTP 503 Backend.max_conn reached",
-      "renotified": false,
-      "stage": "fetch"
-    },
-    {
-      "consecutive": 1,
-      "event_key": null,
-      "first_failed_at": "2026-12-27T06:34:46.437173Z",
-      "info": null,
-      "kind": "fetch",
-      "last_failed_at": "2026-12-27T06:34:46.437173Z",
-      "needs_human": false,
-      "product": "node",
-      "reason": "https://raw.githubusercontent.com/nodejs/security-wg/main/vuln/core/index.json: HTTP 503 Backend.max_conn reached",
-      "renotified": false,
-      "stage": "fetch"
-    }
-  ],
+  "items": [],
   "schema_version": 1
 }
